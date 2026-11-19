@@ -3942,3 +3942,10 @@ Toda referencia de los blueprints a `0046` a `0055` se lee con este corrimiento.
 - 10: en G1, `slice-gate.sh crypto` corre primero, no sellante, y después sella `wave0-gate.sh G1`.
 - 11: residual aceptado. La búsqueda por actor de la auditoría (`audit/queries.py:230, 285`) no encuentra a un socio por su nombre, y la lectura `members.history -> audit -> auth -> puerto -> members` llega a profundidad 3: por el puerto, por lote y sin escribir. Se acepta como excepción a G-04 en este caso.
 - 12: la Wave 3d tiene 5 slices (con `G0`); S10-D66 incluye también A2 y `A2-0`.
+
+**S10-D78 · Sonda de Transit de W0-5: OpenBao 2.7.2 firma con ML-DSA-65 (parada 9 no se dispara).** El 2026-11-19 corrió en un OpenBao desechable en modo dev (`apex-sonda-openbao`, imagen fijada de `infra/compose.yml`, puerto 18207 solo en `127.0.0.1`), autorizado por el usuario porque el clasificador había bloqueado el `docker run` del agente. Tras la sonda el contenedor se detuvo y se borró; el token de dev no se imprimió.
+- La grafía del tipo es `type=mldsa-65`. La llave queda con `supports_signing: true` y sin cifrado.
+- `keys["<versión>"]` trae `certificate_chain`, `creation_time`, `name` y `public_key`. `public_key` es base64 estándar de la clave cruda: 2.604 caracteres, 1.952 bytes. Se carga con `MLDSA65PublicKey.from_public_bytes`.
+- `signature` tiene la forma `vault:v<versión>:<base64>`: 4.412 caracteres, 3.309 bytes de firma cruda.
+- Firma de `transit/sign` sobre `input` en base64, sin prehash ni contexto: `transit/verify` da `valid: true`, `MLDSA65PublicKey.verify` en proceso la acepta, y otro mensaje da `InvalidSignature`.
+- Consecuencia: con OpenBao, `backup.signature` firma con ML-DSA-65 por Transit (no hace falta el respaldo Ed25519 de Q27). `openbao_wire.py` traduce `mldsa-65` y el formato de la firma.

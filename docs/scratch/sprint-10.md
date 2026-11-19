@@ -32,3 +32,14 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Evidencia
 
 - Gate `bash scripts/workflow/slice-gate.sh architecture` (con `TEST_DATABASE_URL` exportada): 924 passed en 171,4 s, exit 0, sello escrito. Ninguna prueba de documentos falló.
+
+## W0-5 · sondas del cripto (2026-11-19)
+
+- Commit `3c79cf8` (agente de QA): `tests/crypto/test_pq_primitives.py` (9 pruebas) y `tests/migrations/test_deferred_guard_alter.py` (5 pruebas). Gate `slice-gate.sh crypto tests/crypto/test_pq_primitives.py tests/migrations/test_deferred_guard_alter.py`: 938 passed en 178 s, sello `crypto`. La primera corrida dio 1 falla, un defecto de la prueba (`contype` llegaba como `bytes`; se arregló con `::text`).
+- Tamaños reales, iguales a los del plan:
+  - HPKE ML-KEM-768: `enc || ct` de 1.136 bytes y `apxk1` de 1.173 bytes;
+  - un `info` distinto da `InvalidTag`;
+  - la pública ML-KEM mide 1.184 bytes y su SHA-256 coincide con el anexo A;
+  - ML-DSA-65: firma de 3.309 bytes y pública de 1.952.
+- Guarda diferida en `apex_test`: `UPDATE` y luego `ALTER TABLE` falla con SQLSTATE 55006 (eventos de trigger pendientes); con `SET CONSTRAINTS crypto.crypto_keys_guard_cierre IMMEDIATE` el `ALTER` pasa.
+- Transit: el clasificador bloqueó el `docker run` del agente. El usuario lo autorizó y la corrió el orquestador: `mldsa-65` firma y verifica, y la verificación en proceso es correcta (detalle en S10-D78). El contenedor se borró al terminar.

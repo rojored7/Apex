@@ -732,3 +732,60 @@ Estas enmiendas mandan sobre las secciones 0 a 8 donde las contradigan. Las deci
 - 14: el Rojo de W0-2 comprueba los sufijos que exigen `test_user_limits_catalog.py` y `test_env_example.py`. Si no admiten `_PER_15MIN`, la variable se llama `USER_PASSWORD_CHANGE_LIMIT_PER_HOUR`, con el tope equivalente (20 por hora), y la decisión se anota.
 
 Conteo tras la crítica 1: 46 slices (suma `G0`). La cadena de migraciones no cambia.
+
+## 10. Enmiendas de la crítica 2 (`sprint-10-critica-2.md`, RECHAZADO enmendable)
+
+Mandan sobre las secciones 0 a 9 donde las contradigan. Se copian en `DECISIONES.md` en W0-1 a continuación de S10-D70.
+
+**S10-D71 · S10-D65 reescrita: `G0` saca solo lo puro (hallazgo 1, opción A).**
+- `G0` crea `core/crypto/service_rules.py` con `next_key_state`, `InvalidTransition`, `KeyEvent`, `validate_reason` y sus expresiones regulares, `_SIGNATURES`, `_signatures_reference` y `recent_kek_verify`.
+- `service_rules.py` no importa `service.py`; `service.py` lo importa y reexporta.
+- `count_rows_by_key`, `_lock_key`, `count_audit_blobs`, `AUDIT_BLOBS_BY_KEY_SQL`, `_run` y `retire_key` se quedan en `service.py`. Ninguna prueba de arquitectura cambia salvo `test_file_and_function_size.py`, que suma el tope de `service_rules.py`.
+- `G0` mide y anota en el cuaderno el margen que queda en `service.py` para G3, K1 a K4 y R1. Si el margen no alcanza, para y se parte antes de ese slice.
+- Gates:
+  - no sellantes: `slice-gate.sh cli tests/cli/test_retire_key_cli.py tests/cli/test_rotate_key_cli.py`, `slice-gate.sh attachments tests/attachments/test_reencrypt.py` y `slice-gate.sh athletes tests/athletes/test_metric_rotation.py`;
+  - sello: `slice-gate.sh crypto`, sin lista.
+
+**S10-D72 · S10-D68 reescrita: cuentas de socio en el CLI sin tocar `resolve_actor` (hallazgo 2).**
+- `ids_by_email` queda como está: solo personal, en claro, sin cripto. `resolve_actor` no cambia.
+- Función nueva `auth.service.account_id_by_login_email(session, correo)`: busca primero en el personal y, si no hay, delega en `login_email.find_member_user`. Solo la llama `_admin_actor_and_target` de `cli_ops/accounts.py`.
+- `accounts.py` sigue en `cli_runtime`. Si el personal no aparece, carga el keyring bajo demanda con una ayuda nueva de `cli_base`, con `persist=False` y sin firma. Con un `CryptoError` sale con 2 y un texto fijo.
+- A2 lista `cli_ops/accounts.py` y `cli_base.py`, con un gate no sellante `slice-gate.sh cli tests/cli/test_accounts_member.py`.
+- Prueba: con el custodio sellado, `unlock-user` de un admin sale con 0 y el de un socio con 2.
+
+**S10-D73 · Actor de la fila `index` antes de autenticar (hallazgo 3).**
+- `find_member_user` corre dentro de `actor_scope(SYSTEM_USER_ID)`, y la fila `index` de `crypto_ops` queda atribuida al usuario técnico. Igual en `forgot_deliver` y en `account_id_by_login_email`.
+- Un correo inexistente no deja fila: no hay commit y `after_soft_rollback` descarta las filas `index`.
+- Pruebas en A2:
+  - un login correcto de socio deja exactamente una fila `index` de `auth.login_email` con el usuario técnico;
+  - un correo inexistente deja cero;
+  - `forgot_deliver` de un socio no falla por actor.
+
+**S10-D74 · `MemberPort.names` y slice `A2-0` (observaciones 4 y 6).**
+- A1 crea el puerto con `names(session, member_ids) -> dict[UUID, str]`, sobre `members.service.names_for`.
+- Slice nuevo `A2-0`, antes de A2, es un refactor sin cambio de comportamiento. Parte `auth/users.py` y lleva a `auth/user_reads.py` estas piezas: `names_for`, `user_names_for`, `user_refs_for`, `_display_name`, `search_user_ids`, `ids_by_email`, `SYSTEM_DISPLAY_NAME` y `USER_SEARCH_LIMIT`.
+- `users.py` reexporta lo que importan otros archivos. `PRIVATE_HELPERS["auth"]` suma `user_reads`, y `_imports.py` y `test_no_cross_models.py` entran en `A2-0`.
+- Gate de `A2-0`: `slice-gate.sh auth`. S10-D64 se aplica en A2 sobre `user_reads.py`.
+
+**S10-D75 · Gates de las pruebas de D64 y D72 (observación 5).**
+- Corren gates no sellantes en A2:
+  - `slice-gate.sh dashboard <prueba>`;
+  - `slice-gate.sh audit <prueba>`;
+  - `slice-gate.sh results <prueba>`;
+  - `slice-gate.sh athletes <prueba>`;
+  - `slice-gate.sh cli tests/cli/test_accounts_member.py`.
+- `tests/auth/test_user_refs_member.py` y `tests/auth/test_member_unlock.py` entran en el sello de A2.
+
+**S10-D76 · Claves de las cubetas de cuenta de un socio (observación 7).**
+- Para una cuenta `member` las claves son `idx:<hex>|<red>` (`ACCOUNT_BUCKET`) e `idx:<hex>` (`ACCOUNT_GLOBAL_BUCKET`). `unlock` olvida las dos con `usuario.email_idx`, sin cripto.
+- En `login` el orden pasa a ser búsqueda, claves y luego reserva.
+- Residual aceptado: con el custodio sellado la clave del login de un socio cae al correo tecleado, solo en memoria, y `FORGOT_ACCOUNT_BUCKET` sigue usando el correo tecleado (no consulta la base).
+
+**S10-D77 · LOW de la crítica 2.**
+- 8: `UserSummary.email` pasa a `str | None`, nulo para una cuenta `member`, y el front toma el correo de `/auth/me`.
+- 9: se borra la alternativa del punto 14 de S10-D70. La variable es `USER_PASSWORD_CHANGE_LIMIT_PER_15MIN`, con ventana 900 en `USER_LIMITS`. Convive con `CHANGE_PASSWORD_BUCKET`: esa cuenta los fallos de la contraseña actual y la nueva cuenta todos los intentos.
+- 10: en G1, `slice-gate.sh crypto` corre primero, no sellante, y después sella `wave0-gate.sh G1`.
+- 11: residual aceptado. La búsqueda por actor de la auditoría (`audit/queries.py:230, 285`) no encuentra a un socio por su nombre, y la lectura `members.history -> audit -> auth -> puerto -> members` llega a profundidad 3: por el puerto, por lote y sin escribir. Se acepta como excepción a G-04 en este caso.
+- 12: la Wave 3d tiene 5 slices (con `G0`); S10-D66 incluye también A2 y `A2-0`.
+
+Conteo tras la crítica 2: 47 slices. La cadena de migraciones no cambia (`0045` a `0057`).

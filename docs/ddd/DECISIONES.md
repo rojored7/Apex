@@ -3675,3 +3675,23 @@ Fase 0: `docs/ddd/blueprints/sprint-10-impacto.md` (AMARILLO, anclado a `9cafa2b
 **S10-D10 · Deuda de 0.6.0 con dueño Sprint 10.** El prod-smoke con `--provider openbao` deja el api con proveedor local; en este sprint el smoke monta `compose.openbao.yml` para el api y prueba el alta y el `reveal` de medidas con OpenBao como proveedor del api.
 
 **S10-D11 · CI de `main` con la etiqueta fija (fuera de plan, `fix/ci-version-fija`, `b7f20d9`).** Desde la v0.2, `ci.yml` llamaba a `check-release-version.sh --check v0.1.0`: el job `scripts` fallaba y, por fail-fast, `api` quedaba cancelado y `images`, `e2e-stack` y `prod-smoke` no corrían en `main` (solo `release.yml`, con la etiqueta real, verificaba). Se quita la línea; `test_check_release_version.sh` ya compara el repositorio con la versión de `pyproject` (S6-D90) y suma una prueba de que `ci.yml` no fija etiquetas. El push de esta corrección va con el cierre del sprint (S9-D41); ahí corren por primera vez en `main` los jobs que estaban saltados.
+
+### S10 · Fase 2: respuestas del usuario a los blueprints (2026-11-19)
+
+**S10-D12 · S10-D9 corregida: puerto `MemberPort` en lugar de `auth -> members`.** La arista `auth -> members` cerraría el ciclo `auth -> members -> audit -> auth` (exploración del portal, hallazgo 1). La cuenta de portal usa un puerto que registra `members` (arista `members -> auth`), como `ResultsProbe` y `RecordsProbe` (blueprint del portal).
+
+**S10-D13 · El socio ve sus pagos anulados (usuario).** En la pestaña Pagos aparecen con la etiqueta «Anulado», sin el motivo interno y sin recibo descargable (US-188 manda sobre el diseño; DESIGN-GAP en la pantalla).
+
+**S10-D14 · El coach puede descartar un resultado enviado por el socio (usuario).** `POST /results/{id}/reject` con motivo, desde la bandeja; el socio lo ve como descartado y puede enviar otro.
+
+**S10-D15 · La autorización de datos sigue siendo del admin en v1.0 (usuario).** El portal no la registra: le muestra al socio que falta y que la pida en recepción.
+
+**S10-D16 · Manifiesto web mínimo (usuario).** Solo para el portal: nombre, íconos del logo y color de APEX, sin modo sin conexión; habilita el push en iPhone instalado en la pantalla de inicio.
+
+**S10-D17 · Respaldo sin firma del bus: solo alerta (usuario).** Una firma del bus inválida marca el respaldo como dañado (`attention`); una ausente deja una alerta al equipo y no cambia `/health`, porque minisign sigue verificando.
+
+**S10-D18 · ML-KEM-768 puro, apagado por defecto (usuario).** `CRYPTO_WRAP_ALG` queda en la envoltura actual; el ADR escribe que activarlo no sube la seguridad mientras la privada ML-KEM viva bajo la KEK simétrica y que no se recomienda en producción todavía. Se prueba entero en bases de prueba (S10-D3).
+
+**S10-D19 · `bootstrap.sh --reissue-tokens` como paso documentado de la v1.0 con OpenBao (usuario).** Va en la guía de actualización. El orquestador solo lo ejecuta en el stack desechable `apex-smoke`, nunca con las llaves de desello reales ni en `apex-ensayo`.
+
+**S10-D20 · `rewrap-keys --to classic` y `--max-keys` (usuario).** Vuelta a la envoltura actual y re-envoltura por tandas.

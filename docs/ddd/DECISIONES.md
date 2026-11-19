@@ -3826,7 +3826,7 @@ Toda referencia de los blueprints a `0046` a `0055` se lee con este corrimiento.
 
 **S10-D57 · CBOM CycloneDX (S10-C20; L-9).** Como en el blueprint. El CLI `cbom` exige `--as` de un admin con `ENV=production`.
 
-**S10-D58 · Llenado, guarda y relleno de `wrap_algorithm` (S10-C18; S10-D6).** Como en el blueprint, con los números `0054` a `0057`. Excepción a la regla de datos 8 anotada en `CLAUDE.md` en K1.
+**S10-D58 · Llenado, guarda y relleno de `wrap_algorithm` (S10-C18; S10-D6).** Como en el blueprint, con los números `0054` a `0057`. Excepción a la regla de datos 8 anotada en `CLAUDE.md` en W0-1 (rige desde K1).
 
 **S10-D59 · ADR (S10-C19, renumerado).** `ADR-008-firma-de-respaldos-por-el-bus.md` (G2) y `ADR-009-envoltura-ml-kem-de-las-dek.md` (K0, con el vector). Se intercambian los números del blueprint porque la firma se escribe antes y `test_adr_docs.py` cuenta en orden. `ADR-002` cambia en K2 (sección «1 ter», ML-DSA-65 en uso, `oqs` sigue prohibido). Las menciones a «ADR-008» en la revisión de seguridad (H-1) se leen como ADR-009.
 

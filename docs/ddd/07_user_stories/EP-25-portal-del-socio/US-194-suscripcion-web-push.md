@@ -113,7 +113,7 @@ Característica: Suscripción web push
 Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
 
 - Baja lógica: `DELETE /me/push-subscription` marca `disabled_at` y `disabled_reason`; no hay borrado físico (corrige el CA3).
-- Anfitriones permitidos por `valid_push_endpoint` (cadena completa, ASCII, sin puerto, sin `@`): `fcm.googleapis.com` y `updates.push.services.mozilla.com` por igualdad, `.push.apple.com` y `.notify.windows.com` por sufijo con punto. Un `endpoint` vivo de OTRO socio con llaves distintas da 409 `push_endpoint_in_use` (S10-D36).
+- Anfitriones permitidos por `valid_push_endpoint` (cadena completa, ASCII, sin puerto, sin `@`): `fcm.googleapis.com` y `updates.push.services.mozilla.com` por igualdad, `.push.apple.com` y `.notify.windows.com` por sufijo con punto; sin ``, espacios ni punto final; se guarda y se envía esa misma cadena, y una suscripción existente solo se reemplaza si coinciden `p256dh` y `auth` (M-6). Un `endpoint` vivo de OTRO socio con llaves distintas da 409 `push_endpoint_in_use` (S10-D36).
 - La llave privada VAPID NO está en el api: `VAPID_PRIVATE_KEY` solo en `worker` y `tools`; el api solo recibe `VAPID_PUBLIC_KEY`. `vapid-keys --out` crea un archivo 600 con `O_EXCL` y no imprime la privada (S10-D38).
 - `WebPushChannel` (`pywebpush` y `py-vapid`, MPL-2.0 sin modificar) no sigue redirecciones ni usa proxies del entorno; la `url` del push sale de una lista fija. `sw.js` y el manifiesto se sirven desde Nginx con su propia CSP (W0-4, S10-D45).
 - Slices: W0-4, D2, D4, D5, D6, D7, F5 y F7.

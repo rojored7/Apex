@@ -108,7 +108,7 @@ Característica: Re-envoltura reanudable de llaves
 
 Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
 
-- Sin `--resume`: repetir el comando reanuda el job. `--confirm REENVOLVER` es opcional; si falta, se pide por la terminal. Rol admin y `--as` siempre; la guarda de base corre antes de cargar llaves (solo `apex_test`, `*_smoke` y `*_ensayo`; S10-D3, S10-D54).
+- Sin `--resume`: repetir el comando reanuda el job. `--confirm REENVOLVER` es opcional; si falta, se pide por la terminal. Rol admin y `--as` siempre; la guarda de base corre antes de cargar llaves: exige una base terminada en `_test`, `_smoke` o `_ensayo`, o la bandera `--i-know-real-database`, que ningún agente ni guion pasa (S10-D3, S10-D54). Siempre con respaldo firmado previo.
 - `kind` nuevo `rewrap_dek` con la migración `0057_crypto_jobs_kind_rewrap_dek`; además `--to classic`, `--max-keys`, `--status` y `--dry-run` (S10-D20).
 - Una transacción por llave con verificación (incluida la etiqueta) antes del `UPDATE`; el ensayo con muerte real del proceso está en R2 y en el smoke de X2.
 - Slices: R1, R2 y X2.

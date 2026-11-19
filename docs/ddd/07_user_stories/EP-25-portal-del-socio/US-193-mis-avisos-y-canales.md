@@ -101,3 +101,11 @@ Característica: Mis avisos y canales
 - [ ] `docs/openapi.json` regenerado
 - [ ] Auditoría verificada
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- `push` entra en el CHECK de canales con `0050_channel_prefs_push`; `effective_channels` considera `has_push_target`; activar un canal sin autorización de datos devuelve 409 `consent_required`; la autorización de datos no se otorga desde el portal (S10-D15, S10-D37).
+- `/me/notifications` lista solo los avisos `sent`, sin `skip_reason`, `last_error` ni `membership_id`.
+- Slices: D3 y F5.

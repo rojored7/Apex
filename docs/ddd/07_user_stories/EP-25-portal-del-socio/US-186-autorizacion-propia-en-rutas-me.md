@@ -95,3 +95,12 @@ Característica: Solo mis datos en el portal
 - [ ] `ruff check`, `ruff format` y `mypy --strict` en verde
 - [ ] Pruebas de router y de arquitectura en verde; cobertura de 80 % o más en lo tocado
 - [ ] Revisión de seguridad del PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- La dependencia es `require_member` de `core/security.py` (alias `OwnerDep`, `MemberSession`), no `current_member_id`; el `member_id` sale del `Principal` releído de la base y nunca del claim (S10-D27).
+- Un socio dado de baja recibe 401 en toda ruta; reactivarlo no revive sesiones viejas; la baja revoca sus refresh (`auth.service.revoke_sessions_for_member`).
+- Prueba de arquitectura `test_me_routes_owner_only.py` (W0-3) y `tests/portal/test_idor.py` parametrizada sobre `ME_ROUTES`; ningún `/me/*` entra en las rutas de quiosco (12) ni en las públicas (8).
+- Slices: W0-3, A4 y `test_idor.py`.

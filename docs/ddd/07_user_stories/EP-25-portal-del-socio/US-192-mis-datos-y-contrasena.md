@@ -106,3 +106,13 @@ Característica: Mis datos
 - [ ] `docs/openapi.json` regenerado
 - [ ] Auditoría verificada
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- `PATCH /me` responde 204 sin cuerpo; el front invalida y vuelve a pedir `GET /me` (S10-D35). `update_own` comprueba que los campos estén dentro de `OWN_EDITABLE_FIELDS` (`phone`, `email`, `emergency_contact`).
+- `GET /me` devuelve el documento enmascarado en memoria, sin descifrarlo; en claro solo teléfono, correo, contacto de emergencia y `birth_date`.
+- CA7 (contraseña): `POST /me/password` es un alias de `auth` (slice A4) con la cubeta `password-change` (5 cada 15 minutos) y `location = /api/v1/me/password` en Nginx con `auth-zone` (S10-D27, S10-D43).
+- Cambiar el correo del padrón no cambia el correo de acceso.
+- Slices: A4, D1 y F4.

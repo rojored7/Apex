@@ -108,3 +108,16 @@ Característica: Crear cuenta de portal del socio
 - [ ] `docs/openapi.json` regenerado
 - [ ] Auditoría verificada para las tablas tocadas
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- Correo de acceso cifrado (S10-D22, S10-D26): la cuenta `member` NO guarda el correo en claro. `auth.users.email` queda nulo y la cuenta guarda `email_cipher` y `email_idx` (clase de dato `auth.login_email`, índice ciego); el supuesto P5 queda sin efecto. Migraciones `0045_auth_users_member_unique` y `0046_auth_users_login_cipher`.
+- Puerto, no arista (S10-D25): `auth` no importa `members`. El correo lo pide `auth/portal_accounts.py` por el puerto `MemberPort` que registra `members`; el literal es `auth_link` con `fields={"email"}`.
+- CA1: la salida es `{user_id, status: "invited", email_sent, activation_url, expires_at}`; `activation_url` va nulo cuando `email_sent` es verdadero y solo viaja si el correo no salió (S10-D28; L-1). Estado de la cuenta: `none`, `invited`, `active` o `locked`.
+- CA2 (N-36): el correo sale directo con texto fijo, fuera de la cola de avisos; si el envío falla o el canal está apagado, la cuenta queda creada y `email_sent` es falso; no hay aviso `failed` en el historial.
+- CA3 (N-21): el descifrado deja una fila `reveal` con propósito `auth_link` (no `portal_account`).
+- CA6: un correo ya usado devuelve 409 `email_taken`, comparando contra el personal y contra otros socios; el login y `forgot` de un socio buscan por el índice ciego.
+- Rutas: `POST` y `GET /members/{member_id}/portal-account` viven en `auth/router.py`, solo admin.
+- Slices: A1, A2, A3 y F6.

@@ -98,3 +98,12 @@ Característica: Aviso de récord nuevo
 - [ ] Migración aplicada con `alembic upgrade head` y reversible
 - [ ] Auditoría verificada para avisos
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- El aviso de récord lleva `target_date = today_bogota()` y se crea en la misma transacción como `pending`; el handler es blando: un fallo deja el récord y alerta, no lo revierte (S10-D42; corrige el criterio invertido por N-37). `athletes` emite fuera de su savepoint.
+- Migraciones `0051_notif_rules_push_record` y `0052_notifications_record_target`. La reposición (`PersonalRecordSet.restored`) no crea aviso; invalidar un récord (`PersonalRecordInvalidated`) cierra el aviso.
+- Las variables de plantilla por disparador nunca son un campo cifrado ni una medida.
+- Slices: D5, D8 y F7.

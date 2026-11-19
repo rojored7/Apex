@@ -105,3 +105,12 @@ Característica: Mi progreso
 - [ ] `docs/openapi.json` regenerado
 - [ ] Auditoría verificada
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- CA2 a CA4: el lote de medidas deja UNA fila `decrypt` (con `count`) y UNA fila `reveal` por petición, también con `count = 0`; tope de 50; sin cuarta puerta de `reveal` en `athletes`; peso en gramos enteros (`weight_g`). Una sola medida propia por día (409 `metric_exists_for_day`). Sin autorización de datos, 409 `consent_required`; con el custodio sellado, 503 `crypto_unavailable` (S10-D31).
+- La alta propia solo admite `measured_on`, `weight_g` y `notes`; `height_cm` da 422. `docs/operacion/portal.md` y la ayuda del panel dicen que el socio ve las notas que el personal escribió sobre él.
+- CA1: `/me/benchmarks` y `/me/benchmarks/{benchmark_id}` usan `benchmark_id`, no `wod` (N-46).
+- Slices: B3, B4 y F3.

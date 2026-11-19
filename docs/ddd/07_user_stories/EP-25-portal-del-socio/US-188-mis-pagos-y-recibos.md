@@ -99,3 +99,12 @@ Característica: Mis pagos y recibos
 - [ ] `docs/openapi.json` regenerado
 - [ ] Auditoría verificada
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- Un pago anulado propio aparece en la lista con `voided = true` y sin motivo (`void_reason` nunca viaja); su recibo responde 404 `payment_not_found` antes de rendir y de auditar, sin rastro (S10-D13, S10-D30; M-4). El front lo muestra con la etiqueta «Anulado» y sin botón «Recibo».
+- `payments.service.receipt_pdf_for_member` compara el dueño antes de rendir; el recibo propio deja una fila `download`. La lista admite `year` y las salidas no llevan `registered_by*`.
+- Cubetas `portal-receipt` y `portal-receipt-day`.
+- Slices: B2 y F1.

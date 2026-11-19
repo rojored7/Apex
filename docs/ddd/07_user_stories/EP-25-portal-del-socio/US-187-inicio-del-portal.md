@@ -99,3 +99,11 @@ Característica: Inicio del portal
 - [ ] Front: pruebas de página; sin colores literales
 - [ ] `docs/openapi.json` regenerado
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- Las lecturas salen por esquemas propios de `portal` (`MeSummaryOut`, `MeWodOut`) por proyección campo a campo, sin `result_count` ni ids de usuario (S10-D29).
+- `GET /wods/today` NO se abre al socio; el WOD de hoy va en `GET /me/wod-today`. `GET /me/summary` hace a lo sumo ocho consultas.
+- Slices: B1 y F1.

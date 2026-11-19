@@ -102,3 +102,13 @@ Característica: Validar resultados enviados por socios
 - [ ] `docs/openapi.json` regenerado
 - [ ] Auditoría verificada
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- Descartar es un descarte de lista cerrada (S10-D34): `POST /results/{result_id}/reject` recibe `{reason}` con `marca_incorrecta`, `no_asistio`, `duplicado` u `otro`, sin texto libre. Exige la migración `0048_results_reject` (columnas `rejected_by`, `rejected_at`, `reject_reason`; guarda y `require_successor` ajustadas) y el grant de columnas para `apex_api`.
+- El socio ve el envío descartado con `status = "rejected"` y el motivo, nunca quién lo descartó; el motivo no viaja en eventos ni logs; puede enviar otro dentro de la ventana.
+- La bandeja filtra por `status=pending` y los WODs llevan `pending_count` («Por validar (n)»).
+- Validar emite `WodResultValidated` una vez; un coach cuyo `member_id` coincide con el del resultado recibe 403; el quiosco no gana rutas y solo reemplaza.
+- Slices: C2, C3 y F6.

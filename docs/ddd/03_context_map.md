@@ -54,22 +54,24 @@ Notación: `A → B` significa que A depende de B. Patrón entre paréntesis.
 - Aristas de nivel de módulo que fija el Sprint 8 (S8-D4; se suman a `ALLOWED_EDGES` en el slice que crea cada una): `classes -> wods` (A4: `ensure_wod`, `day_wod_ids`, `wod_date`), `results -> wods`, `results -> members` y `results -> classes` (B1), `results -> auth` (B4, «Registró»), `dashboard -> wods` (B5), `tv -> settings`, `tv -> wods` y `tv -> results` (C2). `wods` no importa a nadie. Sentido minoritario `wods -> results` (bloquear `score_type` y contar resultados): puerto `ResultsProbe` registrado por `results`. `members` no importa `results`. La TV lee a profundidad 2 (`tv -> results -> members`), por lote y sin escribir (G-04); solo ve socios sin baja y con autorización de datos vigente (S8-D34).
 - Athletes ← Training (**eventos**): `WodResultValidated`, `WodResultSuperseded` (nuevo en v0.6) y `WodResultVoided` derivan e invalidan récords; ningún evento lleva la marca, `athletes` la lee con `results.service.get_mark`. Athletes lee el catálogo de movimientos y benchmarks por `wods.service`.
 - Aristas de nivel de módulo que fija el Sprint 9 (S9-D20; igualdad exacta en `ALLOWED_EDGES`, cada una entra en el slice que escribe su primer import): `athletes -> members` y `athletes -> auth` (A1: `ensure_exists`, `consent_missing_for`, `user_names_for`), `athletes -> wods` (B1) y `athletes -> results` (B3). Nadie importa `athletes`; `results` solo emite y `LAZY_IMPORT_WHITELIST` no cambia. Sentido minoritario `wods -> athletes` (¿hay récords de este movimiento o benchmark?, bloquea `unit` y `score_type`): puerto `RecordsProbe` que registra `athletes` al importarse, como `ResultsProbe` (S9-D9). Lecturas a profundidad 1, por lote (G-04).
+- Aristas y puertos que fija el Sprint 10 (S10-D25, S10-D29, S10-D42; igualdad exacta en `ALLOWED_EDGES`, cada una entra en el slice que escribe su primer import): `members -> auth` (puerto `MemberPort`, A1), `portal -> members`, `portal -> memberships`, `portal -> payments`, `portal -> wods`, `portal -> results`, `portal -> athletes`, `portal -> notifications` (B1 y siguientes) y `notifications -> athletes` (D8: handler de `PersonalRecordSet` y `PersonalRecordInvalidated`). Nadie importa `portal`; `MODULOS_DE_LECTURA` suma `portal`. Puertos: `MemberPort` (nuevo, lo registra `members`) y `ResultsProbe` (ampliado con `pending_counts`). `LAZY_IMPORT_WHITELIST` no cambia. S10-D77 (punto 11) acepta como excepción a G-04 la lectura `members.history -> audit -> auth -> puerto -> members` (profundidad 3, por el puerto, por lote y sin escribir).
 
 ### Avisos (v0.2)
 
 - Notifications ← Memberships (**eventos**): `MembershipExpiring`, `MembershipExpired`, `MembershipActivated`.
 - Notifications → Members (**Customer/Supplier**): pide canales activos, suscripciones push y el teléfono o correo descifrado para enviar (vía `members.service.contact_for_notification(member_id)`, que audita el descifrado con propósito `notify`).
 - Notifications → Settings (**Conformist**): credenciales y canales habilitados.
+- Notifications → Athletes (**eventos**, Sprint 10, S10-D42): `PersonalRecordSet` (con `restored`) y `PersonalRecordInvalidated` crean o cierran el aviso de récord; handler blando en `notifications/records.py`, arista `(notifications, athletes)`.
 
 ### Soporte
 
-- Auth → Members (**Partnership** desde v1.0): un usuario `member` apunta a un socio; crear la cuenta de portal se dispara desde Members (`MemberCreated` o acción explícita) y Auth la crea. Auth no lee datos cifrados del socio: el correo de login se guarda en `auth.users.email` en claro por diseño (es credencial, no dato personal del padrón) — supuesto a confirmar en el gate (**P5**).
-- Dashboard → todos los de negocio (**Conformist**, solo lectura por services).
-- Portal → Members, Memberships, Payments, Training, Athletes, Notifications (**Conformist**, solo filtrado por `member_id`).
+- Auth ← Members (**puerto `MemberPort`**, S10-D25): un usuario `member` apunta a un socio. La arista `auth -> members` es imposible (`members -> audit -> auth` ya existe y cerraría un ciclo); `auth/member_port.py` define el puerto (`login_email`, `is_alive`, `names`) y `members/service.py` lo registra al importarse. La única arista nueva es `(members, auth)`. Crear la cuenta de portal es una acción explícita del admin atendida por `auth` (`POST /members/{id}/portal-account`); `auth` obtiene el correo por el puerto con el propósito `auth_link` y lo guarda cifrado con índice ciego. La baja de un socio revoca sus sesiones con `auth.service.revoke_sessions_for_member`.
 - TV → Training, Settings (**Conformist**).
+- Dashboard → todos los de negocio (**Conformist**, solo lectura por services).
+- Portal → Members, Memberships, Payments, Wods, Results, Athletes, Notifications (**Conformist**, solo filtrado por `member_id`; siete aristas de `portal`, S10-D29). `portal` no tiene `models.py`, proyecta cada salida campo a campo y no reexporta ningún esquema del panel. `GET /wods/today` no se abre al socio.
 - Attachments ← Members (**Customer/Supplier**): Members pide subir foto y consentimiento con `owner_table = members`.
 - Audit ← todos (**Published Language** por hook): cualquier tabla con `__audited__ = True` escribe auditoría sin llamar a nada. Audit no depende de nadie.
-- Crypto ← Members, Athletes, Attachments, Audit (firmas), Backup (**Shared Kernel** restringido): el bus es la única puerta (`encrypt`, `decrypt`, `blind_index`, `sign`, `verify`). Crypto no depende de ningún contexto de negocio.
+- Crypto ← Members, Athletes, Attachments, Auth (`auth.login_email`), Audit (firmas), Backup (firmas del bus, S10-D56) (**Shared Kernel** restringido): el bus es la única puerta (`encrypt`, `decrypt`, `blind_index`, `sign`, `verify`). Crypto no depende de ningún contexto de negocio.
 - Settings ← Payments (medios), Classes (horas, cupo por defecto), Notifications (canales), TV (token), Members (versión de política de privacidad) (**Conformist**).
 
 ## 3. Diagrama
@@ -127,5 +129,5 @@ Las flechas de dependencia fijan el orden; coincide con las versiones del plan:
 
 ## 6. Preguntas acumuladas para el gate
 
-- **P5 (resuelta en el gate del 21 de octubre de 2026):** el correo de login del usuario de portal se guarda en claro en `auth.users.email` (es credencial), aunque `members.email` vaya cifrado. Alternativa descartada: índice ciego también en auth y login por documento.
+- **P5 (resuelta en el gate del 21 de octubre de 2026 y reescrita por S10-D22 y S10-D26):** el correo de login de una cuenta `member` NO va en claro: se guarda cifrado con índice ciego (clase de dato `auth.login_email`, columnas `email_cipher` y `email_idx`, `auth.users.email` nulo). Las cuentas del personal conservan `email` en claro. Alternativa descartada: login por documento.
 - **P6:** ¿Un coach puede ser también socio (entrena en el box)? Supuesto: sí; un usuario `coach` puede tener `member_id` opcional, y el portal se le muestra con el rol de coach ampliado en v1.1 (fuera de alcance ahora).

@@ -113,7 +113,7 @@ api/
       athletes/    router schemas models service exceptions events; privados: rules metrics records derive reads
                    (service.py es la fachada, registra el puerto RecordsProbe y las tres suscripciones; S9-D20)
       tv/          router schemas service          (sin models)
-      portal/      router schemas service          (sin models)
+      portal/      router schemas service summary  (sin models; summary.py es pura; S10-D29)
     worker/
       main.py                    APScheduler, 07:00 America/Bogota
       jobs/expirations.py notify.py sign_audit.py backup_check.py
@@ -204,6 +204,16 @@ forgot, issue/resend) y `events.py`; `service.py` los reexporta con `__all__`.
 - `digest(data: bytes) -> str` (SHA-256, `core/crypto/digest.py`; lo usa `core/audit`, N-06); `digest_file(path)` (`core/crypto/file_digest.py`) y las funciones de la KEK `export_kek_file`, `restore_kek_file`, `verify_kek_backup` con `age -p` (`core/crypto/archive.py`); la verificación de descifrado del respaldo la hace el servicio `backup` (G-07 enmendada, S4B-D59).
 - Registro en `crypto_ops` por operación, con `purpose` cuando aplica (N-21); en lotes, un `batch_id` y `count` por lote (N-05). Actor: `current_actor()` de `core/context.py` (G-01).
 
+
+### Sprint 10 (v1.0): contratos nuevos (plan `docs/ddd/blueprints/sprint-10-plan.md`)
+
+- `auth.member_port` (S10-D25, S10-D74): `MemberLogin(exists, email)` (el `repr` no muestra el correo), `MemberPort.login_email(session, member_id)`, `is_alive(session, member_id)` y `names(session, member_ids) -> dict[UUID, str]`, con `set_member_port` y `member_port()`; sin puerto, falla cerrado. Lo registra `members/service.py` al importarse.
+- `auth.service` suma: `revoke_sessions_for_member(session, member_id)`; `create_portal_account(...)` y `portal_account_status(...)` (privado `portal_accounts.py`); `account_id_by_login_email(session, correo)` (solo la usa `cli_ops/accounts.py`, S10-D72); `POST /me/password` como alias de `POST /auth/me/password`. `login_email.py` (privado): `seal`, `find_member_user` (por índice ciego, dentro de `actor_scope(SYSTEM_USER_ID)`, S10-D73) y `_decrypt_login_email(user, purpose: "auth_link" | "self")`, la cuarta puerta de `reveal`. `user_reads.py` (privado, A2-0): `names_for`, `user_refs_for`, `search_user_ids`, `ids_by_email`; `UserRef.email` y `UserSummary.email` admiten nulo (S10-D64, S10-D77).
+- `core.security`: `MemberSession(user_id, member_id)`, `require_member(*, allow_pending_password=False)`, `OwnerDep` y `route_has_member_owner(route)` (S10-D27).
+- `portal.service` (sin SQL ni `core.audit`): compone y proyecta a esquemas propios `Me*Out`; `summary.build(...)` es pura. Cada escritura delega en UN service dueño: `results.submit`, `athletes.add_metric`, `members.update_own`, `members.set_channel_preferences`, `members.add_push_subscription` y `members.remove_push_subscription`.
+- `memberships.service.current_and_future(session, member_id, *, today=None)`; `payments.service.receipt_pdf_for_member(session, payment_id, *, member_id, by)` y `list_for_member(..., year=)`; `results.service.member_result_for_wod`, `submit`, `validate_result` y `reject_result` (con `rules.can_submit` y `can_validate` puras); `athletes.metrics.list_metrics_revealed(...)`; `members/own.py`: `get_own` y `update_own`; `members/push.py`: `add_push_subscription`, `remove_push_subscription`, `push_targets_for` y `disable_push_subscriptions`.
+- `notifications`: puerto `Delivery` y `sending_email.py`, `sending_push.py`; `channels/webpush.py` (`WebPushChannel`); `records.py` (handler blando de `PersonalRecordSet` y `PersonalRecordInvalidated`); `worker/push.py` con `push_tick` (cada 30 s, candado de pasada, S10-D40).
+- `core.crypto.bus` y vecinos: `sign_keys.py` (`sign_key_ref(data_class)`, `SIGN_KEYS`), `kem.py` (`kem_seal` y `kem_open`, formato `apxk1`, S10-D48), `envelope.py` (un solo adaptador de envoltura, S10-D52), `rewrap.py` (`plan_rewrap`, `rewrap_keys`), `service_rules.py` (lo puro de `service.py`, S10-D71), `cbom_cyclonedx.py` y `vapid.py`. `core/backup_sign.py`: `signature_payload`, `sign_manifest` y `check_manifest` (S10-D56).
 ## 4. Contrato HTTP (v0.1, prefijo `/api/v1`)
 
 Convenciones: JSON; `limit` (1 a 200, por defecto 25) y `offset`; respuesta de lista `{ "items": [...], "total": n, "limit": l, "offset": o }`; errores `{ "error": { "code": "...", "message": "...", "field": "..."? , "existing_id": "..."? } }`; fechas ISO 8601 en UTC; dinero entero.

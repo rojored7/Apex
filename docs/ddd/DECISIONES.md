@@ -3703,3 +3703,242 @@ Fase 0: `docs/ddd/blueprints/sprint-10-impacto.md` (AMARILLO, anclado a `9cafa2b
 - **M-4 y M-5:** completan S10-D13 y S10-D14. El recibo de un pago anulado propio da 404 sin auditar. El descarte lleva un motivo de lista cerrada, sin texto libre, con estado visible para el socio.
 
 **S10-D22 · Correo de acceso de las cuentas `member` cifrado con índice ciego (H-2, usuario, 2026-11-19).** La cuenta de portal no copia `members.email` en claro a `auth.users.email`. Las cuentas `member` guardan el correo cifrado y un índice ciego de una clase nueva para el login. El login, el olvido de contraseña y `GET /users` buscan por el índice. Es una migración más del bloque A. Las cuentas del personal no cambian.
+
+### S10 · Plan conjunto (`docs/ddd/blueprints/sprint-10-plan.md`, sección 1)
+
+**S10-D23 · Alcance, orden y nombres (S10-P1, S10-C2).** Un solo plan: Wave 0 (W0-1 a W0-5), 3a (A1 a A4, B1 a B4), 3b (C1 a C3), 3c (D1 a D8), 3d (Q1, G1 a G3), 3e (K0 a K4, R1, R2), 3f (X1, X2), 5a (F1 a F4), 5b (F5 a F8) y V1 a V9. 45 slices en la primera redacción; el plan cierra en 47 con `G0` (S10-D65, S10-D71) y `A2-0` (S10-D74). Ninguna historia se parte entre waves, con dos excepciones escritas: US-194 tiene su parte de Nginx y service worker en W0-4 (infraestructura que debe existir antes de cualquier ruta) y US-192 CA7 (contraseña) va en A4 porque es un alias de `auth`.
+
+**S10-D24 · Cadena única de migraciones (ajusta S10-D8, S10-P2 y S10-C1).** Trece, ids de 32 caracteres o menos:
+- `0045_auth_users_member_unique` (A1).
+- `0046_auth_users_login_cipher` (A2; S10-D22).
+- `0047_results_source_portal` (C1).
+- `0048_results_reject` (C2; S10-D34).
+- `0049_members_push_subscriptions` (D2).
+- `0050_channel_prefs_push` (D3).
+- `0051_notif_rules_push_record` (D5).
+- `0052_notifications_record_target` (D6).
+- `0053_crypto_backup_signatures` (G2).
+- `0054_crypto_keys_wrap_alg` y `0055_crypto_keys_wrap_alg_nn` (K1).
+- `0056_crypto_keys_purpose_kem` (K2).
+- `0057_crypto_jobs_kind_rewrap_dek` (R1; 32 caracteres exactos).
+Toda referencia de los blueprints a `0046` a `0055` se lee con este corrimiento. Las `0090` a `0098` de `SPRINT-10.md` no existen.
+
+**S10-D25 · Puerto `MemberPort` (S10-P3; S10-D12; M-1).** Como en el blueprint: `auth/member_port.py` con `MemberLogin`, `login_email`, `is_alive`, `set_member_port`; lo registra `members/service.py`; implementación en `members/contact.py::account_login_email` con el literal `"auth_link"` y `fields={"email"}`; arista única nueva `(members, auth)`. Se suma por M-1: `auth.service.revoke_sessions_for_member(session, member_id)` (revoca los refresh y fija `tokens_valid_after`), que `members` llama al dar de baja un socio por la arista que ya existe.
+
+**S10-D26 · Correo de acceso de las cuentas `member` cifrado (S10-D22; H-2).**
+- Clase nueva `auth.login_email`: `DataClassSpec("auth.login_email", True, "email", False, "str", ("auth.users.email_cipher",))`. La DEK y la llave de índice las crea el arranque del api, como `athlete.metric` (sin paso `init-keys`). `aad` = id del usuario. Se rota por las columnas del registro.
+- `0046`: `auth.users` gana `email_cipher text NULL` y `email_idx text NULL`; `email` pasa a admitir nulo; CHECK `ck_users_login_shape`: una cuenta `member` tiene `email` nulo y los dos campos nuevos; una cuenta del personal tiene `email` y los dos nuevos nulos; CHECK de forma del blob (`apx1.` completo, por expresión regular); índice único parcial `uq_users_email_idx_alive (email_idx)` para las cuentas vivas. `upgrade` aborta nombrando el conteo si ya existe una fila con rol `member` (hoy `create_user` no las permite). `downgrade` aborta si existe una cuenta `member`.
+- Grants (mismo slice): `apex_api` suma `UPDATE (email_cipher, email_idx)` en `auth.users` (rotación desde la pantalla); `apex_worker` no cambia (ya no hay correo de socios en claro que leer).
+- `auth/login_email.py` (privado nuevo): `seal(user_id, correo) -> (blob, idx)`, `find_member_user(session, correo)` (por índice ciego) y `_decrypt_login_email(user, purpose: Literal["auth_link", "self"])`, que es la cuarta puerta de `reveal` del sistema y la única de `auth` (`test_reveal_single_door.py` pasa de tres a cuatro, por nombre).
+- Login y `forgot`: se busca primero por `email` en claro (personal) y después por índice (socios). `email_taken` compara contra los dos. Con el custodio sellado no se puede calcular el índice: la búsqueda de socios se omite y la respuesta es la de credenciales inválidas, con una línea de log sin el correo; el personal sigue entrando. Se elige así para no delatar durante el sellado si un correo es del personal. Es el valor por defecto de este plan y queda como pregunta al usuario (sección 8).
+- `GET /users`: excluye las cuentas `member` por defecto; con `role=member` las lista sin correo (`email = null`, con `member_id` para enlazar la ficha); `q` sobre ellas solo acepta un correo completo y busca por índice. No descifra.
+- `GET /auth/me` de un socio devuelve su correo descifrado con propósito `self` (una fila `decrypt`; sin fila `reveal`: es su propio dato y la pantalla lo necesita en cada carga; se acota con la cubeta por IP existente y `gcTime` del front).
+- Ningún evento, log ni alerta lleva el correo de una cuenta `member`. La auditoría de `auth.users` guarda el blob, nunca el claro.
+
+**S10-D27 · Sesión del socio y `require_member` (S10-P4; M-1; M-10).** Como en el blueprint, más:
+- `MemberSession.member_id` sale del `Principal` releído de la base, nunca del claim.
+- `is_refresh_usable` de una cuenta `member` exige `member_port().is_alive`; `reset` y `activate` de una cuenta cuyo socio está de baja consumen el token y no abren sesión; reactivar al socio no revive sesiones viejas.
+- Cubeta por usuario `password-change` (5 cada 15 minutos) en `POST /auth/me/password` y en `POST /me/password`; Nginx gana `location = /api/v1/me/password` con `auth-zone`.
+
+**S10-D28 · Cuenta de portal (S10-P5; L-1).** Como en el blueprint, con el correo guardado según S10-D26 y `activation_url` nulo cuando `email_sent` es verdadero (solo viaja si el correo no salió).
+
+**S10-D29 · Módulo `portal` y esquemas propios (S10-P6).** Como en el blueprint: sin `models.py`, router plano, proyección campo a campo, lista de campos prohibidos, siete aristas, `MODULOS_DE_LECTURA`, `GET /wods/today` no se abre al socio.
+
+**S10-D30 · Inicio, pagos y recibo (S10-P9, S10-P10; S10-D13; M-4).** Como en el blueprint. Un pago anulado propio aparece en la lista con `voided = true` y sin motivo; su recibo responde 404 `payment_not_found` antes de rendir y de auditar.
+
+**S10-D31 · Medidas en claro del socio (S10-P11; M-9; L-6).** Como en el blueprint (lote con UNA fila `decrypt` y UNA `reveal` por petición, tope 50, sin cuarta puerta en `athletes`). Se suma: una sola medida propia por `measured_on` (la segunda del día registrada por el propio socio da 409 `metric_exists_for_day`, comprobada bajo `lock_member`; el coach no tiene ese tope). `docs/operacion/portal.md` y la ayuda del panel dicen que el socio ve las notas que el personal escribió sobre él.
+
+**S10-D32 · Envío y validación (S10-P12; L-7).** Como en el blueprint, con dos cambios: (1) el grant `UPDATE (validated_by, validated_at)` de `apex_api` pasa de C1 a C2, junto a `0048` y a la prueba que corre como `apex_api`; (2) `validate_result` responde 403 `forbidden` a un coach cuyo `Principal.member_id` coincide con el socio del resultado. Residual aceptado: una cuenta de coach no lleva `member_id` (`validate_user_role` lo impide), así que un coach con cuenta de socio aparte no se detecta; lo cubre la auditoría (`validated_by`) y la guía lo dice.
+
+**S10-D33 · Tablet y quiosco frente a un `pending` (S10-P7).** Como en el blueprint: validar, reemplazar o descartar; el quiosco no gana rutas (12) y solo reemplaza.
+
+**S10-D34 · Descartar un envío (corrige S10-P8; S10-D14; M-5).** S10-P8 decía que no hace falta migración. No es así: `results.require_successor()` de `0040` exige sucesor a toda fila apagada que no esté `voided`, y un descarte no tiene sucesor. `0048_results_reject`:
+- Columnas `rejected_by uuid`, `rejected_at timestamptz`, `reject_reason text`, las tres nulas.
+- CHECK `ck_wod_results_reject_reason` (`marca_incorrecta`, `no_asistio`, `duplicado`, `otro`), `ck_wod_results_rejected_shape` (las tres o ninguna) y `ck_wod_results_rejected_state` (un descartado es `pending`, no vigente y de origen `portal`).
+- `guard_wod_results_update` nueva (cuerpo literal de `0040` más el tramo de descarte): los tres campos pasan de nulo a valor solo en el `UPDATE` que apaga un `pending` vigente de origen `portal`, sin cambiar `status`, y no se reescriben. `require_successor`: una fila con `rejected_at` no exige sucesor. `guard_wod_results_insert`: una fila nunca nace descartada.
+- `downgrade` aborta si hay filas descartadas.
+- Grants: `apex_api` suma `UPDATE (validated_by, validated_at, rejected_by, rejected_at, reject_reason)`.
+- `POST /results/{result_id}/reject` recibe `{reason}` de la lista cerrada, sin texto libre. El socio lo ve en `/me/results` con `status = "rejected"` y `reject_reason` (el front pone el texto); nunca quién lo descartó. El motivo no viaja en eventos ni logs. Puede enviar otro dentro de la ventana.
+
+**S10-D35 · Mis datos (S10-P20; M-2; M-3; M-9).** Como en el blueprint, con estos cambios:
+- `update_own` comprueba `set(campos) <= OWN_EDITABLE_FIELDS` dentro de `members`, arma el `MemberPatch` campo a campo y llama a `changes.update` con `role="member"`; `ensure_can_change` rechaza para `member` todo lo que no esté en la lista.
+- `MeOut.document` va enmascarado en memoria y no se descifra para el `reveal`; en claro solo teléfono, correo, contacto de emergencia y `birth_date`.
+- `PATCH /me` responde 204 sin releer; el front invalida y vuelve a pedir `GET /me` (que cuenta en `portal-reveal`).
+
+**S10-D36 · `members.push_subscriptions` (S10-P13; M-6; L-2).** Como en el blueprint, con:
+- `valid_push_endpoint`: ASCII, expresión completa `^https://[a-z0-9.-]+/[A-Za-z0-9._~%:/?=&+-]+$`, sin `@`, `\`, espacios, puerto ni punto final; anfitrión por igualdad (`fcm.googleapis.com`, `updates.push.services.mozilla.com`) o por sufijo con punto (`.push.apple.com`, `.notify.windows.com`). Se guarda y se envía esa misma cadena; el CHECK de `0049` repite la forma.
+- Un `endpoint` vivo de OTRO socio con llaves distintas: 409 `push_endpoint_in_use` sin tocar la existente. Solo se reemplaza cuando coinciden `p256dh` y `auth`.
+
+**S10-D37 · Canales, autorización y lista de avisos (S10-P14; S10-D15).** Como en el blueprint: `push` en `0050`; `effective_channels` con `has_push_target`; 409 `consent_required`; la autorización no se otorga desde el portal; `/me/notifications` solo `sent`.
+
+**S10-D38 · Envío por canal y `WebPushChannel` (S10-P15; S10-D1; M-6; M-7; M-8; L-3).** Como en el blueprint (`Delivery`, `sending_email.py`, `sending_push.py`, `map_push_status`, `0052`), con:
+- `WebPushChannel` usa una `requests.Session` con `max_redirects = 0` y `trust_env = False`: `requests` queda permitido solo en `notifications/channels/webpush.py` (ajusta la regla de S10-D1 en `test_third_party_confinement.py`; `aiohttp` sigue sin importadores). Un 3xx sale `refused`.
+- `VAPID_PRIVATE_KEY` solo en `worker` y `tools`; el api arranca con `VAPID_PUBLIC_KEY` sola. La regla «las tres o ninguna» rige en el arranque del worker cuando `push.enabled`. `vapid-keys --out <archivo>` crea el archivo con `O_EXCL` y modo 600; no imprime la privada.
+- `urllib3`, `requests`, `pywebpush` y `py_vapid` fijos en WARNING en `core/logging.py` aunque `LOG_LEVEL` sea DEBUG; `webpush.py` captura todo, traduce y relanza `from None` sin `exc_info`; `verbose=False`.
+- La `url` del push la arma el servidor de una lista fija (`/mi`, `/mi/progreso`, `/mi/avisos`), nunca la plantilla.
+
+**S10-D39 · Intervalo del envío push por consola (S10-P16; S10-D4; L-5).** Como en el blueprint (sección `channels`, cota 60 a 3.600, `update_section` conserva el valor, `push-interval`, puerta con TTL de 30 s). Se suma: el worker valida lo leído con la misma cota; un valor fuera de cota (edición directa en la base) se trata como 300 y alerta una vez (`push_interval_invalid`).
+
+**S10-D40 · Tic del worker y candado (S10-P17).** Como en el blueprint: `push_tick` cada 30 s, `should_send_push`, `worker/push.py`, candado de pasada `pg_try_advisory_xact_lock(4_270_011, 0)`, sin `claim_run`, alerta tras tres fallos, el job de las 07:00 drena también `push`. La clave del candado se confirma libre en el Rojo de D7 (`grep -rn "4_270_0" api/src`).
+
+**S10-D41 · Reglas y plantillas (S10-P19; L-3).** Como en el blueprint (`0051`, `VARIABLES_BY_TRIGGER`, `seed-notifications`). Se suma: `VARIABLES_BY_TRIGGER` no admite nunca un campo cifrado ni una medida, con prueba pura que lo fija.
+
+**S10-D42 · Aviso de récord (S10-P18).** Como en el blueprint: `athletes` emite fuera de su savepoint, `PersonalRecordSet.restored`, `PersonalRecordInvalidated`, `notifications/records.py` con handler blando, `record_notice`, arista `(notifications, athletes)`, `target_date = today_bogota()`.
+
+**S10-D43 · Cubetas (S10-P21; M-9; M-10).** Ocho cubetas por usuario y ocho variables: `portal-read` (120/min), `portal-write` (20/min), `portal-write-day` (200/día), `portal-reveal` (10/min), `portal-reveal-day` (100/día), `portal-receipt` (10/min), `portal-receipt-day` (50/día) y `password-change` (5 cada 15 min; `USER_PASSWORD_CHANGE_LIMIT_PER_15MIN`). Quedan 36 cubetas y 35 variables `USER_*`. La revisión de seguridad decía 35 cubetas porque no contó `password-change`. EP-26 no suma ninguna.
+
+**S10-D44 · Partición de archivos al borde de 800 líneas (S10-P22; S10-C7).** Como en el blueprint del portal. `core/config.py` (753): las reglas puras de VAPID van en `core/config_portal.py`; si al llegar K3 pasa de 780, los campos de cifrado salen a `core/config_crypto.py` y `config.py` los reexporta. `PRIVATE_HELPERS`: `auth` suma `member_port`, `login_email` y `portal_accounts`; `members` suma `own` y `push`; `results` suma `submit` y `validate`; `notifications` suma `sending_email`, `sending_push` y `records`; `portal` nace con `summary`.
+
+**S10-D45 · Service worker, manifiesto y Nginx (S10-P23; S10-D16; L-4).** Como en el blueprint. Se suma: `location = /sw.js` con CSP propia (`default-src 'none'; img-src 'self'`), `X-Content-Type-Options: nosniff` y tipo `text/javascript`; la prueba de `sw.js` prohíbe `importScripts` y `fetch`, y rechaza `//x`, `https://x` y `javascript:` en `notificationclick`. El registro solo ocurre en el portal y tras el gesto del socio. Si el icono de la notificación no carga con esa CSP, lo decide el E2E de F5 y se anota.
+
+**S10-D46 · Diseño contra plan (S10-P24).** Como en el blueprint: `LoadMore`, chips de año, los DESIGN-GAP listados con fila en `BRECHAS.md` y dueño «posterior a v1.0». Los pagos anulados se muestran (S10-D13), con `// DESIGN-GAP:` en `PortalPayments`.
+
+**S10-D47 · Documentos (S10-P25; S10-C23).** Lista de W0-1 (sección 2). Cada slice corrige en su checkpoint lo que depende de su código.
+
+**S10-D48 · Envoltura ML-KEM: HPKE y formato `apxk1` autenticado (S10-C3, S10-C4; H-1). Irreversible; se congela en K0.**
+- Suite `hpke.Suite(KEM.MLKEM768, KDF.HKDF_SHA256, AEAD.AES_256_GCM)`, modo base, de `cryptography`. Sin `liboqs`.
+- `wrapped_material = b"apxk1" || enc || ct || tag`: 5 + 1.088 + 48 + 32 = **1.173 bytes** fijos.
+- `info = b"apx-dek-wrap-kem-v1\n" + key_id + b"\n" + kem_id` (los dos UUID en minúsculas, ASCII): ata la envoltura a la fila de la DEK y a la fila `kem`.
+- `tag = HMAC-SHA-256(K_auth, info || enc || ct)`, con `K_auth = HKDF-SHA-256(semilla, info = b"apx-dek-wrap-auth-v1")`.
+- `kem_open` comprueba la etiqueta con `hmac.compare_digest` ANTES de desencapsular. Todo fallo (prefijo, largo, etiqueta, `InvalidTag`) da el mismo `CryptoError("unwrap_failed", ...)`.
+- Propiedad que se escribe en el ADR-009: una envoltura solo la produce quien puede abrir la semilla. Se renuncia a «envolver sin el custodio».
+- El vector del anexo A del blueprint queda anulado; K0 genera el nuevo.
+- El blob de datos `apx1.` no cambia.
+
+**S10-D49 · Vocabulario y columnas de `crypto_keys` (S10-C5; L-10).** Como en el blueprint (`wrap_algorithm` con `A256GCMKW`, `transit-aes256-gcm96`, `ML-KEM-768`, `reference`; `wrap_key_id`; constantes `WRAP_ALGORITHMS`, `DEK_PURPOSES`, `WRAPPED_PURPOSES`). `ck_crypto_keys_wrap_shape` (en `0056`) usa `length(wrapped_material) = 1173` y, por L-10, cubre también las clásicas: `A256GCMKW` empieza por `apxw1` y `transit-aes256-gcm96` por `vault:v`. El Rojo de K1 cuenta con grep las pruebas y factorías que insertan `CryptoKey` con material sin prefijo real y las migra antes de K2.
+
+**S10-D50 · Fila `kem` (S10-C6; M-11).** Como en el blueprint (`purpose = 'kem'`, clase `key.wrap`, `init-keys --data-class key.wrap --as <admin>`, sin rotación en v1.0). Cambio: la semilla NO es una `LoadedKey`. El keyring guarda de la `kem` solo `id` y pública; `Unwrapper` abre la semilla bajo demanda (arranque, `ensure_loaded`, sellado de una DEK nueva), en `bytearray`, y la pone en ceros al terminar cada operación.
+
+**S10-D51 · `CRYPTO_WRAP_ALG` (S10-C7; S10-D18).** Como en el blueprint: `Literal["classic", "ML-KEM-768"] = "classic"`; solo afecta a las DEK nuevas; sin `kem` activa falla cerrado con `kem_missing`; declarada en `api` y `tools`, no en `worker`; la línea fija del `rollback-<fecha>.txt`.
+
+**S10-D52 · Un solo adaptador de envoltura (S10-C8; H-1).** Como en el blueprint (`kem.py`, `envelope.py`, `Unwrapper`, los seis sitios que lo usan), con: `kem_seal(seed, dek, key_id, kem_id)` recibe la semilla y deriva de ella la pública con la que encapsula; nunca confía en la columna `public_key`. `KemEnvelope` recibe `seed_loader`, no la pública. Una fila `apxk1` cuya etiqueta no verifica no entra al keyring y deja `alert("kem_wrap_rejected")` sin ids.
+
+**S10-D53 · Comandos de custodia con filas ML-KEM (S10-C10).** Como en el blueprint.
+
+**S10-D54 · `rewrap-keys` (S10-C9; S10-D3; S10-D20).** Como en el blueprint: firma, seis comprobaciones en orden (guarda de base primero, antes de cargar llaves), `snapshot="if_openbao"`, una transacción por llave con verificación antes del `UPDATE`, reanudable sin bandera, `--max-keys`, `--status`, `--dry-run`, `--to classic`. La verificación previa al `UPDATE` incluye la etiqueta de H-1.
+
+**S10-D55 · Firma por clase, algoritmo y material (S10-C11, C12, C13; M-12; L-11; L-12).** Como en el blueprint (`sign_keys.py`, `sign_key_ref(data_class)`, ML-DSA-65 puro con contexto vacío, `--algorithm Ed25519` explícito si Transit no interopera, llave Transit `apex-sign-backup`), con:
+- La llave ML-DSA local vive SIEMPRE en `sign/sign-mldsa65.key`, ruta fija bajo la raíz del volumen (no derivada de la variable); `--migrate-layout --reverse` no la mueve; `signing_key_exposed` detecta cualquier `sign-*.key`.
+- Prueba de texto sobre `infra/openbao/`: `apex-api.hcl` no nombra `apex-sign-backup`; la llave se crea con `exportable=false` y `allow_plaintext_backup=false`; la guía dice que `--reissue-tokens` cambia TODOS los tokens y obliga a recrear api, worker y tools.
+- `init_keys_files` comprueba que las dos semillas difieren; `init-keys --data-class backup.signature` se autoverifica contra la pública de la fila antes de confirmar.
+
+**S10-D56 · Firma de respaldos por el bus (S10-C14 a C17; S10-D5; S10-D17; L-8).** Como en el blueprint (`crypto.backup_signatures` append-only, `core/backup_sign.py`, job `backup_sign` antes de `backup_check`, `firma_bus`, `sign-backup` y `verify-backup` con códigos 0, 1 y 3), con: el único pasa a `uq_backup_signatures_sha256_key (manifest_sha256, key_id)`; si ya hay fila para el digest, `sign_manifest` la verifica y, si no verifica, alerta `backup_bus_signature_invalid` y firma con la llave activa si es otra. La firma del respaldo N queda dentro del respaldo N+1: tras restaurar N, `verify-backup` responde 3 para N y eso es lo esperado (corrige la demo 5 de `SPRINT-10.md`).
+
+**S10-D57 · CBOM CycloneDX (S10-C20; L-9).** Como en el blueprint. El CLI `cbom` exige `--as` de un admin con `ENV=production`.
+
+**S10-D58 · Llenado, guarda y relleno de `wrap_algorithm` (S10-C18; S10-D6).** Como en el blueprint, con los números `0054` a `0057`. Excepción a la regla de datos 8 anotada en `CLAUDE.md` en K1.
+
+**S10-D59 · ADR (S10-C19, renumerado).** `ADR-008-firma-de-respaldos-por-el-bus.md` (G2) y `ADR-009-envoltura-ml-kem-de-las-dek.md` (K0, con el vector). Se intercambian los números del blueprint porque la firma se escribe antes y `test_adr_docs.py` cuenta en orden. `ADR-002` cambia en K2 (sección «1 ter», ML-DSA-65 en uso, `oqs` sigue prohibido). Las menciones a «ADR-008» en la revisión de seguridad (H-1) se leen como ADR-009.
+
+**S10-D60 · Deuda S10-D10 y front de cripto (S10-C21, S10-C22).** Como en el blueprint: `prod-smoke.sh --provider openbao` deja el api en OpenBao y corre `openbao-api-smoke.sh`; menú del CBOM, columna «Envoltura», etiquetas.
+
+**S10-D61 · Los doce LOW, con destino. Ninguno queda sin número.**
+- L-1 → A3, se corrige (S10-D28). L-2 → D2, se corrige (S10-D36). L-3 → D5, D6 y W0-4, se corrige (S10-D38, D41, D45). L-4 → W0-4, se corrige (S10-D45). L-5 → D7, se corrige (S10-D39). L-6 → B4 y guía, se corrige (S10-D31).
+- L-7 → C2, se corrige en lo que el modelo permite y el residual se acepta con este número (S10-D32).
+- L-8 → G2, se corrige (S10-D56). L-9 → Q1, se corrige (S10-D57). L-10 → K1 y K2, se corrige (S10-D49). L-11 → G1, se corrige (S10-D55). L-12 → G1, se corrige (S10-D55).
+- Residual del riesgo 2 del blueprint del portal («`pywebpush` sigue redirecciones»): ya no se acepta; lo cierra S10-D38.
+
+**S10-D62 · Preguntas E de los blueprints: dónde se resuelven.** Portal: E1 → B4 y D1 (Rojo); E2 → B4; E3 y E4 → B1 y B2; E5 → W0-4; E6 → D1; E7 → A1 (P-MIG 8) y W0-2 (conteos); E8 → D8. Cripto: E1, E2 y E3 → W0-5; E4 y E10 → K1; E5 → K1; E6 → X1; E7 → resuelta por la revisión (`--reissue-tokens` reaplica políticas); E8 → G2 (`grep` de claves de candado); E9 → Q1; E11 → R1; E12 → F8. Cada respuesta va al cuaderno; si contradice este plan, se para ese slice y se corrige el plan antes del Verde.
+
+**S10-D63 · Proceso.** Gates con los nombres reales (convención 3); paradas 1 a 9; modelos por agente; el push de la rama, de `main` y de la etiqueta lo hace el orquestador al cierre (S9-D41, ya en `CLAUDE.md`); `apex-ensayo` sin tocar; los `dian-*` se dejan como estén (el usuario los volvió a arrancar el 2026-11-19 y pidió no tocarlos).
+
+### S10 · Enmiendas de la crítica 1 (`docs/ddd/blueprints/sprint-10-critica-1.md`)
+
+**S10-D64 · Nombre de actor de una cuenta `member` (hallazgo 1, HIGH).**
+- `UserRef.email` pasa a `str | None`.
+- Para una cuenta `member`, `user_refs_for` y `names_for` resuelven el nombre del socio por el puerto `MemberPort` (S10-D12), por lote y sin descifrar nada: nombre y apellido van en claro. Si el puerto no está registrado o el socio no existe, el nombre es el literal «Socio». Nunca se descifra el correo.
+- `_display_name` deja de suponer un correo.
+- En el mismo A2, `auth/users.py` se parte antes de crecer. `names_for`, `user_refs_for`, `search_user_ids` e `ids_by_email` salen a `auth/user_reads.py`, que `users.py` reexporta; `PRIVATE_HELPERS["auth"]` suma `user_reads`.
+- Pruebas en A2:
+  - `tests/auth/test_user_refs_member.py`;
+  - una por consumidor con un actor `member`: `tests/dashboard/`, `tests/audit/` (lista y detalle), `tests/results/` (resultados del WOD) y `tests/athletes/` (medidas y récords), todas sin 500 y con el nombre del socio.
+- El front ya tolera `user_email` nulo.
+
+**S10-D65 · `core/crypto/service.py` se parte antes de G3 (hallazgo 2, HIGH).** (reescrita por S10-D71)
+- Slice nuevo `G0` (refactor sin cambio de comportamiento, Verde directo con la suite de `tests/crypto` como red), antes de G1. `retire_key`, `_signatures_reference`, `count_rows_by_key`, `count_audit_blobs`, `next_key_state` y `validate_reason` salen a `core/crypto/service_retire.py`, que `service.py` reexporta.
+- `test_file_and_function_size.py` suma `service_retire.py` a `ARCHIVOS_DE_ROTACION` y su tope propio. `MAX_LINEAS_SERVICE_S6_B1` no se sube.
+- `cli_ops/retire_key.py` (196 de 200) no se toca en este sprint. Si un slice lo necesitara, se para y se parte antes.
+- Gate: `slice-gate.sh crypto tests/crypto tests/architecture/test_file_and_function_size.py`.
+
+**S10-D66 · `_imports.py` y `test_no_cross_models.py` en cada slice que crea un privado (hallazgo 3).**
+- B1, C1, C2, D1, D2, D6 y D8 suman los dos archivos a su lista y al gate.
+- B1 añade `portal` y `athletes` a la parametrización de la igualdad en disco (`test_no_cross_models.py:402`).
+
+**S10-D67 · Gates completos (hallazgos 4, 5, 8 y 12).**
+- `test_api_role_paths.py` entra en el gate sellante de A2 y C2.
+- `test_worker_role_paths.py` entra en el de D2 y G2.
+- `test_triggers_siempre_activos.py` entra en el de G2.
+- A2, A3, C1, K1, K2 y R1 corren antes del sello un `slice-gate.sh web/system <prueba>` (o `web/core`), no sellante, sobre lo que tocan del front.
+- G1, X1 y X2 sellan con `bash scripts/workflow/wave0-gate.sh <slice>`.
+- Al cierre de la Wave 3f corre `prod-smoke --provider openbao` una vez, en el contenedor auxiliar Linux, y no se espera a V3.
+- K1 corre a mano `uv run ruff check src/app/cli_keyring.py` y `uv run mypy src`.
+
+**S10-D68 · Operaciones de cuenta sobre un socio (hallazgo 6).** (reescrita por S10-D72)
+- Para una cuenta `member`, la clave de la cubeta `ACCOUNT_BUCKET` es `idx:<email_idx en hex>`. El login ya lo calcula; nunca se usa el correo tecleado.
+- `unlock` olvida esa clave.
+- `ids_by_email` busca primero por el correo del personal y, si no lo encuentra, por el índice ciego de `auth.login_email`. El CLI tiene `crypto_runtime`, así que `issue-reset-link` y `unlock-user` encuentran también a un socio.
+- Con el custodio sellado, el CLI sale con código 2, como los demás comandos.
+- Pruebas en A2: `tests/auth/test_member_unlock.py` y `tests/cli/test_accounts_member.py`.
+
+**S10-D69 · Dependencias reales (hallazgo 7).** C1, D1 y D2 dependen de B1; K0 depende de G2.
+
+**S10-D70 · LOW 9 a 14 de la crítica 1 (corregidos).**
+- 9: W0-2 y K3 usan `$DC up -d --no-build --force-recreate api worker` en lugar de `restart`.
+- 10: la parada 4 suma, como escritura permitida en `apex-db-1`, las llaves `encrypt` e `index` de `auth.login_email` que crea el arranque del api tras A2.
+- 11: la prueba del vector de K0 recomputa `info`, `K_auth` y la etiqueta con primitivas sueltas de `cryptography`, sin importar `kem.py`, y compara byte a byte.
+- 12: cubierto en S10-D67.
+- 13: si la sonda de primitivas de W0-5 falla (HPKE con ML-KEM-768 o ML-DSA-65), es parada dura: el Bloque K no empieza y el orquestador consulta al usuario.
+- 14 (reescrito por S10-D77, punto 9): el Rojo de W0-2 comprueba los sufijos que exigen `test_user_limits_catalog.py` y `test_env_example.py`. Si no admiten `_PER_15MIN`, la variable se llama `USER_PASSWORD_CHANGE_LIMIT_PER_HOUR`, con el tope equivalente (20 por hora), y la decisión se anota.
+
+### S10 · Enmiendas de la crítica 2 (`docs/ddd/blueprints/sprint-10-critica-2.md`)
+
+**S10-D71 · S10-D65 reescrita: `G0` saca solo lo puro (hallazgo 1, opción A).**
+- `G0` crea `core/crypto/service_rules.py` con `next_key_state`, `InvalidTransition`, `KeyEvent`, `validate_reason` y sus expresiones regulares, `_SIGNATURES`, `_signatures_reference` y `recent_kek_verify`.
+- `service_rules.py` no importa `service.py`; `service.py` lo importa y reexporta.
+- `count_rows_by_key`, `_lock_key`, `count_audit_blobs`, `AUDIT_BLOBS_BY_KEY_SQL`, `_run` y `retire_key` se quedan en `service.py`. Ninguna prueba de arquitectura cambia salvo `test_file_and_function_size.py`, que suma el tope de `service_rules.py`.
+- `G0` mide y anota en el cuaderno el margen que queda en `service.py` para G3, K1 a K4 y R1. Si el margen no alcanza, para y se parte antes de ese slice.
+- Gates:
+  - no sellantes: `slice-gate.sh cli tests/cli/test_retire_key_cli.py tests/cli/test_rotate_key_cli.py`, `slice-gate.sh attachments tests/attachments/test_reencrypt.py` y `slice-gate.sh athletes tests/athletes/test_metric_rotation.py`;
+  - sello: `slice-gate.sh crypto`, sin lista.
+
+**S10-D72 · S10-D68 reescrita: cuentas de socio en el CLI sin tocar `resolve_actor` (hallazgo 2).**
+- `ids_by_email` queda como está: solo personal, en claro, sin cripto. `resolve_actor` no cambia.
+- Función nueva `auth.service.account_id_by_login_email(session, correo)`: busca primero en el personal y, si no hay, delega en `login_email.find_member_user`. Solo la llama `_admin_actor_and_target` de `cli_ops/accounts.py`.
+- `accounts.py` sigue en `cli_runtime`. Si el personal no aparece, carga el keyring bajo demanda con una ayuda nueva de `cli_base`, con `persist=False` y sin firma. Con un `CryptoError` sale con 2 y un texto fijo.
+- A2 lista `cli_ops/accounts.py` y `cli_base.py`, con un gate no sellante `slice-gate.sh cli tests/cli/test_accounts_member.py`.
+- Prueba: con el custodio sellado, `unlock-user` de un admin sale con 0 y el de un socio con 2.
+
+**S10-D73 · Actor de la fila `index` antes de autenticar (hallazgo 3).**
+- `find_member_user` corre dentro de `actor_scope(SYSTEM_USER_ID)`, y la fila `index` de `crypto_ops` queda atribuida al usuario técnico. Igual en `forgot_deliver` y en `account_id_by_login_email`.
+- Un correo inexistente no deja fila: no hay commit y `after_soft_rollback` descarta las filas `index`.
+- Pruebas en A2:
+  - un login correcto de socio deja exactamente una fila `index` de `auth.login_email` con el usuario técnico;
+  - un correo inexistente deja cero;
+  - `forgot_deliver` de un socio no falla por actor.
+
+**S10-D74 · `MemberPort.names` y slice `A2-0` (observaciones 4 y 6).**
+- A1 crea el puerto con `names(session, member_ids) -> dict[UUID, str]`, sobre `members.service.names_for`.
+- Slice nuevo `A2-0`, antes de A2, es un refactor sin cambio de comportamiento. Parte `auth/users.py` y lleva a `auth/user_reads.py` estas piezas: `names_for`, `user_names_for`, `user_refs_for`, `_display_name`, `search_user_ids`, `ids_by_email`, `SYSTEM_DISPLAY_NAME` y `USER_SEARCH_LIMIT`.
+- `users.py` reexporta lo que importan otros archivos. `PRIVATE_HELPERS["auth"]` suma `user_reads`, y `_imports.py` y `test_no_cross_models.py` entran en `A2-0`.
+- Gate de `A2-0`: `slice-gate.sh auth`. S10-D64 se aplica en A2 sobre `user_reads.py`.
+
+**S10-D75 · Gates de las pruebas de D64 y D72 (observación 5).**
+- Corren gates no sellantes en A2:
+  - `slice-gate.sh dashboard <prueba>`;
+  - `slice-gate.sh audit <prueba>`;
+  - `slice-gate.sh results <prueba>`;
+  - `slice-gate.sh athletes <prueba>`;
+  - `slice-gate.sh cli tests/cli/test_accounts_member.py`.
+- `tests/auth/test_user_refs_member.py` y `tests/auth/test_member_unlock.py` entran en el sello de A2.
+
+**S10-D76 · Claves de las cubetas de cuenta de un socio (observación 7).**
+- Para una cuenta `member` las claves son `idx:<hex>|<red>` (`ACCOUNT_BUCKET`) e `idx:<hex>` (`ACCOUNT_GLOBAL_BUCKET`). `unlock` olvida las dos con `usuario.email_idx`, sin cripto.
+- En `login` el orden pasa a ser búsqueda, claves y luego reserva.
+- Residual aceptado: con el custodio sellado la clave del login de un socio cae al correo tecleado, solo en memoria, y `FORGOT_ACCOUNT_BUCKET` sigue usando el correo tecleado (no consulta la base).
+
+**S10-D77 · LOW de la crítica 2.**
+- 8: `UserSummary.email` pasa a `str | None`, nulo para una cuenta `member`, y el front toma el correo de `/auth/me`.
+- 9: se borra la alternativa del punto 14 de S10-D70. La variable es `USER_PASSWORD_CHANGE_LIMIT_PER_15MIN`, con ventana 900 en `USER_LIMITS`. Convive con `CHANGE_PASSWORD_BUCKET`: esa cuenta los fallos de la contraseña actual y la nueva cuenta todos los intentos.
+- 10: en G1, `slice-gate.sh crypto` corre primero, no sellante, y después sella `wave0-gate.sh G1`.
+- 11: residual aceptado. La búsqueda por actor de la auditoría (`audit/queries.py:230, 285`) no encuentra a un socio por su nombre, y la lectura `members.history -> audit -> auth -> puerto -> members` llega a profundidad 3: por el puerto, por lote y sin escribir. Se acepta como excepción a G-04 en este caso.
+- 12: la Wave 3d tiene 5 slices (con `G0`); S10-D66 incluye también A2 y `A2-0`.

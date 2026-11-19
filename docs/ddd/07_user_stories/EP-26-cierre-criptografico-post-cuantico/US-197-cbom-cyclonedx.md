@@ -96,3 +96,10 @@ Característica: CBOM en CycloneDX
 - [ ] `docs/openapi.json` regenerado
 - [ ] Chequeo de licencias en verde
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- Sin cambios de fondo: CycloneDX 1.6 como formato adicional de `GET /crypto/cbom` y `cli cbom`, sin cambiar el JSON de US-146 y sin material ni referencias de llaves `sign`. El CLI exige `--as` de un admin con `ENV=production` (S10-D57).
+- Slices: Q1 y F8.

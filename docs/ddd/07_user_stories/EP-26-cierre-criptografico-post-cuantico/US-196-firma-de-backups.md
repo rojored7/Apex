@@ -100,3 +100,14 @@ Característica: Firma de backups
 - [ ] Pruebas puras y de integración con OpenBao real en verde; cobertura de 80 % o más en lo tocado
 - [ ] Procedimiento de restauración actualizado
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- Tabla, no archivo: la firma se guarda en `crypto.backup_signatures` (migración `0053`, append-only, único por `(manifest_sha256, key_id)`); no existe `.sig.json` (S10-D56).
+- CA5: los respaldos anteriores a v1.0 no tienen firma del bus (N-48).
+- CA6: una firma inválida marca el respaldo como `corrupt` en `backup_check`; una ausente con llave activa solo alerta y no cambia `/health` (S10-D17).
+- CA8: la firma del respaldo N queda dentro del respaldo N+1; `verify-backup` da 0, 1 (no verifica) o 3 (sin fila de firma del bus), y tras restaurar N+1 da 0 para N y 3 para N+1 (S10-D56).
+- ML-DSA-65, o Ed25519 si Transit no interopera (`--algorithm Ed25519` explícito); el job `backup_sign` corre antes de `backup_check` (S10-D55).
+- Slices: G1, G2 y G3.

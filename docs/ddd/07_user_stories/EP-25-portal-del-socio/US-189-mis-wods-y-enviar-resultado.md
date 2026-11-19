@@ -104,3 +104,13 @@ Característica: Enviar resultado desde el portal
 - [ ] Front: pruebas de página; sin colores literales
 - [ ] `docs/openapi.json` regenerado
 - [ ] Revisión de PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- CA1: el WOD de hoy se pide por `GET /me/wod-today`, no por `GET /wods/today`.
+- El envío usa `SubmitIn {wod_id, level, seconds, rounds, reps, load_g, capped, scaled_movement_ids}` (gramos enteros: `load_kg` y `scaled_notes` no existen), sin `member_id`, `session_id` ni `supersedes_id`.
+- Migración `0047_results_source_portal`: el origen `portal`. El envío nace `pending`, emite solo `WodResultRecorded`, no deriva récords y no aparece en el leaderboard, la TV ni las marcas del socio. Ventana de 0 a 7 días; fuera de ella, 422 con `field = "wod_id"`.
+- Un `pending` del portal se puede reemplazar desde la tablet y el quiosco (S10-D33). El socio ve «Por validar», «Validado» o «Descartado».
+- Slices: C1, C3 y F2.

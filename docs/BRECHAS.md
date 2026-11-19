@@ -662,9 +662,25 @@ El Sprint 9 (v0.6) construye `Atleta_Perfil` (pestaña Atleta de la ficha, `/soc
 | 17.1 | `Atleta_Perfil.html` | La tabla de medidas con valores en claro y la gráfica de peso exigen descifrar N filas; las listas y el resumen muestran «•••» (`has_*`). «Cintura» y las medidas configurables no existen. | S9-D16 | difiere a EP-25 (`list_metrics_revealed`, US-191) |
 | 17.2 | `WOD_Detalle`, `Resultados_Registro`, TV | «PR», «vs. su anterior» y «récord automático»: exigirían `results -> athletes` o `tv -> athletes` y el quiosco no llama a `/athletes/*`. | S9-D25 (2) | backlog, sin historia |
 | 17.3 | `Movimientos.html` | «Unidad preferida» (lb), «Tipos de récord», 3RM, 5RM y «máx. reps»: RM = 1RM en kg sobre movimientos con `unit = kg` (N-45). | S9-D25 (3) | `DESIGN-GAP` |
-| 17.4 | `Socio_Ficha` | `members.hide_on_tv`: quien decide ocultarse es el socio desde el portal; la TV ya excluye bajas y socios sin autorización. | S9-D25 (1), S9-D37 P4 | movida a EP-25 |
+| 17.4 | `Socio_Ficha` | `members.hide_on_tv`: quien decide ocultarse es el socio desde el portal; la TV ya excluye bajas y socios sin autorización. | S9-D25 (1), S9-D37 P4 | dueño «posterior a v1.0» (S10-D7); no entra en el Sprint 10 |
 | 17.5 | `Atleta_Perfil.html` | «Registrar medidas» se deshabilita, con enlace a la ficha, si el socio no tiene autorización de datos vigente (409 `consent_required`). | S9-D29 | resuelta en el plan (F1) |
 | 17.6 | `Atleta_Perfil.html` (Benchmarks) | La columna «Escaló» (a qué nivel llegó el socio) no está en el contrato: `AttemptOut` no la trae. Va una nota «Solo se compara entre intentos del mismo nivel.» en `BenchmarksTab.tsx`. La serie y la gráfica (`TrendChart`) sí existen (S9-F3). | S9-D25 (3), S9-F3 | `DESIGN-GAP` |
 | 17.7 | `Atleta_Perfil.html` (Récords) | «Editar» un récord: el api no edita; se invalida el anterior y se registra uno nuevo (`RecordsTab.tsx`, `RecordPanel.tsx`). | S9-D13 | `DESIGN-GAP` |
 | 17.8 | `Atleta_Perfil.html` | «Exportar progreso» y «Laura (portal)»: no hay ruta de exportación del atleta ni portal en v0.6 (`AthleteTab.tsx`, `SummaryCards.tsx`). | S9-D25, EP-25 | `DESIGN-GAP`, portal en v1.0 |
 | 17.9 | `Atleta_Perfil.html` (RMs y Récords) | 3RM, 5RM, «máx. reps» y unidad preferida en `RmsTab.tsx` y `RecordPanel.tsx`: mismo caso que la fila 17.3. | S9-D25 (3) | `DESIGN-GAP` |
+
+## 18. Sprint 10: brechas con el diseño del portal
+
+El Sprint 10 (v1.0) construye las seis pantallas del portal (`Portal_Inicio`, `Portal_Pagos`, `Portal_WODs`, `Portal_Progreso`, `Portal_Datos` y `Portal_Avisos`), la bandeja de validación y el menú del CBOM. Regla (S10-D46): el api no inventa datos para pintar el diseño; lo que no existe queda como `// DESIGN-GAP:` en el código y como fila aquí, con dueño «posterior a v1.0». Fuentes: `docs/ddd/blueprints/sprint-10-plan.md` y `sprint-10-blueprint-portal.md`.
+
+| # | Pantalla | Brecha | Decisión | Estado |
+|---|----------|--------|----------|--------|
+| 18.1 | Listas del portal | El diseño no usa `Pagination`: las listas del portal usan «Cargar más» sobre `limit` y `offset` (25 por tanda) con el componente compartido nuevo `LoadMore`. | S10-D46 | resuelta en el slice F1 |
+| 18.2 | `Portal_Pagos.html` | Un pago anulado propio se muestra con la etiqueta «Anulado», sin motivo y sin botón «Recibo». El diseño no dibuja el estado. | S10-D13, S10-D30, S10-D46 | `DESIGN-GAP` en `PortalPayments` |
+| 18.3 | `Portal_Inicio.html` | Contador de avisos, «nuevo PR», «Clases asistidas», «Racha» y «Próxima clase»: no hay reservas ni lectura de asistencia para el socio. | S10-D46 | `DESIGN-GAP`, posterior a v1.0 |
+| 18.4 | `Portal_WODs.html` | «Buscar», filtros por fecha y movimiento, «Pedir corrección» (el texto dice «Si ves un error, dile a tu coach») y la marca «PR» del historial. | S10-D46 | `DESIGN-GAP`, posterior a v1.0 |
+| 18.5 | `Portal_Progreso.html` | «Unidad: kg · cambiar» (unidad en libras) y «máx. reps»: RM = 1RM en kg (N-45; mismo caso que 17.3). | S10-D46 | `DESIGN-GAP`, posterior a v1.0 |
+| 18.6 | `Portal_Datos.html` | «Cambiar foto» (se muestran iniciales) y «Unidad para cargas». El cambio del correo de acceso por el propio socio tampoco entra. | S10-D46, S10-D7 | `DESIGN-GAP`, posterior a v1.0 |
+| 18.7 | `Portal_Avisos.html` | «Telegram» (canal interno, N-34), push del WOD del día (no hay disparador; el texto dice «vencimiento y récords») y la frase «siempre llegan por algún canal» (N-33 deja apagarlos todos; el texto lo advierte). | S10-D46 | `DESIGN-GAP`, posterior a v1.0 |
+| 18.8 | `Llaves.html` | El menú «Exportar CBOM» con dos formatos y la columna «Envoltura» no están en el diseño. | S10-D60 | `DESIGN-GAP` en F8 si el diseño no los dibuja |
+| 18.9 | `Socio_Ficha` | `members.hide_on_tv` sigue fuera de v1.0 (fila 17.4). Tampoco entran: rotación de la fila `kem`, autorización de datos otorgada desde el portal y modo sin conexión. | S10-D7, S10-D15 | dueño «posterior a v1.0» |

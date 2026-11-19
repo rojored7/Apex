@@ -95,12 +95,18 @@ Sistema (módulos 11 a 14) — solo admin
 
 ## Portal del socio (layout: una columna + menú inferior) — rol socio
 
-- `/mi` → `Portal_Inicio.html`. GET `/me/summary`.
-- `/mi/pagos` → `Portal_Pagos.html`. GET `/me/payments?limit&offset`. Recibo: GET `/me/payments/:id/receipt.pdf`.
-- `/mi/wods` → `Portal_WODs.html`. GET `/me/results?limit&offset`, GET `/wods/today`. Enviar resultado: POST `/me/results` (queda "por validar").
-- `/mi/progreso` → `Portal_Progreso.html`. GET `/me/records`, `/me/rms`, `/me/benchmarks`, `/me/metrics`. Registrar peso: POST `/me/metrics`.
-- `/mi/datos` → `Portal_Datos.html`. GET/PATCH `/me`. Cambiar contraseña: POST `/me/password`.
-- `/mi/avisos` → `Portal_Avisos.html`. GET `/me/notifications`, PATCH `/me/channels`, POST `/me/push-subscription` (web push).
+- `/mi` → `Portal_Inicio.html`. GET `/me/summary` (plan actual y futuro, último pago, medios de pago, mi resultado de hoy) y GET `/me/wod-today` (el WOD de hoy; `GET /wods/today` NO se abre al socio). Implementación S10-F1 (US-187).
+- `/mi/pagos` → `Portal_Pagos.html`. GET `/me/payments?year&limit&offset` (chips de año; «Cargar más» en lugar de `Pagination`; un pago anulado propio llega con `voided = true`, sin motivo y sin recibo). Recibo: GET `/me/payments/:id/receipt.pdf` (404 si no es propio o está anulado). Implementación S10-F1 (US-188).
+- `/mi/wods` → `Portal_WODs.html`. GET `/me/wod-today`, GET `/me/results?limit&offset`, GET `/me/benchmarks/:benchmark_id` («Tu mejor ...»). Enviar resultado: POST `/me/results` (queda «Por validar»; el coach lo valida o lo descarta con un motivo de lista cerrada y el socio ve «Descartado»). Implementación S10-F2 (US-189).
+- `/mi/progreso` → `Portal_Progreso.html` (pestañas en `?tab=`). GET `/me/records`, `/me/rms`, `/me/benchmarks`, `/me/benchmarks/:benchmark_id` y `/me/metrics` (una fila `decrypt` y una `reveal` por petición, tope 50). Registrar peso: POST `/me/metrics` (solo `measured_on`, `weight_g` y `notes`; una por día). Implementación S10-F3 (US-191).
+- `/mi/datos` → `Portal_Datos.html`. GET `/me` (documento enmascarado) y PATCH `/me` (204; solo teléfono, correo y contacto de emergencia). Cambiar contraseña: POST `/me/password` (alias de `/auth/me/password`; revoca las demás sesiones). Implementación S10-F4 (US-192).
+- `/mi/avisos` → `Portal_Avisos.html`. GET `/me/notifications` (solo enviados), GET y PATCH `/me/channels`, GET `/me/push-public-key`, POST y DELETE `/me/push-subscription` (web push; la baja es lógica). Implementación S10-F5 (US-193, US-194).
+
+Rutas del panel que trae el Sprint 10 (bandeja y acceso al portal):
+
+- Ficha del socio (`Socio_Ficha`, bloque «Acceso al portal», solo admin): GET y POST `/members/:id/portal-account` (estado `none`, `invited`, `active` o `locked`; el enlace se ofrece para copiar solo si `email_sent` es falso) y POST `/users/:id/resend-link`. Implementación S10-F6 (US-185).
+- Bandeja «Por validar» en `WOD_Detalle` y `Resultados_Registro` (S10-F6, US-190): GET `/wods/:id/results` con el filtro `status=pending`, POST `/results/:id/validate`, POST `/results/:id/reject` {reason: `marca_incorrecta`, `no_asistio`, `duplicado` u `otro`} y los WODs con `pending_count`. En el quiosco solo se puede reemplazar (PUT `/results` con `supersedes_id`); el quiosco no gana rutas (siguen 12).
+- `/sistema/llaves`: GET `/crypto/cbom` con parámetro de formato y dos formatos (JSON interno y CycloneDX), columna «Envoltura» y trabajos `rewrap_dek` (S10-F8, US-197).
 
 ## Permisos (lo que decide qué muestra el front)
 

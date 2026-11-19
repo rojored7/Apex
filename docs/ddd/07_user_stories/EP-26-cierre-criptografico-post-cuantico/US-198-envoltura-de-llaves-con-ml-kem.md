@@ -99,3 +99,11 @@ Característica: Envoltura de llaves con ML-KEM
 - [ ] Migración aplicada con `alembic upgrade head` y reversible
 - [ ] Chequeo de licencias en verde
 - [ ] Revisión de seguridad del PR aprobada
+
+## Correcciones del Sprint 10 (T-DOC, S10-D47)
+
+Estas correcciones nacen del plan `docs/ddd/blueprints/sprint-10-plan.md` y mandan sobre los criterios y notas de arriba donde choquen.
+
+- CA4 a CA6: sin `oqs`, sin `liboqs` y sin imagen nueva. La envoltura usa HPKE de `cryptography` (`KEM.MLKEM768`, HKDF-SHA-256, AES-256-GCM) y se guarda como `apxk1`: `b"apxk1" || enc || ct || tag` de 1.173 bytes fijos (5 + 1.088 + 48 + 32), con una etiqueta HMAC-SHA-256 derivada de la semilla que ata la envoltura a la fila de la DEK y a la fila `kem`. La etiqueta se comprueba antes de desencapsular y todo fallo da el mismo `unwrap_failed` (S10-D48). El formato se congela en K0.
+- Migraciones `0054`, `0055` y `0056` (`wrap_algorithm` en tres pasos y propósito `kem`); `CRYPTO_WRAP_ALG` queda en `classic` por defecto (S10-D18, S10-D51).
+- Slices: K0 a K4.

@@ -10,8 +10,8 @@ import { expect, test, type Page } from "@playwright/test";
 const MARKER = "__CSP_NONCE__";
 const NONCE = "0123456789abcdef0123456789abcdef";
 const CSP =
-  `default-src 'self'; script-src 'self' 'nonce-${NONCE}'; style-src 'self'; img-src 'self' data:; ` +
-  "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+  `default-src 'self'; script-src 'self' 'nonce-${NONCE}'; style-src 'self'; img-src 'self' data: blob:; ` +
+  "font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
 const REAL_BASE = process.env.CSP_BASE_URL;
 
@@ -87,4 +87,24 @@ test("un script en línea sin nonce queda bloqueado", async ({ page }) => {
   expect(result.violations.length).toBe(1);
   expect(result.violations[0]?.directive).toBe("script-src-elem");
   expect(result.violations[0]?.blocked).toBe("inline");
+});
+
+// S10-W0-4 (S10-D45): el manifiesto se enlaza y /sw.js se registra bajo la CSP del documento
+// (worker-src y manifest-src con 'self') sin violaciones.
+test("el manifiesto y el registro de /sw.js no violan la CSP", async ({ page }) => {
+  await listenViolations(page);
+  if (REAL_BASE === undefined) await serveLikeNginx(page, (html) => html);
+
+  await page.goto(REAL_BASE ?? "/");
+  await expect(page.getByRole("heading", { level: 1, name: "Iniciar sesión" })).toBeVisible();
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+
+  const registered = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    await registration.unregister();
+    return true;
+  });
+  expect(registered).toBe(true);
+  const violations = await page.evaluate(() => window.__cspViolations);
+  expect(violations).toEqual([]);
 });

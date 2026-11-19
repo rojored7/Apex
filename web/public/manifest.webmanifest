@@ -1,0 +1,14 @@
+{
+  "name": "APEX Hybrid Training",
+  "short_name": "APEX",
+  "description": "Portal del socio de APEX",
+  "lang": "es-CO",
+  "start_url": "/mi",
+  "scope": "/mi",
+  "display": "standalone",
+  "background_color": "#F2F4F6",
+  "theme_color": "#009FE3",
+  "icons": [
+    { "src": "/brand/apex-mark.png", "sizes": "576x337", "type": "image/png", "purpose": "any" }
+  ]
+}

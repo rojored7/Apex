@@ -290,7 +290,7 @@ if grep -Fq "img-src 'self' data: blob:;" <<< "$indice"; then ok "CSP del docume
 if grep -Fq "img-src 'self' data:;" <<< "$indice"; then falla "CSP de = /index.html conserva el img-src viejo sin blob:"; fi
 n_blob="$(cat "$CONF" "$SNIP"/*.conf | grep -v '^[[:space:]]*#' | grep -c 'blob:' || true)"
 if [ "$n_blob" = "1" ]; then ok "blob: aparece una sola vez (solo img-src del documento)"; else falla "blob: aparece $n_blob veces (solo img-src de = /index.html)"; fi
-if grep -Fq "script-src 'self' 'nonce-\$request_id'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" <<< "$indice"; then ok "CSP del documento: el resto de las directivas no cambia"; else falla "CSP del documento cambió algo más que img-src"; fi
+if grep -Fq "script-src 'self' 'nonce-\$request_id'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" <<< "$indice"; then ok "CSP del documento: el resto de las directivas no cambia"; else falla "CSP del documento cambió algo más que img-src"; fi
 
 # Funcional con Nginx real y un upstream falso que contesta 200 a todo: 200 = la petición PASÓ Nginx
 # (el api decide); 413 = la cortó Nginx. Los cuerpos son ceros generados dentro del contenedor.
@@ -461,6 +461,57 @@ tv_loc="$(bloque /api/v1/tv/)"
 if grep -Eq '^\s*limit_req\s+zone=apex_tv\s+burst=60\s+nodelay;' <<< "$tv_loc"; then ok "/api/v1/tv/: limit_req burst=60 nodelay"; else falla "/api/v1/tv/ sin limit_req zone=apex_tv burst=60 nodelay"; fi
 if grep -Eq '^\s*error_page\s+429\s+=\s+@rate_limited;' <<< "$tv_loc"; then ok "/api/v1/tv/: error_page 429 = @rate_limited"; else falla "/api/v1/tv/ sin error_page 429 = @rate_limited"; fi
 if grep -Eq '^\s*include\s+snippets/tv-zone\.conf;' "$CONF"; then ok "default.conf incluye snippets/tv-zone.conf"; else falla "default.conf no incluye snippets/tv-zone.conf"; fi
+
+# --- Rojo S10-W0-4 (S10-D45, L-3, L-4, M-10): sw.js, manifiesto y cambio de contraseña del socio ----
+# Cada location nuevo repite las cabeceras de seguridad (un add_header en un location anula las del
+# server); sw.js lleva su propia CSP y nunca cae en index.html; /me/password pierde el tope de /auth/
+# y lo recupera con la zona apex_auth (M-10).
+sw_loc="$(bloque '= /sw.js')"
+mf_loc="$(bloque '= /manifest.webmanifest')"
+if [ -n "$sw_loc" ]; then ok "existe location = /sw.js"; else falla "falta location = /sw.js"; fi
+if [ -n "$mf_loc" ]; then ok "existe location = /manifest.webmanifest"; else falla "falta location = /manifest.webmanifest"; fi
+for par in "sw.js:$sw_loc" "manifest.webmanifest:$mf_loc"; do
+  nombre="${par%%:*}"; cuerpo="${par#*:}"
+  if grep -q 'include snippets/security-headers.conf;' <<< "$cuerpo"; then ok "$nombre: incluye las cabeceras de seguridad"; else falla "$nombre: sin include snippets/security-headers.conf"; fi
+  if grep -Fq 'Referrer-Policy "no-referrer"' <<< "$cuerpo"; then ok "$nombre: Referrer-Policy no-referrer"; else falla "$nombre: sin Referrer-Policy no-referrer"; fi
+  if grep -Eq 'Cache-Control "no-cache"' <<< "$cuerpo"; then ok "$nombre: Cache-Control no-cache (sin caché larga)"; else falla "$nombre: sin Cache-Control no-cache"; fi
+  if grep -Eq 'try_files\s+\$uri\s+=404;' <<< "$cuerpo"; then ok "$nombre: try_files propio con 404 (nunca index.html)"; else falla "$nombre: sin try_files \$uri =404"; fi
+  if grep -Eq 'max-age|expires' <<< "$cuerpo"; then falla "$nombre: no debe tener caché larga"; else ok "$nombre: sin expires ni max-age"; fi
+done
+if grep -Fq "add_header Content-Security-Policy \"default-src 'none'; img-src 'self'\" always;" <<< "$sw_loc"; then ok "sw.js: CSP propia default-src 'none'; img-src 'self' (L-4)"; else falla "sw.js sin su CSP propia (L-4)"; fi
+if grep -Eq 'Service-Worker-Allowed' <<< "$sw_loc"; then falla "sw.js: Service-Worker-Allowed no hace falta (se sirve en la raíz)"; else ok "sw.js: sin Service-Worker-Allowed"; fi
+indice_s10="$(bloque '= /index.html')"
+if grep -Fq "worker-src 'self'" <<< "$indice_s10" && grep -Fq "manifest-src 'self'" <<< "$indice_s10"; then ok "CSP de index.html: worker-src 'self' y manifest-src 'self'"; else falla "CSP de index.html sin worker-src 'self' o manifest-src 'self'"; fi
+if grep -Eq "unsafe-(inline|eval)" <<< "$indice_s10"; then falla "CSP de index.html con unsafe-*"; else ok "CSP de index.html sin unsafe-*"; fi
+pw_loc="$(bloque '= /api/v1/me/password')"
+if [ -n "$pw_loc" ]; then ok "existe location = /api/v1/me/password"; else falla "falta location = /api/v1/me/password (M-10)"; fi
+if grep -Eq '^\s*limit_req\s+zone=apex_auth\s+burst=30\s+nodelay;' <<< "$pw_loc"; then ok "/me/password: limit_req zone=apex_auth burst=30 nodelay"; else falla "/me/password sin limit_req zone=apex_auth burst=30 nodelay"; fi
+if grep -Eq '^\s*error_page\s+429\s+=\s+@rate_limited;' <<< "$pw_loc" && grep -q 'client_max_body_size 16k;' <<< "$pw_loc" && grep -q 'include snippets/proxy-api.conf;' <<< "$pw_loc"; then ok "/me/password: 429 en envelope, 16k de cuerpo y proxy al api"; else falla "/me/password sin error_page 429, 16k o proxy-api.conf"; fi
+
+FUNC_SW="$PREPARA && mkdir -p /usr/share/nginx/html && printf '<!doctype html>' > /usr/share/nginx/html/index.html && printf 'self.addEventListener(\"push\",function(){});' > /usr/share/nginx/html/sw.js && printf '{\"name\":\"APEX\"}' > /usr/share/nginx/html/manifest.webmanifest && nginx && sleep 0.3"
+FUNC_SW+=" && curl -s -D - -o /dev/null http://127.0.0.1/sw.js | sed 's/^/SWH /'"
+FUNC_SW+=" && curl -s -D - -o /dev/null http://127.0.0.1/manifest.webmanifest | sed 's/^/MFH /'"
+FUNC_SW+=" && curl -s -D - -o /dev/null http://127.0.0.1/index.html | sed 's/^/IXH /'"
+FUNC_SW+=" && rm /usr/share/nginx/html/sw.js && curl -s -o /dev/null -w 'SW404 %{http_code}\n' http://127.0.0.1/sw.js"
+FUNC_SW+=" && for i in \$(seq 1 45); do curl -s -o /dev/null -w 'PWCODE %{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1/api/v1/me/password; done"
+FUNC_SW+=" && sleep 0.3 && nginx -s quit; sleep 0.3"
+sal_sw="$(tar -C "$DIR" -c default.conf snippets | docker run --rm -i --add-host api:127.0.0.1 "$NGINX_IMAGE" sh -c "$FUNC_SW" 2>&1 | tr -d '\r' || true)"
+if grep -q '^SWH HTTP/1.1 200' <<< "$sal_sw"; then ok "funcional: /sw.js responde 200"; else falla "funcional: /sw.js no respondió 200"; fi
+if grep -qi '^SWH Content-Type: text/javascript' <<< "$sal_sw"; then ok "funcional: /sw.js es text/javascript"; else falla "funcional: /sw.js sin Content-Type text/javascript"; fi
+if grep -qi '^SWH Cache-Control: no-cache$' <<< "$sal_sw"; then ok "funcional: /sw.js Cache-Control no-cache"; else falla "funcional: /sw.js sin Cache-Control no-cache"; fi
+if grep -qi "^SWH Content-Security-Policy: default-src 'none'; img-src 'self'$" <<< "$sal_sw"; then ok "funcional: /sw.js con su CSP propia"; else falla "funcional: /sw.js sin su CSP propia"; fi
+for cab in 'X-Content-Type-Options: nosniff' 'X-Frame-Options: DENY' 'Referrer-Policy: no-referrer'; do
+  if grep -qi "^SWH $cab\$" <<< "$sal_sw"; then ok "funcional: /sw.js repite $cab"; else falla "funcional: /sw.js sin $cab"; fi
+  if grep -qi "^MFH $cab\$" <<< "$sal_sw"; then ok "funcional: /manifest.webmanifest repite $cab"; else falla "funcional: /manifest.webmanifest sin $cab"; fi
+done
+if grep -qi '^MFH Content-Type: application/manifest+json' <<< "$sal_sw"; then ok "funcional: el manifiesto es application/manifest+json"; else falla "funcional: el manifiesto sin Content-Type application/manifest+json"; fi
+if grep -qi '^MFH Cache-Control: no-cache$' <<< "$sal_sw"; then ok "funcional: el manifiesto Cache-Control no-cache"; else falla "funcional: el manifiesto sin Cache-Control no-cache"; fi
+if grep -qi "^IXH Content-Security-Policy:.*worker-src 'self'.*manifest-src 'self'" <<< "$sal_sw"; then ok "funcional: index.html anuncia worker-src y manifest-src"; else falla "funcional: index.html sin worker-src y manifest-src en la CSP"; fi
+if grep -q '^SW404 404$' <<< "$sal_sw"; then ok "funcional: sin archivo, /sw.js da 404 (no cae en index.html)"; else falla "funcional: /sw.js ausente no dio 404"; fi
+npw429="$(grep -c '^PWCODE 429$' <<< "$sal_sw" || true)"
+npwpass="$(grep -c '^PWCODE 502$' <<< "$sal_sw" || true)"
+if [ "$npw429" -ge 1 ] && [ "$npwpass" -ge 31 ]; then ok "funcional: 45 POST a /me/password: $npwpass pasan (burst 30) y $npw429 reciben 429"; else falla "funcional: ráfaga a /me/password con $npwpass pasados y $npw429 con 429 (se esperaba >= 31 y >= 1)"; fi
+
 
 echo "test_nginx_conf: $fallas fallas"
 [ "$fallas" -eq 0 ]

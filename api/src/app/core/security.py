@@ -673,8 +673,15 @@ def route_has_role_dependency(route: APIRoute | RouteInfo) -> bool:
 
 
 def route_has_member_owner(route: APIRoute | RouteInfo) -> bool:
-    """`True` si la ruta depende de `require_member` (marca `__apex_member_owner__`)."""
-    return _dependant_has(route.dependant, "__apex_member_owner__")
+    """`True` si la ruta depende de `require_member` en persona: la marca `__apex_member_owner__`
+    sola no basta, porque cualquier función puede copiarla (revisión de W0-3)."""
+    return _dependant_calls(route.dependant, require_member)
+
+
+def _dependant_calls(dependant: Dependant, funcion: object) -> bool:
+    return any(
+        dep.call is funcion or _dependant_calls(dep, funcion) for dep in dependant.dependencies
+    )
 
 
 def _route_has_device_token(route: RouteInfo) -> bool:

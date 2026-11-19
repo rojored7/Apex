@@ -94,3 +94,8 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `slice-gate.sh core/security tests/core/test_require_member.py`: 945 passed en 176,8 s, exit 0, sello `core/security`.
 - `slice-gate.sh architecture tests/architecture/test_me_routes_owner_only.py` (tras endurecer): 939 passed en 173,7 s, exit 0, sello `architecture`.
 - `pytest tests/architecture/test_me_routes_owner_only.py`: 12 passed. `ruff check tests src`: All checks passed. `mypy src`: Success, 296 archivos.
+
+## W0-3 · LOW de la revisión cerrado por el orquestador (2026-11-19)
+
+- LOW: la marca `__apex_member_owner__` se podía falsificar copiándola en otra dependencia. Rojo: `test_una_dependencia_que_copia_la_marca_no_es_require_member` (dependencia de módulo con la marca copiada) dio `assert [] == ['GET /me/x: sin require_member']`. Verde: `route_has_member_owner` exige `dep.call is require_member` (`_dependant_calls`); `security.py` mide 706 líneas.
+- Gate `slice-gate.sh core/security tests/core/test_require_member.py tests/architecture/test_me_routes_owner_only.py`: 949 passed en 165 s, exit 0, sello `core/security`.

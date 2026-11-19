@@ -173,6 +173,28 @@ def test_una_ruta_sin_require_member_falla() -> None:
     assert fallos == ["GET /me/x: sin require_member"]
 
 
+async def _dependencia_con_marca_copiada() -> None:
+    return None
+
+
+_dependencia_con_marca_copiada.__apex_member_owner__ = True  # type: ignore[attr-defined]
+
+
+def test_una_dependencia_que_copia_la_marca_no_es_require_member() -> None:
+    """La marca sola no basta: la dependencia debe ser `require_member` (LOW de W0-3)."""
+
+    def montar(r: APIRouter) -> None:
+        @r.get("/me/x")
+        async def x(
+            f: Annotated[None, Depends(_dependencia_con_marca_copiada)],
+            p: Annotated[Principal, Depends(require_role("member"))],
+        ) -> dict[str, str]:
+            return {}
+
+    fallos = violaciones_me(_app_sintetica(montar), "/me")
+    assert fallos == ["GET /me/x: sin require_member"]
+
+
 def test_una_ruta_que_admite_otro_rol_falla() -> None:
     def montar(r: APIRouter) -> None:
         @r.get("/me/x")

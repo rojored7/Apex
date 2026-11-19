@@ -3695,3 +3695,11 @@ Fase 0: `docs/ddd/blueprints/sprint-10-impacto.md` (AMARILLO, anclado a `9cafa2b
 **S10-D19 · `bootstrap.sh --reissue-tokens` como paso documentado de la v1.0 con OpenBao (usuario).** Va en la guía de actualización. El orquestador solo lo ejecuta en el stack desechable `apex-smoke`, nunca con las llaves de desello reales ni en `apex-ensayo`.
 
 **S10-D20 · `rewrap-keys --to classic` y `--max-keys` (usuario).** Vuelta a la envoltura actual y re-envoltura por tandas.
+
+### S10 · Diseño de seguridad (`docs/ddd/blueprints/sprint-10-seguridad-diseno.md`)
+
+**S10-D21 · Correcciones del diseño de seguridad adoptadas.** 0 CRITICAL, 2 HIGH, 12 MEDIUM y 12 LOW. Se adoptan como diseño las correcciones propuestas S10-D21 a S10-D31 del informe (en este archivo quedan con su número propio en el plan: H-1, H-2 y M-1 a M-12, más los LOW, cada uno corregido o aceptado con número). En particular:
+- **H-1:** la envoltura `apxk1` lleva autenticación (etiqueta derivada de la semilla y `info` con el `wrap_key_id`), y el vector del anexo A se rehace, antes de K2, porque el formato es irreversible.
+- **M-4 y M-5:** completan S10-D13 y S10-D14. El recibo de un pago anulado propio da 404 sin auditar. El descarte lleva un motivo de lista cerrada, sin texto libre, con estado visible para el socio.
+
+**S10-D22 · Correo de acceso de las cuentas `member` cifrado con índice ciego (H-2, usuario, 2026-11-19).** La cuenta de portal no copia `members.email` en claro a `auth.users.email`. Las cuentas `member` guardan el correo cifrado y un índice ciego de una clase nueva para el login. El login, el olvido de contraseña y `GET /users` buscan por el índice. Es una migración más del bloque A. Las cuentas del personal no cambian.

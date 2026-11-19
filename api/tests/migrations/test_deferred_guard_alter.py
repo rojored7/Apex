@@ -33,7 +33,7 @@ def _fila(
 ) -> str:
     public = "NULL" if publica is None else f"'{publica}'"
     return (
-        "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "
+        "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608 - valores fijos de la prueba
         "provider, version, state, wrapped_material, public_key) VALUES "
         f"('{uuid4()}', '{SYSTEM}', '{purpose}', '{clase}', '{algoritmo}', '{provider}', "
         f"1, 'active', {MATERIAL}, {public})"

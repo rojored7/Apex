@@ -6,15 +6,15 @@ la etiqueta HKDF/HMAC de `apxk1` y ML-DSA-65. Solo usa `cryptography`; corre sin
 
 from __future__ import annotations
 
-import hashlib
-import hmac
+import hashlib  # noqa: TID251 - la sonda recalcula la etiqueta con primitivas sueltas (S10-D70, punto 11)
+import hmac  # noqa: TID251
 
 import pytest
-from cryptography.exceptions import InvalidSignature, InvalidTag
-from cryptography.hazmat.primitives import hashes, hpke, serialization
-from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey
-from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.exceptions import InvalidSignature, InvalidTag  # noqa: TID251 - sonda de primitivas (W0-5)
+from cryptography.hazmat.primitives import hashes, hpke, serialization  # noqa: TID251 - sonda de primitivas (W0-5)
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey, MLDSA65PublicKey  # noqa: TID251 - sonda de primitivas (W0-5)
+from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey  # noqa: TID251 - sonda de primitivas (W0-5)
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF  # noqa: TID251 - sonda de primitivas (W0-5)
 
 KEY_ID = "11111111-2222-4333-8444-555555555555"
 KEM_ID = "99999999-8888-4777-8666-555555555555"

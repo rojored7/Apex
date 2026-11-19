@@ -73,3 +73,9 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `bash scripts/ci/test_compose_config.sh`: 0 fallas. `mypy src`: 0 errores en 296 archivos.
 - P-REBUILD: `$DC up -d --no-build --force-recreate api worker` hecho; `/health`: `{"status":"ok","db":"ok","migrations":"ok","crypto":"ok"}`, api y worker healthy. Imagen sin reconstruir (`--no-build`, S10-D70 punto 9): el código nuevo de `Settings` corre desde la próxima reconstrucción; las variables nuevas son opcionales y el `.env` no necesitó cambios.
 - Ajeno al slice: `scripts/ci/test_nginx_conf.sh` y `web/tests/unit/sw.test.ts` son de W0-4 (otro agente); no se incluyen. `ruff check tests` marca `tests/crypto/test_pq_primitives.py` (TID251, de W0-5): previo y ajeno.
+
+## Orquestador · después de W0-2 (2026-11-19)
+
+- `ruff check tests` marcaba 8 errores en las sondas de W0-5 (TID251 por `hashlib`, `hmac` y `cryptography`; S608 en el INSERT de prueba). `slice-gate.sh crypto` solo corre ruff sobre `src`, por eso el gate no los vio. Se anotaron con `noqa` y su motivo, como en `tests/core/test_jwt.py`. `ruff check tests`: All checks passed. Las dos sondas: 14 passed.
+- Las 183 omitidas de la línea base de W0-2, contra 103 de v0.6.0: 80 eran pruebas del extra `s3`, porque el entorno local había quedado sin `boto3`. Se restauró con `uv sync --frozen --extra s3`, como hace la CI (`ci.yml:74`). Desde aquí todo agente que sincronice el entorno usa `--extra s3`.
+- `core/config.py` quedó en 800 líneas, el tope. K3 parte primero los campos de cifrado a `core/config_crypto.py` (S10-D44) antes de sumar `CRYPTO_WRAP_ALG`. Ningún slice anterior puede sumar líneas a `config.py` sin partir antes.

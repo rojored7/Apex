@@ -79,3 +79,18 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `ruff check tests` marcaba 8 errores en las sondas de W0-5 (TID251 por `hashlib`, `hmac` y `cryptography`; S608 en el INSERT de prueba). `slice-gate.sh crypto` solo corre ruff sobre `src`, por eso el gate no los vio. Se anotaron con `noqa` y su motivo, como en `tests/core/test_jwt.py`. `ruff check tests`: All checks passed. Las dos sondas: 14 passed.
 - Las 183 omitidas de la línea base de W0-2, contra 103 de v0.6.0: 80 eran pruebas del extra `s3`, porque el entorno local había quedado sin `boto3`. Se restauró con `uv sync --frozen --extra s3`, como hace la CI (`ci.yml:74`). Desde aquí todo agente que sincronice el entorno usa `--extra s3`.
 - `core/config.py` quedó en 800 líneas, el tope. K3 parte primero los campos de cifrado a `core/config_crypto.py` (S10-D44) antes de sumar `CRYPTO_WRAP_ALG`. Ningún slice anterior puede sumar líneas a `config.py` sin partir antes.
+
+## W0-3 · `require_member` y prueba de arquitectura de `/me` (2026-11-19)
+
+### Rojo
+- `uv run pytest tests/architecture/test_me_routes_owner_only.py tests/core/test_require_member.py -p no:cacheprovider -q`: 2 errores de colección, 0 pruebas. Motivo literal: `ImportError: cannot import name 'MemberSession' from 'app.core.security'` (y `route_has_member_owner`, `OwnerDep` en la otra).
+
+### Verde
+- `core/security.py` (664 a 699 líneas): `MemberSession` (frozen: `user_id`, `member_id`), `require_member` (sobre `require_role("member")`; `member_id` nulo en el `Principal` da 401 `unauthorized`; marcas `__apex_member_owner__` y `__apex_roles__={member}`), `OwnerDep`, `route_has_member_owner`. `PUBLIC_ROUTES` y `KIOSK_ALLOWED_ROUTES` sin cambios; ninguna ruta `/me` abierta (`ME_ROUTES` vacía).
+- `tests/architecture/_routes.py` (`roles_de`, ya sin duplicado en `test_every_route_has_role.py`). Error propio corregido: el prefijo `/api/v1/me` coincidía con `/api/v1/members`; ahora `== prefijo` o `prefijo + "/"`.
+- Revisión `security-reviewer`: sin críticos. ALTO: la prueba se evadía con `Modelo | None`, listas, modelos anidados y alias; MEDIO: nombres `memberId`/`X-Member-Id`. Corregido: recorrido recursivo de anotaciones, alias, comparación normalizada por subcadena `memberid`, dependencias anidadas; 3 pruebas sintéticas nuevas. Pendiente BAJO: la marca es un atributo falsificable (`dep.call is require_member`), sin cambio.
+
+### Gate
+- `slice-gate.sh core/security tests/core/test_require_member.py`: 945 passed en 176,8 s, exit 0, sello `core/security`.
+- `slice-gate.sh architecture tests/architecture/test_me_routes_owner_only.py` (tras endurecer): 939 passed en 173,7 s, exit 0, sello `architecture`.
+- `pytest tests/architecture/test_me_routes_owner_only.py`: 12 passed. `ruff check tests src`: All checks passed. `mypy src`: Success, 296 archivos.

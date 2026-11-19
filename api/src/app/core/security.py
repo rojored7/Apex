@@ -553,6 +553,36 @@ AdminDep = Annotated[Principal, Depends(require_role("admin"))]
 """Principal de una ruta solo de admin."""
 
 
+@dataclass(frozen=True)
+class MemberSession:
+    """El socio dueño de la petición en `/me/*` (S10-D27): ambos ids salen del `Principal`
+    que `current_user` relee de la base, nunca del claim ni del cliente."""
+
+    user_id: UUID
+    member_id: UUID
+
+
+_member_role_dependency = require_role("member")
+
+
+async def require_member(
+    principal: Principal = Depends(_member_role_dependency),  # noqa: B008
+) -> MemberSession:
+    """Dependencia de toda ruta `/me/*`: solo rol `member` (admin y coach, 403 `forbidden`; el
+    cambio de contraseña pendiente, 403 `password_change_required`) y con socio vinculado (sin
+    `member_id` en la base, 401). Marca `__apex_member_owner__` y `__apex_roles__`."""
+    if principal.member_id is None:
+        raise UnauthorizedError("unauthorized", SESSION_INVALID_MESSAGE)
+    return MemberSession(user_id=principal.user_id, member_id=principal.member_id)
+
+
+require_member.__apex_member_owner__ = True  # type: ignore[attr-defined]
+require_member.__apex_roles__ = frozenset({"member"})  # type: ignore[attr-defined]
+
+OwnerDep = Annotated[MemberSession, Depends(require_member)]
+"""Socio dueño de una ruta `/me/*`: única fuente de `member_id` y `user_id` del portal."""
+
+
 PUBLIC_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
     {
         ("GET", "/health"),  # chequeo de salud en la raíz (Compose, Nginx)
@@ -640,6 +670,11 @@ def effective_routes(app: FastAPI) -> tuple[list[RouteInfo], list[str]]:
 
 def route_has_role_dependency(route: APIRoute | RouteInfo) -> bool:
     return _dependant_has(route.dependant, "__apex_roles__")
+
+
+def route_has_member_owner(route: APIRoute | RouteInfo) -> bool:
+    """`True` si la ruta depende de `require_member` (marca `__apex_member_owner__`)."""
+    return _dependant_has(route.dependant, "__apex_member_owner__")
 
 
 def _route_has_device_token(route: RouteInfo) -> bool:

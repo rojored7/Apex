@@ -160,18 +160,8 @@ def test_s6_b1_las_rutas_de_llaves_exigen_admin_y_no_son_publicas(
 ) -> None:
     """S6-B1 (S6-D12): `GET /crypto/keys` se publica con rol, solo admin, y no entra a
     `PUBLIC_ROUTES`. Toda ruta `/crypto/*` exige `AdminDep` (el router no tiene rutas de coach)."""
-    from fastapi.dependencies.models import Dependant
-
     from app.core.security import route_has_role_dependency
-
-    def roles_de(dependant: Dependant) -> set[str]:
-        roles: set[str] = set()
-        for dep in dependant.dependencies:
-            marca = getattr(dep.call, "__apex_roles__", None)
-            if marca is not None:
-                roles |= set(marca)
-            roles |= roles_de(dep)
-        return roles
+    from tests.architecture._routes import roles_de
 
     app = create_app(
         _produccion(tmp_path, settings_prueba, claves_prueba), run_migrations_on_startup=False
@@ -197,18 +187,8 @@ def test_s6_c4_la_descarga_de_adjuntos_exige_admin_o_coach_y_no_es_publica(
     """S6-C4 (US-150, M-6): `GET /attachments/{attachment_id}` se publica con `StaffDep` (admin y
     coach; el service decide el 403 de `consent`/`other` para el coach), nunca para `member`, y no
     entra a `PUBLIC_ROUTES`. Rojo C4."""
-    from fastapi.dependencies.models import Dependant
-
     from app.core.security import route_has_role_dependency
-
-    def roles_de(dependant: Dependant) -> set[str]:
-        roles: set[str] = set()
-        for dep in dependant.dependencies:
-            marca = getattr(dep.call, "__apex_roles__", None)
-            if marca is not None:
-                roles |= set(marca)
-            roles |= roles_de(dep)
-        return roles
+    from tests.architecture._routes import roles_de
 
     app = create_app(
         _produccion(tmp_path, settings_prueba, claves_prueba), run_migrations_on_startup=False

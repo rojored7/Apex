@@ -819,6 +819,12 @@ cmd_api = " ".join(str(x) for x in (prod["api"].get("command") or []))
 check("--workers" not in cmd_api and "UVICORN_WORKERS" not in texto and "UVICORN_WORKERS" not in json.dumps(prod["api"]), f"S6-D79: api sin command con --workers y sin UVICORN_WORKERS ({cmd_api or 'sin command'})")
 check(not any(t == "2019" for _, _, t in publicados(tls_ovl.get("caddy", {}))), "S6-D64: nunca se publica el 2019 de caddy")
 
+# S10-D38 (M-7): la llave privada VAPID solo la reciben worker y tools; el api solo la publica.
+check("VAPID_PRIVATE_KEY" not in ent("api") and "VAPID_PRIVATE_KEY" not in json.dumps(todos.get("api", {})), "S10-D38/M-7: VAPID_PRIVATE_KEY no esta en api")
+check("VAPID_PUBLIC_KEY" in ent("api"), "S10-D38: api recibe VAPID_PUBLIC_KEY")
+check(all(n in ent(s) for s in ("worker", "tools") for n in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT")), "S10-D38: worker y tools reciben las tres VAPID_*")
+check(not [s for s, d in todos.items() if s not in ("worker", "tools") and "VAPID_PRIVATE_KEY" in json.dumps(d)], "S10-D38/M-7: VAPID_PRIVATE_KEY solo en worker y tools")
+
 print(f"test_compose_config: {len(fallas)} fallas")
 sys.exit(1 if fallas else 0)
 EOF

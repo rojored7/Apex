@@ -290,3 +290,14 @@ def test_settings_declara_s3_secret_access_key_como_secretstr_opcional_y_la_enma
     valor = SecretStr("secreto-s3-no-real-0123456789")
     assert "secreto-s3-no-real" not in repr(valor) and "**********" in repr(valor)
     assert "secreto-s3-no-real" not in str(valor)
+
+
+def test_settings_declara_vapid_private_key_como_secretstr_opcional_sin_valor() -> None:
+    """S10-D38 (M-7): la privada VAPID es `SecretStr | None` sin valor por defecto; la pública y el
+    sujeto no son secretos."""
+    from app.core.config import Settings
+
+    campo = Settings.model_fields["VAPID_PRIVATE_KEY"]
+    assert _es_secretstr_opcional(campo.annotation)
+    assert campo.default is None
+    assert not _es_secretstr_opcional(Settings.model_fields["VAPID_PUBLIC_KEY"].annotation)

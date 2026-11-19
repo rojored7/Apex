@@ -197,6 +197,11 @@ def configure_logging(settings: Settings) -> None:
     # httpx y httpcore registran la URL completa (query, tokens) en INFO: solo avisos.
     for nombre in ("httpx", "httpcore"):
         logging.getLogger(nombre).setLevel(logging.WARNING)
+    # S10-D38 (M-8): `urllib3.connectionpool` registra anfitrión y ruta de cada petición en DEBUG, y
+    # la ruta de un `endpoint` de suscripción push ES el secreto; `pywebpush` y `py_vapid` llevan
+    # la URL en sus mensajes. Fijos en WARNING aunque `LOG_LEVEL` sea DEBUG.
+    for nombre in ("urllib3", "requests", "pywebpush", "py_vapid"):
+        logging.getLogger(nombre).setLevel(logging.WARNING)
 
 
 class RequestLogMiddleware:

@@ -358,6 +358,16 @@ USER_LIMITS: Final[dict[str, tuple[int, int]]] = {
     "results-write": (60, 60),
     # S9-D17: perfil del atleta (medidas y récords; ruta desde S9-A1). 28 cubetas y 27 variables.
     "athletes-write": (30, 60),
+    # S10-D43, S10-D77 (9): portal del socio, 36 cubetas y 35 variables `USER_*`. `password-change`
+    # (5 cada 15 min) cuenta todos los intentos y convive con `change-password-user` (fallos).
+    "portal-read": (120, 60),
+    "portal-write": (20, 60),
+    "portal-write-day": (200, 86400),
+    "portal-reveal": (10, 60),
+    "portal-reveal-day": (100, 86400),
+    "portal-receipt": (10, 60),
+    "portal-receipt-day": (50, 86400),
+    "password-change": (5, 900),
 }
 """Catálogo de buckets por usuario: `{bucket: (tope por defecto, ventana_s)}`. Los topes
 vigentes salen de `Settings` con `user_limits_from` y viven en `app.state.user_limits`."""
@@ -398,6 +408,14 @@ def user_limits_from(settings: Settings) -> dict[str, tuple[int, int]]:
         "wods-write": settings.USER_WODS_WRITE_LIMIT_PER_MIN,
         "results-write": settings.USER_RESULTS_WRITE_LIMIT_PER_MIN,
         "athletes-write": settings.USER_ATHLETES_WRITE_LIMIT_PER_MIN,
+        "portal-read": settings.USER_PORTAL_READ_LIMIT_PER_MIN,
+        "portal-write": settings.USER_PORTAL_WRITE_LIMIT_PER_MIN,
+        "portal-write-day": settings.USER_PORTAL_WRITE_LIMIT_PER_DAY,
+        "portal-reveal": settings.USER_PORTAL_REVEAL_LIMIT_PER_MIN,
+        "portal-reveal-day": settings.USER_PORTAL_REVEAL_LIMIT_PER_DAY,
+        "portal-receipt": settings.USER_PORTAL_RECEIPT_LIMIT_PER_MIN,
+        "portal-receipt-day": settings.USER_PORTAL_RECEIPT_LIMIT_PER_DAY,
+        "password-change": settings.USER_PASSWORD_CHANGE_LIMIT_PER_15MIN,
     }
     return {bucket: (topes[bucket], ventana) for bucket, (_, ventana) in USER_LIMITS.items()}
 

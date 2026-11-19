@@ -43,3 +43,33 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
   - ML-DSA-65: firma de 3.309 bytes y pública de 1.952.
 - Guarda diferida en `apex_test`: `UPDATE` y luego `ALTER TABLE` falla con SQLSTATE 55006 (eventos de trigger pendientes); con `SET CONSTRAINTS crypto.crypto_keys_guard_cierre IMMEDIATE` el `ALTER` pasa.
 - Transit: el clasificador bloqueó el `docker run` del agente. El usuario lo autorizó y la corrió el orquestador: `mldsa-65` firma y verifica, y la verificación en proceso es correcta (detalle en S10-D78). El contenedor se borró al terminar.
+
+## W0-2 · cubetas del portal, `VAPID_*`, catálogos y línea base (2026-11-19)
+
+### Línea base (antes del Verde, con el Rojo ya en el árbol; HEAD `766e2b0`)
+
+- `tests/architecture`: 922 passed, 5 failed en 190 s (las 5 son del Rojo de este slice).
+- Suite completa del api, un solo `pytest -m "not perf" -p no:cacheprovider`: 12.263 passed, 183 skipped, 48 deselected, **34 failed** en 2.409,95 s (40 min). Las 34 son exactamente las del Rojo (17 de `test_config_portal.py`, 6 de `test_env_example.py`, 4 de `test_ratelimit.py`, 3 de `test_user_limits_catalog.py`, 1 de cada uno de `test_config.py`, `test_logging_third_party.py`, `test_worker_notify_env.py`, `test_settings_no_secrets.py`). Ninguna otra. Sin caídas por recursos de Windows.
+- `mypy src`: Success, 0 errores en 295 archivos.
+- Vitest (`--maxWorkers=2 --pool=forks`): 279 archivos, 5.058 pruebas, 0 fallan (359 s). Incluye `sw.test.ts` de W0-4, que otro agente tenía sin seguimiento en el árbol.
+- Desviación: `setsid` no existe en este Git Bash; la suite se lanzó con `run_in_background`.
+
+### Rojo
+
+- Archivos: `tests/core/test_config_portal.py` (nuevo, 28), `tests/core/test_logging_third_party.py` (nuevo), `test_user_limits_catalog.py` (36 cubetas, 35 variables, las ocho en `CLAVES_SIN_RUTA_TODAVIA`), `test_ratelimit.py`, `test_env_example.py` (36/35, VAPID pública y sujeto en `.env.example`, privada solo en `.env.ops.example`, `ci.yml` con 35), `test_config.py`, `test_worker_notify_env.py`, `test_settings_no_secrets.py`, y `scripts/ci/test_compose_config.sh` (privada fuera de `api`; las tres en `worker` y `tools`).
+- `grep "== 28|== 27|28 cubetas|27 variables" api/tests` antes: migrados los de cubetas en `test_ratelimit.py`, `test_env_example.py` y `test_user_limits_catalog.py`.
+- Medido: 34 failed (17 en `test_config_portal.py` + 17 en los otros siete archivos; `ImportError` de `config_portal`, `KeyError` de las ocho cubetas, `AttributeError` de `USER_PORTAL_*`, `.env.example` sin las variables, `urllib3` en DEBUG) y `test_compose_config.sh`: 2 fallas (`VAPID_PUBLIC_KEY` en `api`, las tres en `worker` y `tools`).
+- S10-D70 punto 14: los sufijos de los catálogos no restringen la ventana; `USER_PASSWORD_CHANGE_LIMIT_PER_15MIN` se queda (S10-D77 punto 9), ventana 900 en `USER_LIMITS`.
+
+### Verde
+
+- `core/config_portal.py` (nuevo: `VAPID_NAMES`, `valid_vapid_public`, `valid_vapid_subject`, `vapid_problems`; solo nombres), `core/config.py` (800 líneas: ocho `USER_*`, tres `VAPID_*` con la privada `SecretStr`, validador `_vapid_con_forma`, `check_vapid_for_worker(settings, push_enabled=)`), `core/ratelimit.py`, `core/logging.py` (`urllib3`, `requests`, `pywebpush`, `py_vapid` en WARNING), `.env.example` (pública y sujeto), `.env.ops.example` (privada), `infra/compose.yml` (pública en `api`; las tres en `worker` y `tools`), `ci.yml` (`sed` de ocho variables, regex con `15MIN`, conteo 35).
+- `check_vapid_for_worker` queda sin llamador hasta el slice del tic del worker (D7), que lo cableará con `push.enabled`.
+
+### Gate
+
+- `slice-gate.sh core/config tests/core/test_config.py tests/core/test_config_portal.py` (no sellante): 1.194 passed en 174,7 s, exit 0.
+- `slice-gate.sh core/ratelimit tests/core/test_ratelimit.py tests/core/test_env_example.py tests/core/test_logging_third_party.py` (sello): 1.031 passed en 172,1 s, exit 0, sello `core/ratelimit`.
+- `bash scripts/ci/test_compose_config.sh`: 0 fallas. `mypy src`: 0 errores en 296 archivos.
+- P-REBUILD: `$DC up -d --no-build --force-recreate api worker` hecho; `/health`: `{"status":"ok","db":"ok","migrations":"ok","crypto":"ok"}`, api y worker healthy. Imagen sin reconstruir (`--no-build`, S10-D70 punto 9): el código nuevo de `Settings` corre desde la próxima reconstrucción; las variables nuevas son opcionales y el `.env` no necesitó cambios.
+- Ajeno al slice: `scripts/ci/test_nginx_conf.sh` y `web/tests/unit/sw.test.ts` son de W0-4 (otro agente); no se incluyen. `ruff check tests` marca `tests/crypto/test_pq_primitives.py` (TID251, de W0-5): previo y ajeno.

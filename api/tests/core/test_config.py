@@ -1452,3 +1452,25 @@ def test_con_dominio_y_puerto_localhost_el_front_lleva_el_puerto(tmp_path: Path)
             "FRONT_BASE_URL": "https://apex.localhost",
         },
     )
+
+
+def test_limites_del_portal(tmp_path: Path) -> None:
+    """S10-D43, S10-D77 (9): las ocho variables del portal con sus topes y la ventana propia de
+    `password-change` (900 s) en el catálogo."""
+    from app.core.ratelimit import USER_LIMITS
+
+    s = _cargar(tmp_path)
+    assert s.USER_PORTAL_READ_LIMIT_PER_MIN == 120
+    assert s.USER_PORTAL_WRITE_LIMIT_PER_MIN == 20
+    assert s.USER_PORTAL_WRITE_LIMIT_PER_DAY == 200
+    assert s.USER_PORTAL_REVEAL_LIMIT_PER_MIN == 10
+    assert s.USER_PORTAL_REVEAL_LIMIT_PER_DAY == 100
+    assert s.USER_PORTAL_RECEIPT_LIMIT_PER_MIN == 10
+    assert s.USER_PORTAL_RECEIPT_LIMIT_PER_DAY == 50
+    assert s.USER_PASSWORD_CHANGE_LIMIT_PER_15MIN == 5
+    assert USER_LIMITS["password-change"] == (5, 900)
+    _rechaza_alguna(
+        tmp_path,
+        ("USER_PASSWORD_CHANGE_LIMIT_PER_15MIN",),
+        USER_PASSWORD_CHANGE_LIMIT_PER_15MIN="0",  # noqa: S106 (un tope, no una contraseña)
+    )

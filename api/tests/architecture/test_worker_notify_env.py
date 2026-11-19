@@ -44,3 +44,16 @@ def test_el_worker_da_mas_gracia_de_parada_que_el_drenaje_de_la_pasada() -> None
     coincide = re.search(r"^\s+stop_grace_period:\s*(\d+)s\s*(?:#.*)?$", bloque_de("worker"), re.M)
     assert coincide is not None, "el worker no declara stop_grace_period"
     assert int(coincide.group(1)) > NOTIFY_DRAIN_TIMEOUT_S
+
+
+def test_vapid_la_privada_solo_en_worker_y_tools_y_la_publica_tambien_en_api() -> None:
+    """S10-D38, M-7: el api solo recibe `VAPID_PUBLIC_KEY`; worker y tools reciben las tres."""
+    api = bloque_de("api")
+    assert re.search(r"^\s+VAPID_PUBLIC_KEY:", api, re.M)
+    assert not re.search(r"VAPID_PRIVATE_KEY", api)
+    for servicio in ("worker", "tools"):
+        bloque = bloque_de(servicio)
+        for nombre in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"):
+            assert re.search(rf"^\s+{nombre}:", bloque, re.M), (servicio, nombre)
+    for servicio in ("db", "migrate", "dbsetup", "backup", "web", "caddy", "openbao"):
+        assert "VAPID_PRIVATE_KEY" not in bloque_de(servicio), servicio

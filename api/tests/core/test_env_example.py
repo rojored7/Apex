@@ -183,7 +183,7 @@ def test_las_tres_variables_de_s4a_b3_van_activas_con_sus_valores() -> None:
 
 def test_el_comentario_de_s4a_b3_cita_m1_m3_y_el_conteo_de_cubetas() -> None:
     """E9: el comentario del bloque dice de dónde vienen (S4A-B3, M-1 y M-3) y el conteo nuevo
-    del catálogo (28 cubetas y 27 variables `USER_*` desde S9-D17; antes 16 y 15 de S5-D81)."""
+    del catálogo (36 cubetas y 35 variables `USER_*` desde S10-D43; antes 16 y 15 de S5-D81)."""
     lineas = EJEMPLO.read_text(encoding="utf-8").splitlines()
     indices = [i for i, linea in enumerate(lineas) if linea.startswith("USER_READ_LIMIT_PER_MIN=")]
     assert len(indices) == 1, "USER_READ_LIMIT_PER_MIN debe ir una vez como línea activa"
@@ -191,9 +191,9 @@ def test_el_comentario_de_s4a_b3_cita_m1_m3_y_el_conteo_de_cubetas() -> None:
         linea for linea in lineas[max(0, indices[0] - 4) : indices[0]] if linea.startswith("#")
     )
     assert "S4A-B3, M-1 y M-3" in comentario
-    assert "28 cubetas" in comentario and "27 variables" in comentario  # S9-D17
+    assert "36 cubetas" in comentario and "35 variables" in comentario  # S10-D43
     activas = [n for n in _claves() if n.startswith("USER_") and "_LIMIT_PER_" in n]
-    assert len(activas) == 27, activas  # 11 de S4A, 4 de S5, 7 de S6, 2 de S7, 2 de S8 y 1 de S9
+    assert len(activas) == 35, activas  # 27 hasta S9 y 8 del portal (S10-D43)
 
 
 def test_los_tiempos_de_espera_documentan_que_cero_solo_es_del_cli() -> None:
@@ -444,18 +444,19 @@ def test_el_reparto_s5_no_repite_claves_entre_los_dos_ejemplos() -> None:
     assert todas <= set(_claves()) | set(_claves(EJEMPLO_OPS))
 
 
-def test_el_comentario_del_catalogo_dice_28_cubetas_y_27_variables() -> None:
-    """S9-D17: el catálogo pasa a 28 cubetas y 27 variables `USER_*` (antes 27 y 26, S8-D22)."""
+def test_el_comentario_del_catalogo_dice_36_cubetas_y_35_variables() -> None:
+    """S10-D43: el catálogo pasa a 36 cubetas y 35 variables `USER_*` (antes 28 y 27, S9-D17)."""
     texto = EJEMPLO.read_text(encoding="utf-8")
     comentario = " ".join(linea for linea in texto.splitlines() if linea.startswith("#"))
-    assert "28 cubetas" in comentario and "27 variables" in comentario
+    assert "36 cubetas" in comentario and "35 variables" in comentario
+    assert "28 cubetas" not in comentario and "27 variables" not in comentario
     assert "27 cubetas" not in comentario and "26 variables" not in comentario
     assert "25 cubetas" not in comentario and "24 variables" not in comentario
     assert "23 cubetas" not in comentario and "22 variables" not in comentario
     assert "16 cubetas" not in comentario and "15 variables" not in comentario
     assert "12 cubetas" not in comentario and "11 variables" not in comentario
     activas = [n for n in _claves() if n.startswith("USER_") and "_LIMIT_PER_" in n]
-    assert len(activas) == 27, activas
+    assert len(activas) == 35, activas
     assert set(CUATRO_USER_S5) <= set(activas)
     assert set(SIETE_USER_S6) <= set(activas)
 
@@ -466,13 +467,25 @@ DOS_USER_S7: tuple[str, ...] = (
 )
 
 
+OCHO_PORTAL: tuple[tuple[str, str, int, int], ...] = (
+    ("portal-read", "USER_PORTAL_READ_LIMIT_PER_MIN", 120, 60),
+    ("portal-write", "USER_PORTAL_WRITE_LIMIT_PER_MIN", 20, 60),
+    ("portal-write-day", "USER_PORTAL_WRITE_LIMIT_PER_DAY", 200, 86400),
+    ("portal-reveal", "USER_PORTAL_REVEAL_LIMIT_PER_MIN", 10, 60),
+    ("portal-reveal-day", "USER_PORTAL_REVEAL_LIMIT_PER_DAY", 100, 86400),
+    ("portal-receipt", "USER_PORTAL_RECEIPT_LIMIT_PER_MIN", 10, 60),
+    ("portal-receipt-day", "USER_PORTAL_RECEIPT_LIMIT_PER_DAY", 50, 86400),
+    ("password-change", "USER_PASSWORD_CHANGE_LIMIT_PER_15MIN", 5, 900),
+)  # S10-D43, S10-D77 (9)
+
+
 DOS_USER_S8: tuple[str, ...] = (
     "USER_WODS_WRITE_LIMIT_PER_MIN",
     "USER_RESULTS_WRITE_LIMIT_PER_MIN",
 )
 
 
-def test_27_variables_user() -> None:
+def test_35_variables_user() -> None:
     """S7-D19, S8-D22 y S9-D17: `.env.example` documenta las variables de S7 (30 y 60), de S8 (30 y
     60) y la de S9 (30); el total es 27."""
     claves = _claves()
@@ -483,8 +496,11 @@ def test_27_variables_user() -> None:
     assert claves["USER_WODS_WRITE_LIMIT_PER_MIN"] == "30"
     assert claves["USER_RESULTS_WRITE_LIMIT_PER_MIN"] == "60"
     assert claves["USER_ATHLETES_WRITE_LIMIT_PER_MIN"] == "30"
+    for _b, nombre, tope, _w in OCHO_PORTAL:
+        assert claves[nombre] == str(tope), nombre
+        assert Settings.model_fields[nombre].default == tope, nombre
     activas = [n for n in claves if n.startswith("USER_") and "_LIMIT_PER_" in n]
-    assert len(activas) == 27, activas
+    assert len(activas) == 35, activas
 
 
 def test_las_cuatro_cubetas_nuevas_estan_en_user_limits_con_sus_ventanas() -> None:
@@ -495,7 +511,7 @@ def test_las_cuatro_cubetas_nuevas_estan_en_user_limits_con_sus_ventanas() -> No
     assert USER_LIMITS["export"] == (2, 60)
     assert USER_LIMITS["export-hour"] == (6, 3600)
     assert USER_LIMITS["export-day"] == (20, 86400)
-    assert len(USER_LIMITS) == 28  # 16 de S5, 7 de S6-D57, 2 de S7-D19, 2 de S8-D22 y 1 de S9-D17
+    assert len(USER_LIMITS) == 36  # 28 hasta S9-D17 y 8 del portal (S10-D43)
 
 
 def test_las_cuatro_cubetas_nuevas_ya_tienen_ruta_en_el_catalogo_de_pruebas() -> None:
@@ -524,7 +540,8 @@ def test_las_cuatro_cubetas_nuevas_ya_tienen_ruta_en_el_catalogo_de_pruebas() ->
     # S8-D22: las dos de S8 se registran sin ruta; A1 y B1 les dan la suya.
     # S8-B1: wods-write y results-write con ruta; S9-A1: `athletes-write` ya tiene la suya
     # (`POST /athletes/{member_id}/metrics`) y el catálogo entero vuelve a tener ruta (P-CAT 2).
-    assert CLAVES_SIN_RUTA_TODAVIA == frozenset()
+    # S10-D43: solo las ocho del portal quedan sin ruta hasta su primer slice.
+    assert CLAVES_SIN_RUTA_TODAVIA == {b for b, *_ in OCHO_PORTAL}
     from app.core.ratelimit import USER_LIMITS
 
     assert {"classes-write", "attendance-write"} <= set(USER_LIMITS)
@@ -542,12 +559,14 @@ def test_user_limits_from_alimenta_las_cuatro_cubetas_desde_settings() -> None:
     assert topes["export-day"] == (20, 86400)
 
 
-def test_ci_sube_las_veintisiete_variables_user_y_cuenta_veintisiete() -> None:
+def test_ci_sube_las_treinta_y_cinco_variables_user_y_cuenta_treinta_y_cinco() -> None:
     """S5-D98, S6-D57, S7-D19, S8-D22, S9-D17: el `sed` del job e2e-stack sube también las siete de
     S6, las dos de S7, las dos de S8 y la de S9; el conteo es 27."""
     texto = CI_YML.read_text(encoding="utf-8")
-    assert '[ "$subidas" = "27" ]' in texto, "el conteo de subidas debe ser 27"
-    assert "se esperaban 27 cubetas USER_* subidas" in texto
+    assert '[ "$subidas" = "35" ]' in texto, "el conteo de subidas debe ser 35"
+    assert "se esperaban 35 cubetas USER_* subidas" in texto
+    for _b, nombre, _t, _w in OCHO_PORTAL:
+        assert f"{nombre}=" in texto and texto.count(nombre) >= 2, nombre
     assert "USER_ATHLETES_WRITE_LIMIT_PER_MIN=3000" in texto
     assert "USER_WODS_WRITE_LIMIT_PER_MIN=3000" in texto
     assert "USER_RESULTS_WRITE_LIMIT_PER_MIN=6000" in texto
@@ -765,3 +784,14 @@ def test_ci_deriva_records_tras_los_benchmarks() -> None:
     assert texto.count(orden) == 1
     sembrado = texto.index("$DC --profile tools run --rm tools seed-benchmarks")
     assert sembrado < texto.index(orden) < texto.index("name: dependencias del front")
+
+
+def test_vapid_publica_y_sujeto_van_en_env_example_y_la_privada_solo_en_operacion() -> None:
+    """S10-D38, M-7: `.env.example` lleva la pública y el sujeto (no son secretos); la privada
+    vive en `.env.ops.example`, vacía, y nunca en `.env.example`."""
+    publico = _claves()
+    ops = _claves(EJEMPLO_OPS)
+    assert publico["VAPID_PUBLIC_KEY"] == "" and publico["VAPID_SUBJECT"] == ""
+    assert "VAPID_PRIVATE_KEY" not in publico
+    assert ops["VAPID_PRIVATE_KEY"] == ""
+    assert "VAPID_PUBLIC_KEY" not in ops and "VAPID_SUBJECT" not in ops

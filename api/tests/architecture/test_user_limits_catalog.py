@@ -50,7 +50,20 @@ METODOS = frozenset({"get", "post", "put", "patch", "delete"})
 # (`POST /movements`) y B1 la segunda (`PUT /results`).
 # S9-D17 (S9-W0-2): `athletes-write` se registró sin ruta; S9-A1 la saca con
 # `POST /athletes/{member_id}/metrics` y el catálogo entero vuelve a tener ruta.
-CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset()
+# S10-D43 (S10-W0-2): las ocho del portal se registran sin ruta; cada una sale en el slice de su
+# primera ruta (P-CAT 8).
+CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset(
+    {
+        "portal-read",
+        "portal-write",
+        "portal-write-day",
+        "portal-reveal",
+        "portal-reveal-day",
+        "portal-receipt",
+        "portal-receipt-day",
+        "password-change",
+    }
+)
 
 
 def test_las_dos_ventanas_de_verificacion_viven_en_post_audit_verify() -> None:
@@ -461,7 +474,7 @@ def test_las_siete_cubetas_de_s6_estan_en_el_catalogo_con_sus_ventanas() -> None
     # dos de la rotación (R1).
     assert set(esperadas) - CON_RUTA_S6 == set()
     assert "cbom-export" not in CLAVES_SIN_RUTA_TODAVIA
-    assert len(USER_LIMITS) == 28
+    assert len(USER_LIMITS) == 36
 
 
 def test_las_dos_cubetas_de_s7_estan_en_el_catalogo_con_sus_ventanas() -> None:
@@ -469,7 +482,7 @@ def test_las_dos_cubetas_de_s7_estan_en_el_catalogo_con_sus_ventanas() -> None:
     """S7-D19: 30 por minuto para clases (ruta desde A2) y 60 para asistencia (ruta desde C1)."""
     assert USER_LIMITS["attendance-write"] == (60, 60)
     # S8-B1: wods-write y results-write con ruta; S9-A1 le da la suya a athletes-write.
-    assert frozenset() == CLAVES_SIN_RUTA_TODAVIA
+    assert not CLAVES_SIN_RUTA_TODAVIA & {"wods-write", "results-write", "athletes-write"}
 
 
 def test_las_dos_cubetas_de_s8_estan_en_el_catalogo_con_sus_ventanas() -> None:
@@ -647,3 +660,24 @@ def test_invalidar_un_record_consume_athletes_write_antes_del_service() -> None:
     services = [n for n in llamadas if _nombre_llamado(n) == "invalidate_manual_record"]
     assert len(services) == 1
     assert limites[0].lineno < services[0].lineno
+
+
+def test_las_ocho_cubetas_del_portal_estan_en_el_catalogo_y_sin_ruta_todavia() -> None:
+    """S10-D43, S10-D77 (9): ocho cubetas, ocho variables; 36 cubetas y 35 variables `USER_*`."""
+    from app.core.config import Settings
+
+    esperadas = {
+        "portal-read": (120, 60),
+        "portal-write": (20, 60),
+        "portal-write-day": (200, 86400),
+        "portal-reveal": (10, 60),
+        "portal-reveal-day": (100, 86400),
+        "portal-receipt": (10, 60),
+        "portal-receipt-day": (50, 86400),
+        "password-change": (5, 900),
+    }
+    assert {k: USER_LIMITS.get(k) for k in esperadas} == esperadas
+    assert set(esperadas) == CLAVES_SIN_RUTA_TODAVIA
+    assert len(USER_LIMITS) == 36
+    usuario = [n for n in Settings.model_fields if n.startswith("USER_") and "_LIMIT_PER_" in n]
+    assert len(usuario) == 35, usuario

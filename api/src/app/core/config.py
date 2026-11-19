@@ -44,6 +44,7 @@ from pydantic_settings import (
 from app.core import config_origin as _origin
 from app.core.config_non_api import NON_API_ENV_VARS
 from app.core.config_ops import ops_secret_names
+from app.core.config_portal import vapid_problems
 from app.core.config_signing import DEFAULT_SIGNING_KEY_PATH, signing_path_problems
 from app.core.config_storage import S3_REQUIRED, domain_problems, s3_problems
 
@@ -283,6 +284,18 @@ class Settings(BaseSettings):
     USER_RESULTS_WRITE_LIMIT_PER_MIN: int = Field(default=60, gt=0)
     # S9-D17 (S9-W0-2): una cubeta más, 28 en total y 27 variables `USER_*` (ruta en A1).
     USER_ATHLETES_WRITE_LIMIT_PER_MIN: int = Field(default=30, gt=0)
+    # S10-D43 (ocho cubetas del portal) y S10-D38 (M-7: la privada VAPID solo en worker y tools).
+    USER_PORTAL_READ_LIMIT_PER_MIN: int = Field(default=120, gt=0)
+    USER_PORTAL_WRITE_LIMIT_PER_MIN: int = Field(default=20, gt=0)
+    USER_PORTAL_WRITE_LIMIT_PER_DAY: int = Field(default=200, gt=0)
+    USER_PORTAL_REVEAL_LIMIT_PER_MIN: int = Field(default=10, gt=0)
+    USER_PORTAL_REVEAL_LIMIT_PER_DAY: int = Field(default=100, gt=0)
+    USER_PORTAL_RECEIPT_LIMIT_PER_MIN: int = Field(default=10, gt=0)
+    USER_PORTAL_RECEIPT_LIMIT_PER_DAY: int = Field(default=50, gt=0)
+    USER_PASSWORD_CHANGE_LIMIT_PER_15MIN: int = Field(default=5, gt=0)
+    VAPID_PUBLIC_KEY: str | None = None
+    VAPID_PRIVATE_KEY: SecretStr | None = None
+    VAPID_SUBJECT: str | None = None
     # S8-D33: `GET /tv/today` (v0.5). `tv-fail` cuenta por IP solo los intentos con token
     # inválido y `tv` por token válido, ambos por minuto; cota de 1 a 120 (un valor mayor es un
     # error de arranque, no un tope silencioso).
@@ -304,6 +317,9 @@ class Settings(BaseSettings):
         "S3_ACCESS_KEY_ID",
         "S3_SECRET_ACCESS_KEY",
         "APEX_DOMAIN",
+        "VAPID_PUBLIC_KEY",
+        "VAPID_PRIVATE_KEY",
+        "VAPID_SUBJECT",
         mode="before",
     )
     @classmethod
@@ -463,6 +479,21 @@ class Settings(BaseSettings):
         faltan = [nombre for nombre, valor in campos.items() if valor is None]
         if faltan and len(faltan) < len(campos):
             raise ConfigError(missing=faltan, invalid=[])
+        return self
+
+    @model_validator(mode="after")
+    def _vapid_con_forma(self) -> Settings:
+        """S10-D38: lo presente tiene forma y la privada exige la pública. Las tres juntas solo se
+        exigen al worker con el push encendido (`check_vapid_for_worker`). Solo nombres."""
+        privada = self.VAPID_PRIVATE_KEY
+        faltan, invalidas = vapid_problems(
+            public=self.VAPID_PUBLIC_KEY,
+            private=None if privada is None else privada.get_secret_value(),
+            subject=self.VAPID_SUBJECT,
+            require_all=False,
+        )
+        if faltan or invalidas:
+            raise ConfigError(missing=faltan, invalid=invalidas)
         return self
 
     @model_validator(mode="after")
@@ -736,6 +767,22 @@ def missing_secrets(
         if clave is None or not clave.get_secret_value():
             faltan.append("S3_SECRET_ACCESS_KEY")
     return sorted(faltan)
+
+
+def check_vapid_for_worker(settings: Settings, *, push_enabled: bool) -> None:
+    """S10-D38 (M-7): con el push encendido el worker exige las tres `VAPID_*`; `ConfigError`
+    con solo nombres. Apagado no exige ninguna."""
+    if not push_enabled:
+        return
+    privada = settings.VAPID_PRIVATE_KEY
+    faltan, invalidas = vapid_problems(
+        public=settings.VAPID_PUBLIC_KEY,
+        private=None if privada is None else privada.get_secret_value(),
+        subject=settings.VAPID_SUBJECT,
+        require_all=True,
+    )
+    if faltan or invalidas:
+        raise ConfigError(missing=faltan, invalid=invalidas)
 
 
 def check_secrets_or_exit(settings: Settings) -> None:

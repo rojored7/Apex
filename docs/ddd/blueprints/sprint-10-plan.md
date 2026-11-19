@@ -175,7 +175,7 @@ Toda referencia de los blueprints a `0046` a `0055` se lee con este corrimiento.
 
 **S10-D62 · Preguntas E de los blueprints: dónde se resuelven.** Portal: E1 → B4 y D1 (Rojo); E2 → B4; E3 y E4 → B1 y B2; E5 → W0-4; E6 → D1; E7 → A1 (P-MIG 8) y W0-2 (conteos); E8 → D8. Cripto: E1, E2 y E3 → W0-5; E4 y E10 → K1; E5 → K1; E6 → X1; E7 → resuelta por la revisión (`--reissue-tokens` reaplica políticas); E8 → G2 (`grep` de claves de candado); E9 → Q1; E11 → R1; E12 → F8. Cada respuesta va al cuaderno; si contradice este plan, se para ese slice y se corrige el plan antes del Verde.
 
-**S10-D63 · Proceso.** Gates con los nombres reales (convención 3); paradas 1 a 9; modelos por agente; el push de la rama, de `main` y de la etiqueta lo hace el orquestador al cierre (S9-D41, ya en `CLAUDE.md`); `apex-ensayo` y `dian-*` parados.
+**S10-D63 · Proceso.** Gates con los nombres reales (convención 3); paradas 1 a 9; modelos por agente; el push de la rama, de `main` y de la etiqueta lo hace el orquestador al cierre (S9-D41, ya en `CLAUDE.md`); `apex-ensayo` sin tocar; los `dian-*` se dejan como estén (el usuario los volvió a arrancar el 2026-11-19 y pidió no tocarlos).
 
 ## 2. Waves y slices
 
@@ -680,3 +680,55 @@ Compartido nuevo, antes de usarlo: `shared/ui/LoadMore.tsx` y `shared/ui/Switch.
 ### Lo que no se resuelve en v1.0 (con dueño «posterior a v1.0»)
 1. `members.hide_on_tv` (S10-D7). Rotación de la fila `kem`. Autorización de datos otorgada desde el portal (S10-D15). Modo sin conexión. Cambio del correo de acceso por el propio socio.
 2. Los DESIGN-GAP de S10-D46: contador de avisos, racha, próxima clase, búsqueda y filtros de WODs, «Pedir corrección», unidad en libras, foto, Telegram, push del WOD del día.
+
+## 9. Cambios tras la crítica 1 (`sprint-10-critica-1.md`, RECHAZADO enmendable): mapa hallazgo → enmienda
+
+Estas enmiendas mandan sobre las secciones 0 a 8 donde las contradigan. Las decisiones nuevas se copian en `DECISIONES.md` en W0-1, a continuación de S10-D63.
+
+**S10-D64 · Nombre de actor de una cuenta `member` (hallazgo 1, HIGH).**
+- `UserRef.email` pasa a `str | None`.
+- Para una cuenta `member`, `user_refs_for` y `names_for` resuelven el nombre del socio por el puerto `MemberPort` (S10-D12), por lote y sin descifrar nada: nombre y apellido van en claro. Si el puerto no está registrado o el socio no existe, el nombre es el literal «Socio». Nunca se descifra el correo.
+- `_display_name` deja de suponer un correo.
+- En el mismo A2, `auth/users.py` se parte antes de crecer. `names_for`, `user_refs_for`, `search_user_ids` e `ids_by_email` salen a `auth/user_reads.py`, que `users.py` reexporta; `PRIVATE_HELPERS["auth"]` suma `user_reads`.
+- Pruebas en A2:
+  - `tests/auth/test_user_refs_member.py`;
+  - una por consumidor con un actor `member`: `tests/dashboard/`, `tests/audit/` (lista y detalle), `tests/results/` (resultados del WOD) y `tests/athletes/` (medidas y récords), todas sin 500 y con el nombre del socio.
+- El front ya tolera `user_email` nulo.
+
+**S10-D65 · `core/crypto/service.py` se parte antes de G3 (hallazgo 2, HIGH).**
+- Slice nuevo `G0` (refactor sin cambio de comportamiento, Verde directo con la suite de `tests/crypto` como red), antes de G1. `retire_key`, `_signatures_reference`, `count_rows_by_key`, `count_audit_blobs`, `next_key_state` y `validate_reason` salen a `core/crypto/service_retire.py`, que `service.py` reexporta.
+- `test_file_and_function_size.py` suma `service_retire.py` a `ARCHIVOS_DE_ROTACION` y su tope propio. `MAX_LINEAS_SERVICE_S6_B1` no se sube.
+- `cli_ops/retire_key.py` (196 de 200) no se toca en este sprint. Si un slice lo necesitara, se para y se parte antes.
+- Gate: `slice-gate.sh crypto tests/crypto tests/architecture/test_file_and_function_size.py`.
+
+**S10-D66 · `_imports.py` y `test_no_cross_models.py` en cada slice que crea un privado (hallazgo 3).**
+- B1, C1, C2, D1, D2, D6 y D8 suman los dos archivos a su lista y al gate.
+- B1 añade `portal` y `athletes` a la parametrización de la igualdad en disco (`test_no_cross_models.py:402`).
+
+**S10-D67 · Gates completos (hallazgos 4, 5, 8 y 12).**
+- `test_api_role_paths.py` entra en el gate sellante de A2 y C2.
+- `test_worker_role_paths.py` entra en el de D2 y G2.
+- `test_triggers_siempre_activos.py` entra en el de G2.
+- A2, A3, C1, K1, K2 y R1 corren antes del sello un `slice-gate.sh web/system <prueba>` (o `web/core`), no sellante, sobre lo que tocan del front.
+- G1, X1 y X2 sellan con `bash scripts/workflow/wave0-gate.sh <slice>`.
+- Al cierre de la Wave 3f corre `prod-smoke --provider openbao` una vez, en el contenedor auxiliar Linux, y no se espera a V3.
+- K1 corre a mano `uv run ruff check src/app/cli_keyring.py` y `uv run mypy src`.
+
+**S10-D68 · Operaciones de cuenta sobre un socio (hallazgo 6).**
+- Para una cuenta `member`, la clave de la cubeta `ACCOUNT_BUCKET` es `idx:<email_idx en hex>`. El login ya lo calcula; nunca se usa el correo tecleado.
+- `unlock` olvida esa clave.
+- `ids_by_email` busca primero por el correo del personal y, si no lo encuentra, por el índice ciego de `auth.login_email`. El CLI tiene `crypto_runtime`, así que `issue-reset-link` y `unlock-user` encuentran también a un socio.
+- Con el custodio sellado, el CLI sale con código 2, como los demás comandos.
+- Pruebas en A2: `tests/auth/test_member_unlock.py` y `tests/cli/test_accounts_member.py`.
+
+**S10-D69 · Dependencias reales (hallazgo 7).** C1, D1 y D2 dependen de B1; K0 depende de G2.
+
+**S10-D70 · LOW 9 a 14 de la crítica 1 (corregidos).**
+- 9: W0-2 y K3 usan `$DC up -d --no-build --force-recreate api worker` en lugar de `restart`.
+- 10: la parada 4 suma, como escritura permitida en `apex-db-1`, las llaves `encrypt` e `index` de `auth.login_email` que crea el arranque del api tras A2.
+- 11: la prueba del vector de K0 recomputa `info`, `K_auth` y la etiqueta con primitivas sueltas de `cryptography`, sin importar `kem.py`, y compara byte a byte.
+- 12: cubierto en S10-D67.
+- 13: si la sonda de primitivas de W0-5 falla (HPKE con ML-KEM-768 o ML-DSA-65), es parada dura: el Bloque K no empieza y el orquestador consulta al usuario.
+- 14: el Rojo de W0-2 comprueba los sufijos que exigen `test_user_limits_catalog.py` y `test_env_example.py`. Si no admiten `_PER_15MIN`, la variable se llama `USER_PASSWORD_CHANGE_LIMIT_PER_HOUR`, con el tope equivalente (20 por hora), y la decisión se anota.
+
+Conteo tras la crítica 1: 46 slices (suma `G0`). La cadena de migraciones no cambia.

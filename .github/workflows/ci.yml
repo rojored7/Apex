@@ -606,7 +606,6 @@ jobs:
         run: |
           bash scripts/ci/test_deploy_script.sh
           bash scripts/ci/test_check_release_version.sh
-          bash scripts/ci/check-release-version.sh --check v0.1.0
 
   secrets-scan:
     # US-039: gitleaks (MIT) sobre todo el historial del PR con .gitleaks.toml.

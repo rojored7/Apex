@@ -92,6 +92,12 @@ assert_eq "repositorio real: api/pyproject.toml tiene una versión X.Y.Z" 0 "$RC
 RC=0; (cd "$ROOT" && bash scripts/ci/check-release-version.sh --check "v$VERSION_REAL" > /dev/null 2>&1) || RC=$?
 assert_eq "repositorio real: --check v$VERSION_REAL (la versión de pyproject) sale con 0" 0 "$RC"
 
+# La CI no fija ninguna etiqueta (V9 del Sprint 9): `--check v0.1.0` en ci.yml dejó el job `scripts`
+# en rojo desde la v0.2 y, por fail-fast, canceló `api` y saltó imágenes, E2E y prod-smoke en main.
+# La comprobación contra el repositorio real es la de arriba; la etiqueta solo la compara release.yml.
+fijas="$(grep -nE -- "check-release-version.sh --check v[0-9]" "$ROOT/.github/workflows/ci.yml" || true)"
+assert_eq "ci.yml no llama a check-release-version con una etiqueta fija" "" "$fijas"
+
 echo "  resumen: $PASSES ok, $FAILS fallas"
 echo "test_check_release_version: $FAILS fallas"
 [ "$FAILS" -eq 0 ]

@@ -201,6 +201,9 @@ CON_LIMITE = {
     ("put", "/api/v1/results"),
     # S8-B3b (S8-D46 b): la anulación de un resultado (solo admin, `admin-write`).
     ("post", "/api/v1/results/{result_id}/void"),
+    # S10-C2 (US-190): validar y descartar un envío del socio (`results-write`).
+    ("post", "/api/v1/results/{result_id}/validate"),
+    ("post", "/api/v1/results/{result_id}/reject"),
     # S8-B3 (US-169): la asistencia con resultados (`staff-read`).
     ("get", "/api/v1/class-sessions/{session_id}/attendance"),
     # S8-B4 (US-171 a US-173): leaderboard y resultados del WOD y del socio (`staff-read`).

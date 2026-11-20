@@ -21,7 +21,8 @@ MOVS = "/api/v1/movements"
 TOPE_ESCRITURAS = 30
 CAMPOS = {
     "id", "date", "title", "score_type", "time_cap_s", "benchmark_id", "benchmark_name",
-    "is_benchmark", "description", "movements", "result_count", "created_at", "updated_at",
+    "is_benchmark", "description", "movements", "result_count", "pending_count",
+    "created_at", "updated_at",
 }  # fmt: skip
 CAMPOS_MOV = {
     "id", "movement_id", "movement_name", "position", "reps", "load_rx_m_g", "load_rx_f_g",
@@ -29,7 +30,7 @@ CAMPOS_MOV = {
 }  # fmt: skip
 CAMPOS_FILA = {
     "id", "date", "title", "score_type", "time_cap_s", "benchmark_id", "benchmark_name",
-    "is_benchmark", "movement_count", "movement_names", "result_count",
+    "is_benchmark", "movement_count", "movement_names", "result_count", "pending_count",
 }  # fmt: skip
 
 

@@ -339,3 +339,28 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates (sobre el árbol de trabajo, `TEST_DATABASE_URL` de `apex_test`)
 - `tests/results` 226, `tests/portal` 107, `tests/migrations` 1.487 y `tests/architecture` 977 pasan; tras las correcciones de la revisión, 75 de las pruebas del slice vuelven a pasar. `ruff check`, `ruff format --check` y `mypy src` limpios; `tsc --noEmit` limpio y vitest de `results/tabs` en verde.
 - P-MIG: `apex-db-1` migrada por el arranque del api a `0047_results_source_portal (head)`; `/health` con `migrations ok` y `crypto ok`; bandera quitada. Sin `downgrade` ni volcado (no pedidos; no hay filas `portal`).
+
+## S10-C2 · Validar y descartar envíos del socio (US-190; `0048`; S10-D32, S10-D34; M-5, L-7; 2026-11-20)
+
+### Rojo (medido sobre stubs `NotImplementedError`)
+- `test_0048_results_reject.py`: `no existe la revisión 0048_results_reject` (1 falla y 14 errores de fixture).
+- `test_can_validate_pure.py` (11), `test_validate_service.py` (12), `test_reject_service.py` (13), `test_router_validate.py` (11): `NotImplementedError` o 404 de rutas inexistentes.
+- `test_pending_list.py` (3): `TypeError` (`status=` no existe); `tests/wods/test_pending_count.py` (4): `AttributeError`/`NotImplementedError` sin `pending_count`.
+- `tests/portal/test_router_results.py` (4) y `test_wod_results.py` (1): el conjunto de campos no trae `reject_reason`.
+
+### Verde
+- `0048_results_reject`: `rejected_by`, `rejected_at`, `reject_reason`; CHECK `reject_reason`, `rejected_shape`, `rejected_state`; guarda de UPDATE (cuerpo de `0040` más descarte), guarda de INSERT (no nace descartado ni sucede a un descartado o anulado), `require_successor` exenta al descartado; `downgrade` aborta con descartes.
+- `results`: `validate.py` (`validate`, `reject`; candados socio y fila; L-7 en ambos, solo para coach), `rules.can_validate/can_reject`, `RejectIn`, `ResultNotPending` (409), `ResultNotRejectable` (409), `status` en la bandeja `GET /wods/{id}/results?status=pending`, `reject_reason` en las filas; `member_results(include_rejected)` solo para el portal (último descarte por WOD sin vigente nuevo).
+- `wods`: `pending_counts` en el puerto y `pending_count` en `WodOut` y `WodRowOut`.
+- `portal`: `status = "rejected"` y `reject_reason` (sin quién descartó).
+- Rutas `POST /results/{id}/validate` y `/reject` (`results-write`, admin y coach); el quiosco sigue con 12. Grants: `apex_api` suma `validated_by`, `validated_at`, `rejected_by`, `rejected_at`, `reject_reason`; `source` no. En desarrollo el api corre como propietario: el grant solo se demuestra en `test_api_role_paths` y en `test_validate_service` (como `apex_api`); no hace falta `dbsetup` ahora.
+- Contrato: `docs/openapi.json` (idéntico en dos corridas) y `types.ts`; `tsc` limpio.
+
+### Revisiones
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM (403 sin declarar): NO es defecto, el router declara `responses_for(401, 403)` para todas sus rutas. LOW: admin con `member_id` (S10-D32 solo habla del coach), `_member_of` antes del candado (`member_id` inmutable), `source` no exigido al validar (todo `pending` nace del portal) y el índice del descarte: aceptados.
+- `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (sucesor de un descartado): corregido en `0048` (la guarda de INSERT lo rechaza) con prueba. MEDIUM 2 (descartar el propio envío): corregido, `reject` aplica L-7. LOW: `_visible_rejected` sin índice propio (acotado por socio, un gimnasio; se añade el parcial si crece) y comentario de grants actualizado.
+
+### Gates (`TEST_DATABASE_URL` de `apex_test`; el `slice-gate.sh` no se pudo terminar: dos copias concurrentes por un reintento del arnés dejaron la base en contención y `tests/architecture` pasa de 15 min; se corrieron las mismas pruebas con pytest directo)
+- Carpetas completas: `tests/results` 280 (tras corregir 3 conjuntos de campos de pruebas viejas), `tests/wods` 172, `tests/portal` 110, `tests/athletes` 741, `tests/migrations` 1.510 y `tests/architecture` 977, todas en verde; `tests/tv` y las pruebas del slice, 520 en verde tras las correcciones. `ruff check`, `ruff format --check` y `mypy src` limpios; `tsc --noEmit` limpio y `types.contract.test.ts` verde.
+- P-MIG: `apex-db-1` migrada por el arranque del api a `0048_results_reject (head)` (`up -d --no-build --force-recreate api worker`); `/health` con `migrations ok` y `crypto ok`; las rutas nuevas salen en `/openapi.json`; bandera quitada. Sin `downgrade` ni volcado (no pedidos; no hay descartes).
+- Grants en desarrollo: el api corre como propietario, no hace falta `dbsetup`; el grant se demuestra en `test_api_role_paths` y `test_validate_service` (`apex_roles`).

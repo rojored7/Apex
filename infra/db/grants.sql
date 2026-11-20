@@ -64,7 +64,8 @@
 --                                     description, updated_at)
 --   wods.wod_movements              S I D                             -
 --   results.wod_results             S I U(is_current, status, void_*, -
---                                     updated_at)
+--                                     validated_*, rejected_*,
+--                                     reject_reason, updated_at)
 --   athletes.body_metrics           S I(sin voided_*) U(weight_g,     -
 --                                     height_cm, body_fat_pct, notes,
 --                                     voided_at, voided_by, updated_at)
@@ -169,9 +170,10 @@ GRANT SELECT, INSERT, DELETE ON wods.wod_movements TO apex_api;
 -- S8-B1 (US-169, S8-D35): el api inserta resultados y solo los valida o los apaga; sin DELETE.
 GRANT SELECT, INSERT ON results.wod_results TO apex_api;
 -- S8-B3b (S8-D46 b): el admin anula un resultado (`status` y `voided_*`); la guarda de `0040`
--- deja `status` solo en `validated -> voided` (y `pending -> validated`, que exige `validated_*`,
--- que el api no puede escribir).
-GRANT UPDATE (is_current, status, voided_by, voided_at, void_reason, updated_at)
+-- deja `status` solo en `validated -> voided` y `pending -> validated`. S10-C2 (S10-D32, S10-D34):
+-- el api valida (`validated_*`) y descarta un envío del portal (`rejected_*`); `source` NO.
+GRANT UPDATE (is_current, status, voided_by, voided_at, void_reason, validated_by, validated_at,
+  rejected_by, rejected_at, reject_reason, updated_at)
   ON results.wod_results TO apex_api;
 -- S9-A1 (S9-D18, S9-D31): el api registra mediciones (INSERT por columna, SIN voided_*: una medicion
 -- no nace anulada), las anula y la rotacion recifra los cuatro blobs; las guardas de `0042` dejan

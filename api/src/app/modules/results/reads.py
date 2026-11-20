@@ -20,10 +20,11 @@ from datetime import date as date_type
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import any_, bindparam, select, tuple_
+from sqlalchemy import and_, any_, bindparam, exists, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.pagination import Page, PageParams, paginate, to_page
 from app.modules.auth import service as auth_service
@@ -38,6 +39,7 @@ from app.modules.results.schemas import (
     MemberWodResult,
     PublicRow,
     ResultMark,
+    ResultStatus,
     WodResultRow,
 )
 from app.modules.wods import service as wods_service
@@ -169,12 +171,19 @@ async def public_leaderboard(session: AsyncSession, wod_id: UUID, limit: int) ->
 
 
 async def wod_results(
-    session: AsyncSession, wod_id: UUID, page: PageParams, *, include_superseded: bool = False
+    session: AsyncSession,
+    wod_id: UUID,
+    page: PageParams,
+    *,
+    include_superseded: bool = False,
+    status: ResultStatus | None = None,
 ) -> Page[WodResultRow]:
     await _score_type(session, wod_id)
     consulta = select(WodResult).where(WodResult.wod_id == wod_id)
     if not include_superseded:
         consulta = consulta.where(WodResult.is_current)
+    if status is not None:
+        consulta = consulta.where(WodResult.status == status)
     filas, total = await paginate(
         session, consulta.order_by(WodResult.created_at.desc(), WodResult.id), page
     )
@@ -199,6 +208,7 @@ async def wod_results(
             session_id=f.session_id,
             recorded_by=f.recorded_by,
             recorded_by_name=quienes.get(f.recorded_by),
+            reject_reason=f.reject_reason,
             created_at=f.created_at,
         )
         for f in filas
@@ -206,11 +216,43 @@ async def wod_results(
     return to_page(items, total, page)
 
 
+def _visible_rejected() -> Any:
+    """El último descarte de un WOD sin resultado vigente del mismo socio (S10-C2, M-5): lo que el
+    socio ve como `rejected`. Con un vigente nuevo, el descarte anterior ya no se muestra."""
+    otro_vigente = aliased(WodResult)
+    otro_descarte = aliased(WodResult)
+    return and_(
+        WodResult.rejected_at.is_not(None),
+        ~exists().where(
+            otro_vigente.wod_id == WodResult.wod_id,
+            otro_vigente.member_id == WodResult.member_id,
+            otro_vigente.is_current,
+        ),
+        ~exists().where(
+            otro_descarte.wod_id == WodResult.wod_id,
+            otro_descarte.member_id == WodResult.member_id,
+            tuple_(otro_descarte.rejected_at, otro_descarte.id)
+            > tuple_(WodResult.rejected_at, WodResult.id),
+        ),
+    )
+
+
 async def member_results(
-    session: AsyncSession, member_id: UUID, page: PageParams, *, benchmark: bool | None = None
+    session: AsyncSession,
+    member_id: UUID,
+    page: PageParams,
+    *,
+    benchmark: bool | None = None,
+    include_rejected: bool = False,
 ) -> Page[MemberResultRow]:
+    """Los resultados vigentes del socio; con `include_rejected` (solo el portal) suma su último
+    envío descartado por WOD, con el motivo y sin quién lo descartó."""
     await members_service.ensure_exists(session, member_id, include_deleted=True)
-    consulta = select(WodResult).where(WodResult.member_id == member_id, WodResult.is_current)
+    visibles = or_(WodResult.is_current, _visible_rejected()) if include_rejected else None
+    consulta = select(WodResult).where(
+        WodResult.member_id == member_id,
+        WodResult.is_current if visibles is None else visibles,
+    )
     if benchmark:
         consulta = consulta.where(WodResult.benchmark_id.is_not(None))
     filas, total = await paginate(
@@ -237,6 +279,7 @@ async def member_results(
             status=f.status,
             source=f.source,
             session_id=f.session_id,
+            reject_reason=f.reject_reason,
             created_at=f.created_at,
         )
         for f in filas

@@ -258,7 +258,7 @@ async def results_page(
     """Los resultados VIGENTES del socio (el suyo en cada WOD), con su estado: `pending` se ve
     «Por validar». Sin quién lo registró ni validó, sin clase ni origen."""
     propios = await results_service.list_member_results(
-        session, owner.member_id, page, benchmark=benchmark
+        session, owner.member_id, page, benchmark=benchmark, include_rejected=True
     )
     return Page[MeResultRow](
         items=[
@@ -274,7 +274,8 @@ async def results_page(
                 reps=r.reps,
                 load_g=r.load_g,
                 capped=r.capped,
-                status=_visible_status(r.status),
+                status=_visible_status(r.status, r.reject_reason),
+                reject_reason=r.reject_reason,
             )
             for r in propios.items
         ],
@@ -284,11 +285,14 @@ async def results_page(
     )
 
 
-def _visible_status(status: str) -> MeResultStatus:
-    """Un resultado vigente es `pending` o `validated` (el anulado no es vigente); otro estado
-    nuevo debe tratarse a propósito, no mostrarse como validado."""
-    if status == "pending" or status == "validated":
-        return status
+def _visible_status(status: str, reject_reason: str | None) -> MeResultStatus:
+    """Un resultado visible es `pending`, `validated` o un envío descartado (`pending` con motivo,
+    que se muestra `rejected`); el anulado no es vigente. Otro estado nuevo debe tratarse a
+    propósito, no mostrarse como validado."""
+    if status == "pending":
+        return "rejected" if reject_reason is not None else "pending"
+    if status == "validated":
+        return "validated"
     raise ValueError(f"estado de resultado no visible para el socio: {status}")
 
 
@@ -310,5 +314,6 @@ async def submit_result(session: AsyncSession, owner: MemberSession, data: Submi
         reps=creado.reps,
         load_g=creado.load_g,
         capped=creado.capped,
-        status=_visible_status(creado.status),
+        status=_visible_status(creado.status, None),
+        reject_reason=None,
     )

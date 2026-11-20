@@ -41,6 +41,7 @@ def _wod() -> WodOut:
             )
         ],
         result_count=3,
+        pending_count=0,
         created_at=AHORA,
         updated_at=AHORA,
     )

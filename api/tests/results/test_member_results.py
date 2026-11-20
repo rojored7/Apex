@@ -138,7 +138,7 @@ async def test_ruta_contrato_y_roles(
     assert set(fila) == {
         "id", "wod_id", "wod_date", "wod_title", "score_type", "benchmark_id", "is_benchmark",
         "level", "seconds", "rounds", "reps", "load_g", "capped", "status", "source",
-        "session_id", "created_at",
+        "session_id", "reject_reason", "created_at",
     }  # fmt: skip
     r = await app_http.get(f"/api/v1/members/{socio.id}/results", headers=cabeceras(miembro))
     assert r.status_code == 403

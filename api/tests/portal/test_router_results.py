@@ -37,6 +37,7 @@ CAMPOS = {
     "load_g",
     "capped",
     "status",
+    "reject_reason",
 }
 
 
@@ -199,3 +200,71 @@ async def test_la_lista_consume_portal_read(
     await app_http.get(RUTA, headers=cab)
     r = await app_http.get(RUTA, headers=cab)
     assert r.status_code == 429 and r.json()["error"]["code"] == "rate_limited"
+
+
+async def test_un_envio_descartado_se_ve_rejected_con_motivo_y_sin_quien(
+    app_http: AsyncClient,
+    cabeceras: Cabeceras,
+    dos_socios: DosSocios,
+    usuario_real: CrearUsuario,
+) -> None:
+    """S10-C2 (M-5, S10-D34): el socio ve `status = rejected` y el motivo, nunca quién descartó."""
+    cab = cabeceras(dos_socios.a.usuario)
+    creado = await app_http.post(RUTA, json=_cuerpo(dos_socios.wod_id), headers=cab)
+    coach = await usuario_real("coach")
+    r = await app_http.post(
+        f"/api/v1/results/{creado.json()['id']}/reject",
+        json={"reason": "marca_incorrecta"},
+        headers=cabeceras(coach),
+    )
+    assert r.status_code == 200, r.text
+
+    lista = await app_http.get(RUTA, headers=cab)
+
+    (fila,) = lista.json()["items"]
+    assert set(fila) == CAMPOS
+    assert (fila["status"], fila["reject_reason"]) == ("rejected", "marca_incorrecta")
+    assert str(coach.id) not in lista.text
+    assert "rejected_by" not in lista.text and "rejected_at" not in lista.text
+
+
+async def test_tras_un_descarte_el_socio_reenvia_y_ve_el_nuevo_vigente(
+    app_http: AsyncClient,
+    cabeceras: Cabeceras,
+    dos_socios: DosSocios,
+    usuario_real: CrearUsuario,
+) -> None:
+    cab = cabeceras(dos_socios.a.usuario)
+    creado = await app_http.post(RUTA, json=_cuerpo(dos_socios.wod_id), headers=cab)
+    coach = await usuario_real("coach")
+    await app_http.post(
+        f"/api/v1/results/{creado.json()['id']}/reject",
+        json={"reason": "otro"},
+        headers=cabeceras(coach),
+    )
+
+    otro = await app_http.post(RUTA, json=_cuerpo(dos_socios.wod_id, seconds=260), headers=cab)
+
+    assert otro.status_code == 201, otro.text
+    (fila,) = (await app_http.get(RUTA, headers=cab)).json()["items"]
+    assert (fila["status"], fila["seconds"], fila["reject_reason"]) == ("pending", 260, None)
+
+
+async def test_el_descartado_de_a_no_aparece_en_la_lista_de_b(
+    app_http: AsyncClient,
+    cabeceras: Cabeceras,
+    dos_socios: DosSocios,
+    usuario_real: CrearUsuario,
+) -> None:
+    creado = await app_http.post(
+        RUTA, json=_cuerpo(dos_socios.wod_id), headers=cabeceras(dos_socios.a.usuario)
+    )
+    coach = await usuario_real("coach")
+    await app_http.post(
+        f"/api/v1/results/{creado.json()['id']}/reject",
+        json={"reason": "duplicado"},
+        headers=cabeceras(coach),
+    )
+    r = await app_http.get(RUTA, headers=cabeceras(dos_socios.b.usuario))
+    assert [f["status"] for f in r.json()["items"]] == ["validated"]
+    assert "duplicado" not in r.text

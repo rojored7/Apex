@@ -26,6 +26,12 @@ class ResultsProbe(Protocol):
         """Resultados vigentes de cada WOD (los ids sin resultados pueden faltar)."""
         ...
 
+    async def pending_counts(
+        self, session: AsyncSession, wod_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        """Resultados `pending` vigentes (por validar) de cada WOD (S10-C2, US-190)."""
+        ...
+
     async def referenced_scaled_movements(
         self, session: AsyncSession, wod_id: UUID
     ) -> frozenset[UUID]:

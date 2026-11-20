@@ -77,6 +77,20 @@ class WodResult(CommonColumnsMixin, Base):
             name="void_reason_length",
         ),
         CheckConstraint("status <> 'voided' OR NOT is_current", name="voided_not_current"),
+        CheckConstraint(
+            "reject_reason IS NULL OR reject_reason IN "
+            "('marca_incorrecta', 'no_asistio', 'duplicado', 'otro')",
+            name="reject_reason",
+        ),
+        CheckConstraint(
+            "(rejected_by IS NULL) = (rejected_at IS NULL) "
+            "AND (rejected_at IS NULL) = (reject_reason IS NULL)",
+            name="rejected_shape",
+        ),
+        CheckConstraint(
+            "rejected_at IS NULL OR (status = 'pending' AND NOT is_current AND source = 'portal')",
+            name="rejected_state",
+        ),
         CheckConstraint("supersedes_id <> id", name="supersedes_not_self"),
         CheckConstraint("cardinality(scaled_movement_ids) <= 30", name="scaled_ids_max"),
         CheckConstraint("scaled_movement_ids = '{}' OR level = 'scaled'", name="scaled_ids_level"),
@@ -143,3 +157,6 @@ class WodResult(CommonColumnsMixin, Base):
     voided_by: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     void_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejected_by: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
+    rejected_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -229,12 +229,14 @@ class MeMetricCreatedOut(BaseModel):
 
 # Resultados del socio (S10-C1; US-189; S10-D32) --------------------------------------------
 
-MeResultStatus = Literal["pending", "validated"]
+MeResultStatus = Literal["pending", "validated", "rejected"]
+MeRejectReason = Literal["marca_incorrecta", "no_asistio", "duplicado", "otro"]
 
 
 class MeResultRow(BaseModel):
-    """Un resultado propio vigente. `pending` se muestra «Por validar». Sin quién lo registró ni
-    validó, sin sesión ni origen."""
+    """Un resultado propio vigente o su último envío descartado. `pending` se muestra «Por validar»;
+    `rejected` lleva el motivo de la lista cerrada (M-5). Sin quién lo registró, validó ni descartó,
+    sin sesión ni origen."""
 
     id: UUID
     wod_id: UUID
@@ -248,3 +250,4 @@ class MeResultRow(BaseModel):
     load_g: int | None
     capped: bool
     status: MeResultStatus
+    reject_reason: MeRejectReason | None

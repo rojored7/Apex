@@ -119,3 +119,16 @@ def validate_score(
 def can_submit(wod_date: date, today: date) -> bool:
     """Ventana de envío del socio (S10-D32, N-47): el WOD de hoy o de los 7 días anteriores."""
     return 0 <= (today - wod_date).days <= SUBMIT_WINDOW_DAYS
+
+
+REJECT_REASONS: Final = ("marca_incorrecta", "no_asistio", "duplicado", "otro")
+
+
+def can_validate(*, status: str, is_current: bool) -> bool:
+    """Solo un `pending` vigente se valida (S10-C2, US-190 CA3)."""
+    return status == "pending" and is_current
+
+
+def can_reject(*, status: str, is_current: bool, source: str) -> bool:
+    """Solo un `pending` vigente de origen `portal` se descarta (S10-D34)."""
+    return status == "pending" and is_current and source == "portal"

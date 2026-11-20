@@ -40,6 +40,7 @@ CAMPOS = {
     "recorded_by",
     "recorded_by_name",
     "created_at",
+    "reject_reason",
 }
 
 

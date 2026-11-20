@@ -90,3 +90,19 @@ class ResultNotVoidable(ResultsError):
     status = 409
     code = "result_not_voidable"
     default_message = "Solo se puede anular el resultado vigente y validado."
+
+
+class ResultNotPending(ResultsError):
+    """Solo se valida un resultado `pending` y vigente (S10-C2, US-190 CA3): 409."""
+
+    status = 409
+    code = "result_not_pending"
+    default_message = "Solo se puede validar un resultado pendiente y vigente."
+
+
+class ResultNotRejectable(ResultsError):
+    """Solo se descarta un envío `pending`, vigente y del portal (S10-D34): 409."""
+
+    status = 409
+    code = "result_not_rejectable"
+    default_message = "Solo se puede descartar un envío pendiente del socio."

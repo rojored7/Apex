@@ -1769,6 +1769,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/{result_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Result */
+        post: operations["reject_result_api_v1_results__result_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/results/{result_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Result */
+        post: operations["validate_result_api_v1_results__result_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/results/{result_id}/void": {
         parameters: {
             query?: never;
@@ -3704,8 +3738,9 @@ export interface components {
         };
         /**
          * MeResultRow
-         * @description Un resultado propio vigente. `pending` se muestra «Por validar». Sin quién lo registró ni
-         *     validó, sin sesión ni origen.
+         * @description Un resultado propio vigente o su último envío descartado. `pending` se muestra «Por validar»;
+         *     `rejected` lleva el motivo de la lista cerrada (M-5). Sin quién lo registró, validó ni descartó,
+         *     sin sesión ni origen.
          */
         MeResultRow: {
             /** Capped */
@@ -3722,6 +3757,8 @@ export interface components {
             level: "rx" | "rx_plus" | "scaled";
             /** Load G */
             load_g: number | null;
+            /** Reject Reason */
+            reject_reason: ("marca_incorrecta" | "no_asistio" | "duplicado" | "otro") | null;
             /** Reps */
             reps: number | null;
             /** Rounds */
@@ -3734,7 +3771,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "validated";
+            status: "pending" | "validated" | "rejected";
             /**
              * Wod Date
              * Format: date
@@ -4056,6 +4093,8 @@ export interface components {
             level: "rx" | "rx_plus" | "scaled";
             /** Load G */
             load_g: number | null;
+            /** Reject Reason */
+            reject_reason: ("marca_incorrecta" | "no_asistio" | "duplicado" | "otro") | null;
             /** Reps */
             reps: number | null;
             /** Rounds */
@@ -5459,6 +5498,18 @@ export interface components {
             token_type: "bearer";
         };
         /**
+         * RejectIn
+         * @description `POST /results/{id}/reject` (S10-D34, M-5): el motivo sale de una lista cerrada, sin texto
+         *     libre.
+         */
+        RejectIn: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "marca_incorrecta" | "no_asistio" | "duplicado" | "otro";
+        };
+        /**
          * RenewalPreviewOut
          * @description Vista previa de la renovación (S3-B6): lo mismo que `sell(..., renew=True)` crearía.
          */
@@ -5563,6 +5614,12 @@ export interface components {
              * Format: uuid
              */
             recorded_by: string;
+            /** Reject Reason */
+            reject_reason: ("marca_incorrecta" | "no_asistio" | "duplicado" | "otro") | null;
+            /** Rejected At */
+            rejected_at: string | null;
+            /** Rejected By */
+            rejected_by: string | null;
             /** Reps */
             reps: number | null;
             /** Rounds */
@@ -6820,6 +6877,8 @@ export interface components {
             is_benchmark: boolean;
             /** Movements */
             movements: components["schemas"]["WodMovementOut"][];
+            /** Pending Count */
+            pending_count: number;
             /** Result Count */
             result_count: number;
             /**
@@ -6900,6 +6959,8 @@ export interface components {
             recorded_by: string;
             /** Recorded By Name */
             recorded_by_name: string | null;
+            /** Reject Reason */
+            reject_reason: ("marca_incorrecta" | "no_asistio" | "duplicado" | "otro") | null;
             /** Reps */
             reps: number | null;
             /** Rounds */
@@ -6946,6 +7007,8 @@ export interface components {
             movement_count: number;
             /** Movement Names */
             movement_names: string[];
+            /** Pending Count */
+            pending_count: number;
             /** Result Count */
             result_count: number;
             /**
@@ -17326,6 +17389,198 @@ export interface operations {
             };
         };
     };
+    reject_result_api_v1_results__result_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_result_api_v1_results__result_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     void_result_api_v1_results__result_id__void_post: {
         parameters: {
             query?: never;
@@ -20051,6 +20306,7 @@ export interface operations {
         parameters: {
             query?: {
                 include_superseded?: boolean;
+                status?: ("validated" | "pending" | "voided") | null;
                 limit?: number;
                 offset?: number;
             };

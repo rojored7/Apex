@@ -117,7 +117,11 @@ async def _benchmark_names(session: AsyncSession, ids: Sequence[UUID | None]) ->
 
 
 def _out(
-    wod: Wod, movs: Sequence[WodMovement], bench_name: str | None, result_count: int
+    wod: Wod,
+    movs: Sequence[WodMovement],
+    bench_name: str | None,
+    result_count: int,
+    pending_count: int,
 ) -> WodOut:
     return WodOut.model_validate(
         {
@@ -132,17 +136,23 @@ def _out(
             "description": wod.description,
             "movements": [WodMovementOut.model_validate(m, from_attributes=True) for m in movs],
             "result_count": result_count,
+            "pending_count": pending_count,
             "created_at": wod.created_at,
             "updated_at": wod.updated_at,
         }
     )
 
 
-async def _full_out(session: AsyncSession, wod: Wod, result_count: int) -> WodOut:
+async def _full_out(
+    session: AsyncSession, wod: Wod, result_count: int, *, pending_count: int | None = None
+) -> WodOut:
     movs = await _movement_rows(session, [wod.id])
     nombres = await _benchmark_names(session, [wod.benchmark_id])
     nombre = nombres.get(wod.benchmark_id) if wod.benchmark_id is not None else None
-    return _out(wod, movs, nombre, result_count)
+    pendientes = pending_count
+    if pendientes is None:  # la alta no necesita el puerto: un WOD nuevo no tiene resultados
+        pendientes = (await results_probe().pending_counts(session, [wod.id])).get(wod.id, 0)
+    return _out(wod, movs, nombre, result_count, pendientes)
 
 
 async def _locked(session: AsyncSession, wod_id: UUID) -> Wod:
@@ -255,7 +265,7 @@ async def create_wod(session: AsyncSession, data: WodCreate, by: UUID) -> WodOut
     await _guardar_unico(session, data.date, None, aplicar)
     await events.emit(WodPublished(wod_id=wod.id, wod_date=wod.date), session)
     logger.info("wods: wod creado", extra={"wod_id": str(wod.id), "movements": len(filas)})
-    return await _full_out(session, wod, 0)
+    return await _full_out(session, wod, 0, pending_count=0)
 
 
 def _changes(wod: Wod, patch: WodPatch) -> dict[str, Any]:
@@ -427,6 +437,7 @@ async def _rows(session: AsyncSession, wods: Sequence[Wod]) -> list[WodRowOut]:
         return []
     ids = [w.id for w in wods]
     cuentas = await probe.result_counts(session, ids)
+    por_validar = await probe.pending_counts(session, ids)
     por_wod: dict[UUID, list[str]] = {i: [] for i in ids}
     for mov in await _movement_rows(session, ids):
         por_wod[mov.wod_id].append(mov.movement_name)
@@ -445,6 +456,7 @@ async def _rows(session: AsyncSession, wods: Sequence[Wod]) -> list[WodRowOut]:
                 "movement_count": len(por_wod[w.id]),
                 "movement_names": por_wod[w.id][:NAMES_IN_ROW],
                 "result_count": cuentas.get(w.id, 0),
+                "pending_count": por_validar.get(w.id, 0),
             }
         )
         for w in wods

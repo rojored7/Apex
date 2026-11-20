@@ -69,6 +69,18 @@ class VoidIn(BaseModel):
     reason: Annotated[SafeText, Field(min_length=1, max_length=200)]
 
 
+RejectReason = Literal["marca_incorrecta", "no_asistio", "duplicado", "otro"]
+
+
+class RejectIn(BaseModel):
+    """`POST /results/{id}/reject` (S10-D34, M-5): el motivo sale de una lista cerrada, sin texto
+    libre."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: RejectReason
+
+
 class ResultOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,6 +107,9 @@ class ResultOut(BaseModel):
     voided_by: UUID | None
     voided_at: datetime | None
     void_reason: str | None
+    rejected_by: UUID | None
+    rejected_at: datetime | None
+    reject_reason: RejectReason | None
     created_at: datetime
     updated_at: datetime
 
@@ -177,6 +192,7 @@ class WodResultRow(BaseModel):
     session_id: UUID | None
     recorded_by: UUID
     recorded_by_name: str | None
+    reject_reason: RejectReason | None
     created_at: datetime
 
 
@@ -199,6 +215,7 @@ class MemberResultRow(BaseModel):
     status: ResultStatus
     source: ResultSource
     session_id: UUID | None
+    reject_reason: RejectReason | None
     created_at: datetime
 
 

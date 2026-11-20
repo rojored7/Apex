@@ -216,6 +216,7 @@ class WodOut(BaseModel):
     description: str
     movements: list[WodMovementOut]
     result_count: int
+    pending_count: int
     created_at: datetime
     updated_at: datetime
 
@@ -234,6 +235,7 @@ class WodRowOut(BaseModel):
     movement_count: int
     movement_names: list[str]
     result_count: int
+    pending_count: int
 
 
 class WodListQuery(BaseModel):

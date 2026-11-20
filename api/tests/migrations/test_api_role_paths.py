@@ -798,3 +798,69 @@ def test_apex_api_registra_un_record_y_lo_invalida_pero_no_borra_ni_cambia_lo_fi
         assert invalidado["invalidated_by"] == SYSTEM_USER_ID
     finally:
         propietario(apex_roles, LIMPIAR_ATHLETES, LIMPIAR_MOVEMENTS, LIMPIAR_MEMBERS)
+
+
+# S10-C2 (S10-D32, S10-D34, P-ROL): validar y descartar un envío corren como `apex_api` ---------
+
+
+def test_apex_api_valida_y_descarta_envios_del_portal(apex_roles: RolesDb) -> None:
+    """`validate_result` y `reject_result` con los privilegios reales de `apex_api`: `UPDATE` por
+    columna de `validated_*` y de `rejected_*` (sin `source`), con la guarda y los CHECK."""
+    from sqlalchemy.exc import DBAPIError
+
+    from app.modules.results import service as results_service
+    from app.modules.results.schemas import RejectIn, SubmitIn
+    from tests.conftest import LIMPIAR_WOD_RESULTS, LIMPIAR_WODS
+
+    socio_a, socio_b, wod_id = uuid4(), uuid4(), uuid4()
+    filas = [
+        "INSERT INTO members.members (id, created_by, first_name, last_name, document, "
+        "document_idx, phone, phone_idx, email, email_idx) "
+        f"VALUES ('{s}', '{SYSTEM}', 'Ana', 'Api', "
+        f"'apx1.doc', 'idx-{s}', 'apx1.fono', 'pidx-{s}', 'apx1.correo', 'eidx-{s}')"
+        for s in (socio_a, socio_b)
+    ]
+    propietario(
+        apex_roles,
+        *filas,
+        "INSERT INTO wods.wods (id, created_by, date, title, score_type) "
+        f"VALUES ('{wod_id}', '{SYSTEM}', (now() AT TIME ZONE 'America/Bogota')::date, "
+        "'Fran', 'time')",
+    )
+
+    async def trabajo(sesion: AsyncSession) -> tuple[str, str, str | None, str | None]:
+        enviar = SubmitIn.model_validate({"wod_id": wod_id, "level": "rx", "seconds": 300})
+        uno = await results_service.submit_result(sesion, socio_a, enviar, by=SYSTEM_USER_ID)
+        otro = await results_service.submit_result(sesion, socio_b, enviar, by=SYSTEM_USER_ID)
+        validado = await results_service.validate_result(sesion, uno.id, by=SYSTEM_USER_ID)
+        descartado = await results_service.reject_result(
+            sesion, otro.id, RejectIn.model_validate({"reason": "duplicado"}), by=SYSTEM_USER_ID
+        )
+        return validado.status, descartado.status, descartado.reject_reason, str(descartado.id)
+
+    async def intentar_cambiar_source(sesion: AsyncSession) -> str:
+        try:
+            await sesion.execute(text("UPDATE results.wod_results SET source = 'desk'"))
+        except DBAPIError as error:
+            return str(getattr(error.orig, "sqlstate", ""))
+        return ""
+
+    from app.core.crypto import oplog
+
+    oplog.reset_buffer()
+    try:
+        validado, descartado, motivo, rid = _como_api(apex_roles, trabajo)
+        assert (validado, descartado, motivo) == ("validated", "pending", "duplicado")
+        (fila,) = consultar(
+            apex_roles.dsn(),
+            "SELECT is_current, rejected_by, reject_reason FROM results.wod_results WHERE id = $1",
+            UUID(str(rid)),
+        )
+        assert (fila["is_current"], fila["rejected_by"], fila["reject_reason"]) == (
+            False,
+            SYSTEM_USER_ID,
+            "duplicado",
+        )
+        assert _como_api(apex_roles, intentar_cambiar_source) == "42501"
+    finally:
+        propietario(apex_roles, LIMPIAR_WOD_RESULTS, LIMPIAR_WODS)

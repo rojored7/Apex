@@ -142,10 +142,15 @@ COLUMNAS_API_WODS_UPDATE: tuple[str, ...] = (
 )
 # S8-B1 (S8-D35): lo único que el api puede cambiar de un resultado (la guarda de `0037` lo limita
 # aún más: `pending` a `validated`, `is_current` de `true` a `false`).
-# S8-B1d (L-8): el api solo apaga el vigente; validar un `pending` llega con EP-25.
-# S8-B3b (S8-D46 b): suma la anulación por un admin (`status` y `voided_*`); `validated_*` sigue
-# sin UPDATE: `pending -> validated` no es posible desde el api hasta EP-25.
+# S8-B1d (L-8): el api solo apaga el vigente.
+# S8-B3b (S8-D46 b): suma la anulación por un admin (`status` y `voided_*`). S10-C2 (S10-D32,
+# S10-D34): suma `validated_by`, `validated_at` y las tres columnas del descarte; `source` NO.
 COLUMNAS_API_WOD_RESULTS_UPDATE: tuple[str, ...] = (
+    "reject_reason",
+    "rejected_at",
+    "rejected_by",
+    "validated_at",
+    "validated_by",
     "is_current",
     "status",
     "void_reason",
@@ -917,8 +922,7 @@ PROHIBIDAS_API = [
     "UPDATE results.wod_results SET source = source",  # S8-B1: columna sin UPDATE
     "UPDATE results.wod_results SET load_g = load_g",  # S8-B1
     "UPDATE results.wod_results SET supersedes_id = supersedes_id",  # S8-B1
-    "UPDATE results.wod_results SET validated_by = validated_by",  # S8-B1d
-    "UPDATE results.wod_results SET validated_at = validated_at",  # S8-B1d
+    "UPDATE results.wod_results SET recorded_by = recorded_by",  # S10-C2: quién registró
     "DELETE FROM athletes.body_metrics",  # S9-A1: las medidas no se borran
     "TRUNCATE athletes.body_metrics",  # S9-A1
     "UPDATE athletes.body_metrics SET measured_on = measured_on",  # S9-A1: columna sin UPDATE

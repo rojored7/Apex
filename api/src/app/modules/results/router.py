@@ -9,6 +9,9 @@
 - `GET /wods/{wod_id}/leaderboard?level&sex` (S8-B4, US-171), `GET /wods/{wod_id}/results?
   include_superseded` (US-172) y `GET /members/{member_id}/results?benchmark` (US-173): lecturas de
   `staff-read`, paginadas con `PageParams` y `no-store`; 404 si el WOD o el socio no existen.
+- `POST /results/{result_id}/validate` y `/reject` (S10-C2, US-190): admin y coach validan o
+  descartan un envío del socio (`results-write`); `GET /wods/{wod_id}/results?status=pending` es
+  la bandeja.
 La ruta no hace `select`: valida, llama al service y devuelve.
 """
 
@@ -29,9 +32,11 @@ from app.modules.results import service
 from app.modules.results.schemas import (
     LeaderboardRow,
     MemberResultRow,
+    RejectIn,
     ResultIn,
     ResultLevel,
     ResultOut,
+    ResultStatus,
     SessionAttendanceOut,
     VoidIn,
     WodResultRow,
@@ -105,10 +110,11 @@ async def list_wod_results(
     session: Session,
     page: Annotated[PageParams, Depends()],
     include_superseded: bool = False,
+    status: ResultStatus | None = None,
 ) -> Page[WodResultRow]:
     await enforce_user_limit(request, "staff-read", principal.user_id)
     return await service.list_wod_results(
-        session, wod_id, page, include_superseded=include_superseded
+        session, wod_id, page, include_superseded=include_superseded, status=status
     )
 
 
@@ -139,3 +145,34 @@ async def void_result(
 ) -> ResultOut:
     await enforce_user_limit(request, "admin-write", principal.user_id)
     return await service.void_result(session, result_id, body, by=principal.user_id)
+
+
+@router.post(
+    "/results/{result_id}/validate",
+    response_model=ResultOut,
+    responses=responses_for(404, 409, 429),
+)
+async def validate_result(
+    request: Request, result_id: UUID, principal: StaffDep, session: Session
+) -> ResultOut:
+    await enforce_user_limit(request, "results-write", principal.user_id)
+    # L-7: solo un coach con cuenta de socio se compara con el socio del resultado.
+    propio = principal.member_id if principal.role == "coach" else None
+    return await service.validate_result(
+        session, result_id, by=principal.user_id, by_member_id=propio
+    )
+
+
+@router.post(
+    "/results/{result_id}/reject",
+    response_model=ResultOut,
+    responses=responses_for(404, 409, 422, 429),
+)
+async def reject_result(
+    request: Request, result_id: UUID, body: RejectIn, principal: StaffDep, session: Session
+) -> ResultOut:
+    await enforce_user_limit(request, "results-write", principal.user_id)
+    propio = principal.member_id if principal.role == "coach" else None
+    return await service.reject_result(
+        session, result_id, body, by=principal.user_id, by_member_id=propio
+    )

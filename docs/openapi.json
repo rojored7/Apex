@@ -3607,7 +3607,7 @@
         "type": "object"
       },
       "MeResultRow": {
-        "description": "Un resultado propio vigente. `pending` se muestra «Por validar». Sin quién lo registró ni\nvalidó, sin sesión ni origen.",
+        "description": "Un resultado propio vigente o su último envío descartado. `pending` se muestra «Por validar»;\n`rejected` lleva el motivo de la lista cerrada (M-5). Sin quién lo registró, validó ni descartó,\nsin sesión ni origen.",
         "properties": {
           "capped": {
             "title": "Capped",
@@ -3637,6 +3637,23 @@
               }
             ],
             "title": "Load G"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "marca_incorrecta",
+                  "no_asistio",
+                  "duplicado",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
           },
           "reps": {
             "anyOf": [
@@ -3678,7 +3695,8 @@
           "status": {
             "enum": [
               "pending",
-              "validated"
+              "validated",
+              "rejected"
             ],
             "title": "Status",
             "type": "string"
@@ -3710,7 +3728,8 @@
           "reps",
           "load_g",
           "capped",
-          "status"
+          "status",
+          "reject_reason"
         ],
         "title": "MeResultRow",
         "type": "object"
@@ -4716,6 +4735,23 @@
             ],
             "title": "Load G"
           },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "marca_incorrecta",
+                  "no_asistio",
+                  "duplicado",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
           "reps": {
             "anyOf": [
               {
@@ -4815,6 +4851,7 @@
           "status",
           "source",
           "session_id",
+          "reject_reason",
           "created_at"
         ],
         "title": "MemberResultRow",
@@ -8508,6 +8545,27 @@
         "title": "RefreshOut",
         "type": "object"
       },
+      "RejectIn": {
+        "additionalProperties": false,
+        "description": "`POST /results/{id}/reject` (S10-D34, M-5): el motivo sale de una lista cerrada, sin texto\nlibre.",
+        "properties": {
+          "reason": {
+            "enum": [
+              "marca_incorrecta",
+              "no_asistio",
+              "duplicado",
+              "otro"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RejectIn",
+        "type": "object"
+      },
       "RenewalPreviewOut": {
         "description": "Vista previa de la renovación (S3-B6): lo mismo que `sell(..., renew=True)` crearía.",
         "properties": {
@@ -8756,6 +8814,47 @@
             "title": "Recorded By",
             "type": "string"
           },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "marca_incorrecta",
+                  "no_asistio",
+                  "duplicado",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "rejected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected At"
+          },
+          "rejected_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected By"
+          },
           "reps": {
             "anyOf": [
               {
@@ -8938,6 +9037,9 @@
           "voided_by",
           "voided_at",
           "void_reason",
+          "rejected_by",
+          "rejected_at",
+          "reject_reason",
           "created_at",
           "updated_at"
         ],
@@ -12222,6 +12324,10 @@
             "title": "Movements",
             "type": "array"
           },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
           "result_count": {
             "title": "Result Count",
             "type": "integer"
@@ -12270,6 +12376,7 @@
           "description",
           "movements",
           "result_count",
+          "pending_count",
           "created_at",
           "updated_at"
         ],
@@ -12447,6 +12554,23 @@
             ],
             "title": "Recorded By Name"
           },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "marca_incorrecta",
+                  "no_asistio",
+                  "duplicado",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
           "reps": {
             "anyOf": [
               {
@@ -12541,6 +12665,7 @@
           "session_id",
           "recorded_by",
           "recorded_by_name",
+          "reject_reason",
           "created_at"
         ],
         "title": "WodResultRow",
@@ -12597,6 +12722,10 @@
             "title": "Movement Names",
             "type": "array"
           },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
           "result_count": {
             "title": "Result Count",
             "type": "integer"
@@ -12639,7 +12768,8 @@
           "is_benchmark",
           "movement_count",
           "movement_names",
-          "result_count"
+          "result_count",
+          "pending_count"
         ],
         "title": "WodRowOut",
         "type": "object"
@@ -27619,6 +27749,242 @@
         ]
       }
     },
+    "/api/v1/results/{result_id}/reject": {
+      "post": {
+        "operationId": "reject_result_api_v1_results__result_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Petición inválida"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "Reject Result",
+        "tags": [
+          "results"
+        ]
+      }
+    },
+    "/api/v1/results/{result_id}/validate": {
+      "post": {
+        "operationId": "validate_result_api_v1_results__result_id__validate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No encontrado"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "Validate Result",
+        "tags": [
+          "results"
+        ]
+      }
+    },
     "/api/v1/results/{result_id}/void": {
       "post": {
         "operationId": "void_result_api_v1_results__result_id__void_post",
@@ -31008,6 +31374,27 @@
               "default": false,
               "title": "Include Superseded",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "validated",
+                    "pending",
+                    "voided"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           },
           {

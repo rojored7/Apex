@@ -105,7 +105,17 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
     # S8-B1 (US-169): `results` nace partido tras la fachada; B4 suma `reads` y `leaderboard`, B3b
     # `void` y B1d `attendance` (V9: la lista nombraba un `queries` que no existe, S8-D51).
     "results": frozenset(
-        {"rules", "record", "reads", "leaderboard", "events", "void", "attendance", "submit"}
+        {
+            "rules",
+            "record",
+            "reads",
+            "leaderboard",
+            "events",
+            "void",
+            "attendance",
+            "submit",
+            "validate",
+        }
     ),
     "tv": frozenset({"rules"}),  # S8-C2
     # S10-B1 (S10-D29, S10-D66): `portal` no tiene models; `summary` (pura) es privado.

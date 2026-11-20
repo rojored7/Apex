@@ -61,6 +61,9 @@ COLUMNAS = {
     "voided_by": ("uuid", "YES"),
     "voided_at": ("timestamp with time zone", "YES"),
     "void_reason": ("text", "YES"),
+    "rejected_by": ("uuid", "YES"),
+    "rejected_at": ("timestamp with time zone", "YES"),
+    "reject_reason": ("text", "YES"),
 }
 
 WOD = uuid4()

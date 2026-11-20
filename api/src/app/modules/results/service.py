@@ -48,6 +48,8 @@ from app.modules.results.record import (
 from app.modules.results.rules import validate_score
 from app.modules.results.schemas import MemberWodResult, ResultMark
 from app.modules.results.submit import submit as submit_result
+from app.modules.results.validate import reject as reject_result
+from app.modules.results.validate import validate as validate_result
 from app.modules.results.void import void_result
 from app.modules.wods import service as wods_service
 
@@ -63,6 +65,22 @@ class _Probe:
         filas = await session.execute(
             select(WodResult.wod_id, func.count())
             .where(WodResult.wod_id.in_(list(wod_ids)), WodResult.is_current)
+            .group_by(WodResult.wod_id)
+        )
+        return {wod_id: int(total) for wod_id, total in filas.all()}
+
+    async def pending_counts(
+        self, session: AsyncSession, wod_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        if not wod_ids:
+            return {}
+        filas = await session.execute(
+            select(WodResult.wod_id, func.count())
+            .where(
+                WodResult.wod_id.in_(list(wod_ids)),
+                WodResult.is_current,
+                WodResult.status == "pending",
+            )
             .group_by(WodResult.wod_id)
         )
         return {wod_id: int(total) for wod_id, total in filas.all()}
@@ -121,6 +139,7 @@ __all__ = [
     "member_result_for_wod",
     "public_leaderboard",
     "record_result",
+    "reject_result",
     "result_sources",
     "results_probe",
     "score_key",
@@ -128,6 +147,7 @@ __all__ = [
     "session_has_current_results",
     "sessions_with_current_results",
     "submit_result",
+    "validate_result",
     "validate_score",
     "void_result",
 ]

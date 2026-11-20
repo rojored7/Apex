@@ -40,7 +40,7 @@ PERMITIDOS: Final = frozenset({"recorded_by_me"})
 # `attempts` delata reintentos de envío ajenos; en el progreso (S10-B3) es el número de intentos
 # del propio socio en un benchmark, o la lista de los suyos.
 PERMITIDOS_CALIFICADOS: Final = frozenset(
-    {"MeBenchmarkRowOut.attempts", "MeBenchmarkSeriesOut.attempts"}
+    {"MeBenchmarkRowOut.attempts", "MeBenchmarkSeriesOut.attempts", "MeResultRow.reject_reason"}
 )
 
 

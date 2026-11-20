@@ -224,3 +224,9 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - Pruebas de los demás módulos tras el cambio de `make_user` (socio vivo): `athletes classes` 1137 passed; `results wods payments memberships` 1680; `tests/auth` completo y `cli`/`attachments` verdes salvo lo anotado. Ajustadas por la fábrica o por A2: `test_kiosk` (socio real), `test_list_users::test_filtra_por_rol` (correo completo + bus), `test_auth_schema`, `test_generate_sessions_cli[member]` (correo de una cuenta member), `members/test_router_create`.
 - FALLAS ANTERIORES A ESTE SLICE (de A2, sin tocar aquí): `tests/cli/test_cli_base.py` (`cli_base.py` 213 > 200 líneas; `cli_ops/accounts.py` 157 > 150). Dueño: coordinador; no se tocaron.
 - Sello: `slice-gate.sh auth` con `test_member_principal`, `test_router_me_password`, `test_mail_outside_locks`.
+
+## Orquestador · después de A4 (2026-11-20)
+
+- `tests/cli/test_cli_base.py` estaba en rojo desde A2 (topes S4B-D95: `cli_base.py` 213 de 200 y `cli_ops/accounts.py` 157 de 150); el gate de A2 no incluía esa prueba. Corrección: `load_crypto_on_demand`, `CUSTODY_UNAVAILABLE_MESSAGE` y la búsqueda nueva `member_account_id` pasan a `cli_keyring.py`, y `cli_base.member_account_id` es una función fina con import perezoso. Las líneas quedan en 192, 147 y 103.
+- Gate `slice-gate.sh cli tests/cli/test_cli_base.py tests/cli/test_accounts_member.py`: 989 passed, sello `cli`. `ruff check src tests`, `ruff format --check` y `mypy src` (300 archivos) limpios; `test_app_layer_importers.py` y `test_file_and_function_size.py` en verde.
+- Los tres MEDIUM aceptados de A4 se reclasificaron como LOW con evidencia (S10-D79).

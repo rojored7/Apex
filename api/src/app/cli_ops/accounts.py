@@ -12,10 +12,9 @@ from uuid import UUID
 import typer
 
 from app.cli_base import (
-    CUSTODY_UNAVAILABLE_MESSAGE,
     RuntimeOptions,
     cli_runtime,
-    load_crypto_on_demand,
+    member_account_id,
     resolve_actor,
     unit_of_work,
 )
@@ -105,9 +104,7 @@ async def _admin_actor_and_target(
     `resolve_actor` no cambian). Si no aparece, se carga el keyring bajo demanda (`persist=False`,
     sin firma) y se busca una cuenta de socio por índice ciego con `account_id_by_login_email`;
     con el custodio sellado sale con 2 y un texto fijo."""
-    from app.core.crypto.errors import CryptoError
     from app.modules.auth.service import (
-        account_id_by_login_email,
         active_admin_id_by_email,
         ids_by_email,
         normalize_login_email,
@@ -121,14 +118,7 @@ async def _admin_actor_and_target(
         objetivo = (await ids_by_email(session, [email])).get(normalize_login_email(email))
     if objetivo is not None:
         return actor, objetivo
-    await load_crypto_on_demand(session, settings)
-    try:
-        async with session.begin():
-            objetivo = await account_id_by_login_email(session, email)
-    except CryptoError:
-        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
-        raise typer.Exit(code=2) from None
-    return actor, objetivo
+    return actor, await member_account_id(session, settings, email)
 
 
 # El mismo texto para una cuenta no bloqueada, inexistente o borrada: no revela si existe.

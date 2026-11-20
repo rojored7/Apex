@@ -3949,3 +3949,9 @@ Toda referencia de los blueprints a `0046` a `0055` se lee con este corrimiento.
 - `signature` tiene la forma `vault:v<versión>:<base64>`: 4.412 caracteres, 3.309 bytes de firma cruda.
 - Firma de `transit/sign` sobre `input` en base64, sin prehash ni contexto: `transit/verify` da `valid: true`, `MLDSA65PublicKey.verify` en proceso la acepta, y otro mensaje da `InvalidSignature`.
 - Consecuencia: con OpenBao, `backup.signature` firma con ML-DSA-65 por Transit (no hace falta el respaldo Ed25519 de Q27). `openbao_wire.py` traduce `mldsa-65` y el formato de la firma.
+
+**S10-D79 · Tres MEDIUM de la revisión de A4 reclasificados como LOW, con evidencia (2026-11-20).** El `security-reviewer` de A4 marcó tres MEDIUM; el agente los dejó aceptados y el orquestador los revisó contra la regla de deuda cero (los MEDIUM se corrigen):
+- Tiempo del `login` de un socio (una consulta más por el índice ciego): los fallos ya esperan el piso `min_duration_ms` y una cuenta inexistente pasa por un argon2 ficticio, así que el tiempo no distingue los casos. LOW, sin cambio.
+- Tiempo del `reset` de un socio dado de baja: para medirlo hay que tener un token válido, así que no sirve para enumerar cuentas. LOW, sin cambio.
+- `/me/password` rechaza una contraseña pendiente: es así por diseño. Una cuenta con cambio de contraseña obligatorio usa `/auth/me/password`, que la admite (`allow_pending_password`). No es un defecto.
+Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 213 de 200 y `cli_ops/accounts.py` 157 de 150), porque el gate de A2 no incluía esa prueba. Se corrigió moviendo `load_crypto_on_demand` y la búsqueda del socio a `cli_keyring.py` (`member_account_id`), que `cli_base` expone con una función fina. Quedan 192 y 147 líneas.

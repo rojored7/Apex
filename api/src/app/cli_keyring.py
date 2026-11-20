@@ -1,25 +1,37 @@
 """Carga del keyring de los comandos que cifran (S4B-D30, D62); extraída de `cli_base.py` en B1.
 
-Solo la importa `cli_base.crypto_runtime`. Cada corrida abre las DEK y las deja en el keyring del
-proceso; si no se creó ninguna llave nueva, la transacción se deshace: las filas `unwrap` de
-`crypto_ops` son ruido de cada arranque y una segunda corrida idempotente (`seed --demo`,
-`import-members`) no debe dejar rastro nuevo (US-111, criterio de idempotencia).
+Solo la importa `cli_base` (`crypto_runtime` y `member_account_id`, S10-D72). Cada corrida abre
+las DEK y las deja en el keyring del proceso; si no se creó ninguna llave nueva, la transacción
+se deshace: las filas `unwrap` de `crypto_ops` son ruido de cada arranque y una segunda corrida
+idempotente (`seed --demo`, `import-members`) no debe dejar rastro nuevo (US-111, criterio de
+idempotencia).
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
+from uuid import UUID
 
 import typer
 from sqlalchemy import select
 
+from app.core.config import Settings
 from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.crypto import oplog
 from app.core.crypto.bootstrap import ensure_keys
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.models import CryptoKey
-from app.core.crypto.provider import ProviderResolver, current_provider
+from app.core.crypto.provider import (
+    ProviderResolver,
+    configure_provider,
+    current_provider,
+    get_provider_named,
+    make_resolver,
+)
 
+CUSTODY_UNAVAILABLE_MESSAGE: Final = (
+    "crypto: las llaves no están disponibles para buscar cuentas de socios"
+)
 _RAZON = {
     "sealed": "OpenBao sellado: desellar OpenBao antes de continuar",
     "unreachable": "OpenBao inalcanzable: revise la red y OPENBAO_ADDR",
@@ -55,3 +67,38 @@ async def load_keyring(session: Any, resolver: ProviderResolver, *, persist: boo
             creadas = any(fila.verb == "wrap" for fila in oplog.pending_rows())
             if not (persist and creadas):
                 await session.rollback()  # nada que guardar: sin filas `unwrap`
+
+
+async def load_crypto_on_demand(session: Any, settings: Settings) -> None:
+    """Carga proveedor y keyring SOLO cuando un comando de cuentas busca a un socio por índice
+    ciego (S10-D72): sin firma (`with_signing=False`) y sin escribir llaves (`persist=False`).
+    Con la KEK o el custodio no disponibles sale con 2 y un texto fijo, sin rutas ni causas. La
+    sesión no debe tener una transacción abierta (`load_keyring` abre la suya)."""
+    try:
+        creacion = get_provider_named(settings, settings.CRYPTO_PROVIDER, with_signing=False)
+        configure_provider(creacion)
+        resolver = make_resolver(settings, creation=creacion, with_signing=False)
+    except CryptoError:
+        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
+        raise typer.Exit(code=2) from None
+    try:
+        await load_keyring(session, resolver, persist=False)
+    except typer.Exit:
+        raise
+    except Exception:  # proveedor sellado o inalcanzable: texto fijo, sin causa ni rutas
+        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
+        raise typer.Exit(code=2) from None
+
+
+async def member_account_id(session: Any, settings: Settings, email: str) -> UUID | None:
+    """Id de la cuenta de socio de `email` por índice ciego, o `None`. Carga el keyring bajo
+    demanda; con el custodio sellado sale con 2 y el mismo texto fijo."""
+    from app.modules.auth.service import account_id_by_login_email
+
+    await load_crypto_on_demand(session, settings)
+    try:
+        async with session.begin():
+            return await account_id_by_login_email(session, email)
+    except CryptoError:
+        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
+        raise typer.Exit(code=2) from None

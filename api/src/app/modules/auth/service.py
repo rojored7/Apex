@@ -53,6 +53,7 @@ from app.modules.auth.member_port import (
     member_port,
     set_member_port,
 )
+from app.modules.auth.portal_accounts import create_portal_account, portal_account_status
 from app.modules.auth.rules import is_active_admin, normalize_login_email, user_status
 from app.modules.auth.sessions import (
     ACCOUNT_BUCKET,
@@ -123,6 +124,7 @@ __all__ = [
     "active_user_id_by_email",
     "change_password",
     "configure_sleeper",
+    "create_portal_account",
     "create_user",
     "current_member_port",
     "delete_user",
@@ -145,6 +147,7 @@ __all__ = [
     "member_port",
     "names_for",
     "normalize_login_email",
+    "portal_account_status",
     "refresh",
     "resend_link",
     "reset",

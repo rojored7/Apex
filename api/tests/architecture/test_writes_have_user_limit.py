@@ -92,6 +92,7 @@ def test_las_escrituras_de_admin_de_v10_estan_en_con_limite() -> None:
         ("patch", f"{API_PREFIX}/settings/{{section}}"),
         ("post", f"{API_PREFIX}/users"),
         ("post", f"{API_PREFIX}/users/{{user_id}}/resend-link"),
+        ("post", f"{API_PREFIX}/members/{{member_id}}/portal-account"),
         ("patch", f"{API_PREFIX}/users/{{user_id}}"),
         ("delete", f"{API_PREFIX}/users/{{user_id}}"),
     }

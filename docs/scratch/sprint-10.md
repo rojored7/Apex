@@ -179,3 +179,20 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `dbsetup` no se corrió (A1 tampoco; el único de V2). Los grants se verifican con `test_db_grants` y `test_api_role_paths` contra `apex_test`.
 - `$DC up -d --no-build --force-recreate api worker`: `alembic current` = `0046_auth_users_login_cipher (head)`; ciclo `downgrade -1` y `upgrade head` en verde (0 cuentas `member`); `/health`: `{"status":"ok","db":"ok","migrations":"ok","crypto":"ok"}`.
 - `crypto.crypto_keys` de `apex-db-1`: `encrypt|auth.login_email|active|local` e `index|auth.login_email|active|local`. Bandera borrada.
+
+## S10-A3 · Cuenta de portal del socio (US-185; S10-D28; 2026-11-20)
+
+### Rojo (stubs: `portal_accounts.py` con `NotImplementedError`, rutas y esquemas ya declarados)
+- 26 failed, 48 passed en los 4 archivos nuevos de `tests/auth` y las tres de arquitectura. Motivos literales: `NotImplementedError` (23), `assert (2 == 1)` y `AssertionError: [NotImplementedError(), NotImplementedError()]` (carreras). Las pruebas de arquitectura (`test_auth_routes`, `test_error_codes_per_route`, `test_writes_have_user_limit`) pasaron ya en el Rojo porque las rutas se declararon con el stub.
+
+### Verde
+- `auth/portal_accounts.py`: `lock_member` primero, `is_alive` dentro del candado (MEDIUM de A1), cuenta existente (409 `portal_account_exists` con `existing_id`), correo por `MemberPort` (una `reveal` `auth_link`), 422 `member_email_missing`, `users.id_taken_by` (MISMO candado por correo; renombrado a público junto con `send_activation_mail`), alta con `email` nulo y blob, token `activate`, `UserCreated`, `activation_url` nulo si el correo salió. `GET` con los cuatro estados (`inactive` se ve como `locked`; 404 si no hay cuenta y el socio no está vivo).
+- Rutas en `auth/router.py` (admin; `POST` `admin-write`, `GET` `staff-read`; `no_store`). `errorCodes.ts` suma `portalAccountExists` y `memberEmailMissing`. `docs/openapi.json` y `types.ts` regenerados (solo altas).
+
+### Revisión `security-reviewer`: sin CRITICAL ni HIGH
+- MEDIUM 1 (correo SMTP enviado con los candados del socio y del correo retenidos hasta el commit): NO corregido, anotado. Es el patrón de `create_user` (S5-D238, tope de 15 s) y la respuesta lleva `email_sent`; enviar tras el commit exigiría un envío en segundo plano y cambiar el contrato. Comentado en el código.
+- LOW 2 corregido (`_raise_conflict` -> `NoReturn`). LOW 3 (`existing_id` nulo si el ganador no se relee) y LOW 4/5 aceptados: la ruta es solo admin y las cubetas están en las pruebas de arquitectura.
+
+### Gates
+- `slice-gate.sh web/core src/core/api/errorCodes.test.ts`: 115 passed (no sellante). `slice-gate.sh auth` + los cuatro archivos de A3 (servicio, router, estado, carrera): 985 passed en 298,9 s, sello `auth`. `ruff check src tests`, `ruff format --check`, `mypy src` (300 archivos) limpios.
+- Hallazgo del gate: `test_ninguna_funcion_supera_50_lineas` obligó a partir `create_portal_account` en `_member_email` y `_insert_account`. Una tanda con dos pytest a la vez dio 90 fallos de `test_service_import_graph` (subproceso limpio, por contención); solo, 114 passed.

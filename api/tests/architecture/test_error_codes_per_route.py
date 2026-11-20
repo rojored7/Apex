@@ -80,6 +80,9 @@ CON_LIMITE = {
     ("patch", "/api/v1/settings/{section}"),
     ("post", "/api/v1/users"),
     ("post", "/api/v1/users/{user_id}/resend-link"),
+    # S10-A3 (US-185): crear y leer la cuenta de portal; `admin-write` y `staff-read`.
+    ("post", "/api/v1/members/{member_id}/portal-account"),
+    ("get", "/api/v1/members/{member_id}/portal-account"),
     ("patch", "/api/v1/users/{user_id}"),
     ("delete", "/api/v1/users/{user_id}"),
     # S4A-B3 (S4A-D47, M-3): verificar la cadena consume `audit-verify` y `audit-verify-hour`;

@@ -130,6 +130,33 @@ class NotLocked(DomainError):
     default_message = "La cuenta no está bloqueada."
 
 
+class PortalMemberNotFound(DomainError):
+    """Cuenta de portal de un socio inexistente o dado de baja (S10-A3, US-185 CA4): el mismo 404
+    para las dos causas, con el código que ya usa `members`."""
+
+    status = 404
+    code = "member_not_found"
+    default_message = "No se encontró el socio."
+
+
+class PortalEmailMissing(DomainError):
+    """El socio no tiene correo registrado (S10-A3, US-185 CA4): 422 con `field = email`; no hay
+    a dónde enviar el enlace de activación."""
+
+    status = 422
+    code = "member_email_missing"
+    default_message = "El socio no tiene un correo registrado."
+
+
+class PortalAccountExists(DomainError):
+    """El socio ya tiene una cuenta de portal viva (S10-A3, US-185 CA5): 409 con `existing_id` del
+    usuario existente (`uq_users_member_id_alive`)."""
+
+    status = 409
+    code = "portal_account_exists"
+    default_message = "El socio ya tiene una cuenta de portal."
+
+
 class KioskSessionInfoNotRegistered(RuntimeError):
     """Nadie registró el puerto de sesiones del quiosco (S7-C4c, M-1): el cambio de clase dentro
     del quiosco falla cerrado y no cambia la marca. Lo registra `classes` al importarse."""

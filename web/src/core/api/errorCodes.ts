@@ -30,6 +30,9 @@ export const API_ERROR_CODES = {
   notLocked: "not_locked",
   userNotEligible: "user_not_eligible",
   userNotFound: "user_not_found",
+  // S10-A3 (US-185): cuenta de portal del socio; `member_not_found` ya existe más abajo.
+  portalAccountExists: "portal_account_exists",
+  memberEmailMissing: "member_email_missing",
   // configuración
   versionConflict: "version_conflict",
   sectionNotAvailable: "section_not_available",

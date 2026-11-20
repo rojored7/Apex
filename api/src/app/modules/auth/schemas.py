@@ -165,6 +165,33 @@ class CreateUserOut(BaseModel):
     email_sent: bool = False
 
 
+# S10-A3 · cuenta de portal del socio (US-185) -----------------------------------------------------
+
+PortalAccountState = Literal["none", "invited", "active", "locked"]
+
+
+class PortalAccountOut(BaseModel):
+    """`POST /members/{id}/portal-account` (S10-D28; L-1): `activation_url` es nulo cuando el correo
+    salió (`email_sent`) y solo viaja si el correo no pudo salir; nunca se registra."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    status: Literal["invited"]
+    email_sent: bool
+    activation_url: str | None
+    expires_at: datetime
+
+
+class PortalAccountStatusOut(BaseModel):
+    """`GET /members/{id}/portal-account`: el estado de la cuenta de portal de la ficha."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: PortalAccountState
+    user_id: UUID | None
+
+
 # S2-B4 · activación, recuperación y reenvío (US-048, US-052) ------------------------------
 
 OneTimePurposeOut = Literal["activate", "reset"]

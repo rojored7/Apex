@@ -131,3 +131,24 @@ def test_logout_es_publico_por_cookie_con_origen(app: FastAPI) -> None:
 def test_me_y_me_password_admiten_los_tres_roles(app: FastAPI, par: tuple[str, str]) -> None:
     ruta = _pares(app)[par]
     assert _roles(ruta) == {TRES_ROLES}
+
+
+# S10-A3 (US-185, S10-D28): la cuenta de portal vive en el router de `auth`, solo admin ----------
+
+PORTAL = "/api/v1/members/{member_id}/portal-account"
+RUTAS_PORTAL = {("POST", PORTAL), ("GET", PORTAL)}
+
+
+def test_las_rutas_de_cuenta_de_portal_existen_y_exigen_exactamente_admin(app: FastAPI) -> None:
+    pares = _pares(app)
+    assert RUTAS_PORTAL <= set(pares)
+    for par in RUTAS_PORTAL:
+        assert _roles(pares[par]) == {frozenset({"admin"})}, par
+
+
+def test_las_rutas_de_cuenta_de_portal_no_se_cachean_y_no_hay_otras(app: FastAPI) -> None:
+    pares = _pares(app)
+    for par in RUTAS_PORTAL:
+        assert no_store in set(_calls(pares[par].dependant)), par
+    con_portal = {par for par in pares if "portal-account" in par[1]}
+    assert con_portal == RUTAS_PORTAL

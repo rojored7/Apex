@@ -73,6 +73,8 @@ from app.modules.auth.schemas import (
     LoginIn,
     LoginOut,
     MeOut,
+    PortalAccountOut,
+    PortalAccountStatusOut,
     RefreshOut,
     ResetIn,
     RevokeSessionsOut,
@@ -411,3 +413,40 @@ async def revoke_sessions(user_id: UUID, principal: Admin, session: Session) -> 
 
 
 __all__ = ["router", "service"]
+
+
+# S10-A3 · cuenta de portal del socio (US-185; S10-D28) ------------------------------------------
+# Viven en el router de `auth` y no en el de `members`: `auth` no importa `members` (S10-D25).
+
+
+@router.post(
+    "/members/{member_id}/portal-account",
+    response_model=PortalAccountOut,
+    status_code=status.HTTP_201_CREATED,
+    responses=responses_for(401, 403, 404, 409, 422, 429),
+    dependencies=[Depends(no_store)],
+)
+async def create_portal_account(
+    member_id: UUID, request: Request, principal: Admin, session: Session
+) -> PortalAccountOut:
+    await enforce_user_limit(request, "admin-write", principal.user_id)
+    return await service.create_portal_account(
+        session,
+        member_id,
+        by=principal.user_id,
+        front_base_url=_settings(request).FRONT_BASE_URL,
+        settings=_settings(request),
+    )
+
+
+@router.get(
+    "/members/{member_id}/portal-account",
+    response_model=PortalAccountStatusOut,
+    responses=responses_for(401, 403, 404, 429),
+    dependencies=[Depends(no_store)],
+)
+async def get_portal_account(
+    member_id: UUID, request: Request, principal: Admin, session: Session
+) -> PortalAccountStatusOut:
+    await enforce_user_limit(request, "staff-read", principal.user_id)
+    return await service.portal_account_status(session, member_id)

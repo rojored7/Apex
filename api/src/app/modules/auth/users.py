@@ -402,7 +402,7 @@ async def _alive_user_id(session: AsyncSession, email: str) -> UUID | None:
     )
 
 
-async def _id_taken_by(session: AsyncSession, correo: str) -> UUID | None:
+async def id_taken_by(session: AsyncSession, correo: str) -> UUID | None:
     """Cuenta viva que ya usa ese correo de acceso: el personal en claro o un socio por índice
     ciego (S10-D26; sin cuentas `member` no toca el bus)."""
     # Serializa las altas con el mismo correo (personal y socio comparten espacio de nombres,
@@ -434,7 +434,7 @@ async def create_user(
     S5-B9 (US-131, S5-D37): con `settings` envía el correo de activación (SMTP y canal
     habilitados) y devuelve `email_sent`; sin `settings` (CLI, pruebas de v0.1) nunca envía."""
     correo = normalize_login_email(email)
-    existente = await _id_taken_by(session, correo)
+    existente = await id_taken_by(session, correo)
     if existente is not None:
         raise EmailTaken(field="email", existing_id=existente)
     usuario = User(
@@ -466,11 +466,11 @@ async def create_user(
         user=rules.user_out(usuario),
         activation_url=url,
         expires_at=fila.expires_at,
-        email_sent=await _send_activation_mail(settings, remitente, to=correo, url=url),
+        email_sent=await send_activation_mail(settings, remitente, to=correo, url=url),
     )
 
 
-async def _send_activation_mail(
+async def send_activation_mail(
     settings: Settings | None, remitente: str | None, *, to: str, url: str
 ) -> bool:
     """Envía el correo de activación; falso sin `settings`, SMTP o canal (`remitente` nulo) o si
@@ -500,7 +500,7 @@ async def get_user(session: AsyncSession, user_id: UUID) -> User:
 
 async def _check_email_free(session: AsyncSession, usuario: User, correo: str) -> None:
     """Pre-chequeo de `update_user`: otra cuenta viva con ese correo da `EmailTaken`."""
-    existente = await _id_taken_by(session, correo)
+    existente = await id_taken_by(session, correo)
     if existente is not None and existente != usuario.id:
         raise EmailTaken(field="email", existing_id=existente)
 

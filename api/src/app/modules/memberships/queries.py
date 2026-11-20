@@ -96,6 +96,8 @@ from app.modules.memberships.rules import (
 from app.modules.memberships.schemas import (
     FreezeOut,
     MemberMembership,
+    MemberPlan,
+    MemberPlans,
     MembershipListQuery,
     MembershipOut,
     MembershipRef,
@@ -671,3 +673,78 @@ async def has_current_or_future(
         )
         vigentes.update(await session.scalars(consulta))
     return vigentes
+
+
+# Lectura del portal (S10-B1, US-187; S10-D30) -----------------------------------------------------
+
+_CATEGORIA_VIGENTE: Final = MEMBER_STATUS_PRIORITY.index("current")
+_CATEGORIA_PENDIENTE: Final = MEMBER_STATUS_PRIORITY.index("pending_payment")
+_CATEGORIA_VENCIDA: Final = MEMBER_STATUS_PRIORITY.index("expired")
+_CATEGORIA_FUTURA: Final = MEMBER_STATUS_PRIORITY.index("future")
+
+
+def _pick_current_and_future(
+    filas: Sequence[tuple[Membership, str, int]],
+) -> tuple[tuple[Membership, str] | None, tuple[Membership, str] | None]:
+    """Elige `current` y `future` entre las no anuladas `(fila, estado efectivo, categoría)`.
+    `current` es la de mejor categoría entre vigente, pendiente de pago y vencida (a igual
+    categoría, la de fin e inicio más tardíos); `future`, de las demás, la pendiente de pago o
+    futura que empieza antes."""
+    posibles = [f for f in filas if f[2] <= _CATEGORIA_VENCIDA]
+    actual = min(
+        posibles,
+        key=lambda f: (f[2], -f[0].end_date.toordinal(), -f[0].start_date.toordinal()),
+        default=None,
+    )
+    otras = [
+        f for f in filas if f is not actual and f[2] in (_CATEGORIA_PENDIENTE, _CATEGORIA_FUTURA)
+    ]
+    siguiente = min(otras, key=lambda f: (f[0].start_date, f[0].end_date), default=None)
+    return (
+        (actual[0], actual[1]) if actual is not None else None,
+        (siguiente[0], siguiente[1]) if siguiente is not None else None,
+    )
+
+
+async def current_and_future(
+    session: AsyncSession, member_id: UUID, *, today: date | None = None
+) -> MemberPlans:
+    """S10-B1 (US-187, S10-D30): la membresía que decide el estado del socio y la próxima, para el
+    inicio del portal. Una sentencia de membresías (estado efectivo y categoría en SQL, con la
+    política y el hoy de Bogotá), una a `plans` por los nombres y, solo si alguna está
+    `pending_payment`, una a `payments` por lo pagado; en total cuatro como máximo con la de la
+    política. No comprueba que el socio exista (el portal ya lo hizo con `OwnerDep`): un id sin
+    membresías da `MemberPlans(None, None)`. Sin ids en la salida. Nunca descifra."""
+    hoy, dias = await _today_and_expiring_days(session, today)
+    consulta = select(
+        Membership,
+        status_expr(hoy, dias).label("estado"),
+        member_status_rank_expr(hoy, dias).label("categoria"),
+    ).where(
+        Membership.member_id == member_id,
+        Membership.status != MembershipStatus.cancelled.value,
+    )
+    filas = [(f.Membership, f.estado, f.categoria) for f in await session.execute(consulta)]
+    actual, siguiente = _pick_current_and_future(filas)
+    elegidas = [par for par in (actual, siguiente) if par is not None]
+    if not elegidas:
+        return MemberPlans(None, None)
+    planes = await plans_service.names_for(session, (m.plan_id for m, _ in elegidas))
+    pendientes = [m.id for m, estado in elegidas if estado == MembershipStatus.pending_payment]
+    pagado = await payments_service.sums_not_voided(session, pendientes) if pendientes else {}
+
+    def _plan(par: tuple[Membership, str] | None) -> MemberPlan | None:
+        if par is None:
+            return None
+        m, estado = par
+        return MemberPlan(
+            plan_name=planes[m.plan_id],
+            status=MembershipStatus(estado),
+            start_date=m.start_date,
+            end_date=m.end_date,
+            classes_remaining=m.classes_remaining,
+            agreed_price_cop=m.agreed_price_cop,
+            paid_cop=pagado.get(m.id) if m.id in pagado else None,
+        )
+
+    return MemberPlans(_plan(actual), _plan(siguiente))

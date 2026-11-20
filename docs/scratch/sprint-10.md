@@ -230,3 +230,26 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `tests/cli/test_cli_base.py` estaba en rojo desde A2 (topes S4B-D95: `cli_base.py` 213 de 200 y `cli_ops/accounts.py` 157 de 150); el gate de A2 no incluía esa prueba. Corrección: `load_crypto_on_demand`, `CUSTODY_UNAVAILABLE_MESSAGE` y la búsqueda nueva `member_account_id` pasan a `cli_keyring.py`, y `cli_base.member_account_id` es una función fina con import perezoso. Las líneas quedan en 192, 147 y 103.
 - Gate `slice-gate.sh cli tests/cli/test_cli_base.py tests/cli/test_accounts_member.py`: 989 passed, sello `cli`. `ruff check src tests`, `ruff format --check` y `mypy src` (300 archivos) limpios; `test_app_layer_importers.py` y `test_file_and_function_size.py` en verde.
 - Los tres MEDIUM aceptados de A4 se reclasificaron como LOW con evidencia (S10-D79).
+
+## S10-B1 · Módulo portal, inicio y WOD de hoy (US-187; S10-D29, S10-D30; 2026-11-20)
+
+### Rojo
+- Cinco errores de colección (`ImportError`): `tests/portal/test_summary_pure.py` y `test_summary_service.py` (`No module named 'app.modules.portal'`), `tests/memberships/test_current_and_future.py` (`cannot import name 'MemberPlan'`), `tests/results/test_member_result_for_wod.py` (`cannot import name 'MemberWodResult'`) y `tests/architecture/test_portal_schemas_clean.py`. Las pruebas de router e IDOR daban 404 de ruta.
+
+### Verde
+- `modules/portal/{__init__,router,schemas,service,summary}.py` (sin `models`): `GET /me/summary` y `GET /me/wod-today`, `OwnerDep`, cubeta `portal-read`, `no_store`, esquemas propios por proyección (sin ids ni campos del personal). `main.MODULES` lo carga al final.
+- `memberships.service.current_and_future` (`MemberPlan`, `MemberPlans`; categoría y estado en SQL; `queries.py` 752 líneas): `current` = la que decide el estado (vigente, pendiente o vencida), `future` = pendiente de pago o futura más próxima. `paid_cop` solo en `pending_payment`. [ASUNCIÓN] una renovación pendiente tras una vigente sale como `future`.
+- `results.service.member_result_for_wod` (`MemberWodResult`, una sentencia, siete columnas).
+- DESVIACIÓN justificada: `payments.service.last_for_member` (`LastPayment`, una sentencia, tres columnas) en `payments/{queries,schemas,service}.py`, no listado en B1. Con `list_for_member(limit=1)` el inicio costaba unas 15 sentencias (ensure_exists + count + select + refs_for + names); el tope del plan es 8.
+- Presupuesto del inicio (peor caso 8): nombre, política, membresías, planes, [pagado si hay pendiente], último pago, WOD, marca, [medios de pago solo con `expired` o `expiring`]; ningún estado suma los dos condicionales a la vez con WOD y marca (pendiente 8, vencida 8; probado).
+- Aristas de `ALLOWED_EDGES`: `portal -> members, memberships, payments, results, wods` (las de `athletes` y `notifications` llegan con su primer import, B3/B4/D1). `PRIVATE_HELPERS["portal"] = {summary}`; `MODULOS_DE_LECTURA` suma `portal`; `test_no_cross_models` suma `portal` y `athletes` a la igualdad en disco; `ME_ROUTES` (3), `CON_LIMITE`, `portal-read` sale de `CLAVES_SIN_RUTA_TODAVIA`; `MODULES` de `test_audit_module`.
+- `docs/openapi.json` y `types.ts` regenerados (solo altas: 8 esquemas `Me*`, 2 rutas).
+
+### Revisión `security-reviewer`: sin CRITICAL ni HIGH
+- MEDIUM 1 (`notes` del movimiento llega al socio): NO es defecto. `wod_movements.notes` es la indicación pública de la pizarra (escalamientos, cargas) que ya ve la TV y es el contenido que el socio necesita para entrenar; el WOD no tiene campo interno. Lo decide el orquestador si quiere quitarlo.
+- MEDIUM 2 (cualquier WOD con fecha de hoy es visible, no hay estado borrador): igual de abierto que la TV y `GET /wods/today` del personal; la tabla no tiene borrador. Aceptado y documentado; un estado de publicación sería un slice aparte.
+- LOW corregidos: 3 (prueba `no-store` en 401 y 429), 5 (regla genérica `*_by`, `*_reason`, `reason`, `staff*` en `test_portal_schemas_clean`), 6 (`names_for` ausente: 401 en lugar de `KeyError`). LOW 4 (`MeWodOut.id` y `benchmark_id`) aceptado: el front los usa para enviar resultados (C1) y no son ajenos.
+
+### Gates (carpetas completas, `TEST_DATABASE_URL` de `apex_test`)
+- Primera pasada: memberships 1723, results 1166, payments 1554, portal 1008 passed; en todas fallaron solo `test_error_codes_per_route` y `test_user_limits_catalog` (las dos rutas nuevas faltaban en `CON_LIMITE`): corregido.
+- Segunda pasada (verde): memberships 1725, results 1168, payments 1554+2=1556, portal 1011 passed (cada gate corre su carpeta completa más `tests/architecture`); `ruff check src tests`, `ruff format --check` y `mypy src` (305 archivos) limpios. Sello `portal`.

@@ -399,7 +399,7 @@ def test_los_privados_de_classes_son_los_de_a2() -> None:
 PUBLIC_FILES = frozenset({"__init__", "router", "schemas", "service", "models", "exceptions"})
 
 
-@pytest.mark.parametrize("modulo", ["classes", "wods", "results", "tv"])
+@pytest.mark.parametrize("modulo", ["classes", "wods", "results", "tv", "portal", "athletes"])
 def test_los_privados_de_los_modulos_nuevos_son_exactamente_sus_archivos(modulo: str) -> None:
     """V9 del Sprint 8 (S8-D51): en `classes`, `wods`, `results` y `tv` todo archivo que no es de la
     fachada es privado y está en `PRIVATE_HELPERS`, y todo lo listado existe. Así un archivo nuevo

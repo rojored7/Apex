@@ -96,6 +96,7 @@ from app.modules.payments.queries import (
     _recent_fingerprints,
     count_not_voided,
     get,
+    last_for_member,
     list,
     list_for_member,
     sum_not_voided,
@@ -103,6 +104,7 @@ from app.modules.payments.queries import (
     sums_not_voided,
 )
 from app.modules.payments.schemas import (
+    LastPayment,
     PaymentExportQuery,
     PaymentMethodOut,
     PaymentMethodsOut,
@@ -358,6 +360,7 @@ async def export_payments(
 
 __all__: builtins.list[str] = [
     "IMMUTABLE_CONSTRAINT",
+    "LastPayment",
     "MembershipGate",
     "MembershipGateNotRegistered",
     "MembershipPayability",
@@ -365,6 +368,7 @@ __all__: builtins.list[str] = [
     "PaymentVoided",
     "export_payments",
     "get",
+    "last_for_member",
     "list",
     "list_for_member",
     "membership_gate",

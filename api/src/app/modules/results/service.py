@@ -33,6 +33,7 @@ from app.modules.results.reads import (
     member_ids_with_marks,
     member_marks,
     member_marks_after,
+    member_result_for_wod,
     member_results,
     public_leaderboard,
     result_sources,
@@ -45,7 +46,7 @@ from app.modules.results.record import (
     sessions_with_current_results,
 )
 from app.modules.results.rules import validate_score
-from app.modules.results.schemas import ResultMark
+from app.modules.results.schemas import MemberWodResult, ResultMark
 from app.modules.results.void import void_result
 from app.modules.wods import service as wods_service
 
@@ -103,6 +104,7 @@ list_member_results = member_results
 
 __all__ = [
     "MEMBER_MARKS_MAX",
+    "MemberWodResult",
     "ResultMark",
     "WodResultRecorded",
     "WodResultSuperseded",
@@ -115,6 +117,7 @@ __all__ = [
     "member_ids_with_marks",
     "member_marks",
     "member_marks_after",
+    "member_result_for_wod",
     "public_leaderboard",
     "record_result",
     "result_sources",

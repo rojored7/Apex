@@ -108,6 +108,8 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
         {"rules", "record", "reads", "leaderboard", "events", "void", "attendance"}
     ),
     "tv": frozenset({"rules"}),  # S8-C2
+    # S10-B1 (S10-D29, S10-D66): `portal` no tiene models; `summary` (pura) es privado.
+    "portal": frozenset({"summary"}),
     # S9-A1 (S9-D20): `athletes` nace partido tras la fachada; B1, B3 y C1 suman `records`,
     # `derive` y `reads` cuando crean el archivo.
     # S9-V7b (M3, L5): `queries` (consultas compartidas de récords) y `alerts` (`safe_alert`).

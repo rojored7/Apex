@@ -68,6 +68,7 @@ def test_modules_de_v01_incluye_audit_despues_de_auth() -> None:
         "tv",  # S8-C2 (US-176): después de `results`
         "athletes",  # S9-A1 (EP-24): después de `tv`, antes de `dashboard`
         "dashboard",
+        "portal",  # S10-B1 (S10-D29): al final, tras `dashboard`
     )
 
 

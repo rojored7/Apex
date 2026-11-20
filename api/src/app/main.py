@@ -79,6 +79,7 @@ MODULES: Final[tuple[str, ...]] = (
     "tv",  # S8-C2 (US-176): lectura pública por token; tras results, antes de dashboard
     "athletes",  # S9-A1 (EP-24): medidas y récords; tras tv, antes de dashboard
     "dashboard",  # S4A-B8 (S4A-D27): lectura; nadie lo importa, importa a los demás
+    "portal",  # S10-B1 (S10-D29): portal del socio; lectura y composición, al final
 )
 API_PREFIX = "/api/v1"
 MIGRATION_LOCK_KEY: Final[int] = db.MIGRATION_LOCK_KEY

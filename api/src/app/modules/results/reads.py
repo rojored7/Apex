@@ -35,6 +35,7 @@ from app.modules.results.models import WodResult
 from app.modules.results.schemas import (
     LeaderboardRow,
     MemberResultRow,
+    MemberWodResult,
     PublicRow,
     ResultMark,
     WodResultRow,
@@ -388,3 +389,42 @@ async def member_marks_after(
         consulta.order_by(WodResult.wod_date, WodResult.id).limit(max(1, limit))
     )
     return [_to_mark(f) for f in filas.all()]
+
+
+async def member_result_for_wod(
+    session: AsyncSession, member_id: UUID, wod_id: UUID
+) -> MemberWodResult | None:
+    """S10-B1 (US-187, S10-D29): la marca VIGENTE del socio en el WOD, o `None`. Una sentencia,
+    solo siete columnas, sin título ni nombres. No comprueba que el socio exista (lo hizo el
+    portal con `OwnerDep`). Lectura: sin candados ni escrituras."""
+    fila = (
+        await session.execute(
+            select(
+                WodResult.level,
+                WodResult.seconds,
+                WodResult.rounds,
+                WodResult.reps,
+                WodResult.load_g,
+                WodResult.capped,
+                WodResult.status,
+            )
+            .where(
+                WodResult.member_id == member_id,
+                WodResult.wod_id == wod_id,
+                WodResult.is_current,
+            )
+            .order_by(WodResult.created_at.desc(), WodResult.id)
+            .limit(1)
+        )
+    ).first()
+    if fila is None:
+        return None
+    return MemberWodResult(
+        level=fila.level,
+        seconds=fila.seconds,
+        rounds=fila.rounds,
+        reps=fila.reps,
+        load_g=fila.load_g,
+        capped=fila.capped,
+        status=fila.status,
+    )

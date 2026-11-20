@@ -60,6 +60,7 @@ from app.modules.payments.rules import (
     partial_email,
 )
 from app.modules.payments.schemas import (
+    LastPayment,
     PaymentDetail,
     PaymentListQuery,
     PaymentRow,
@@ -286,3 +287,19 @@ def _detail(
         voided_at=pago.voided_at,
         created_at=pago.created_at,
     )
+
+
+async def last_for_member(session: AsyncSession, member_id: UUID) -> LastPayment | None:
+    """S10-B1 (US-187): el pago no anulado más reciente del socio (`paid_at DESC, id DESC`), en UNA
+    sentencia y solo con tres columnas. No comprueba que el socio exista (lo hace el llamador);
+    sin pagos, `None`. Nunca descifra."""
+    consulta = (
+        select(Payment.amount_cop, Payment.method, Payment.paid_at)
+        .where(Payment.member_id == member_id, Payment.voided.is_(False))
+        .order_by(Payment.paid_at.desc(), Payment.id.desc())
+        .limit(1)
+    )
+    fila = (await session.execute(consulta)).first()
+    if fila is None:
+        return None
+    return LastPayment(amount_cop=int(fila.amount_cop), method=fila.method, paid_at=fila.paid_at)

@@ -32,6 +32,7 @@ S3-B8 (US-098, US-099, US-100; D26, M-8, L-2, S3-D51, S3-D57):
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Final, Literal
 from uuid import UUID
@@ -198,3 +199,13 @@ class PaymentsSummary(BaseModel):
     by_method: PaymentsByMethod
     voided_count: int
     payments_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class LastPayment:
+    """El último pago no anulado de un socio como dato plano (S10-B1, US-187): solo importe,
+    medio e instante; nunca quién lo registró, el motivo, la referencia ni ids."""
+
+    amount_cop: int
+    method: str
+    paid_at: datetime

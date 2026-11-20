@@ -207,3 +207,17 @@ class ResultMark:
     supersedes_id: UUID | None
     validated_by: UUID | None
     source: ResultSource
+
+
+@dataclass(frozen=True, slots=True)
+class MemberWodResult:
+    """La marca vigente de un socio en un WOD como dato plano (S10-B1, US-187): nivel, marca y
+    estado; sin ids ni quién la registró o validó (lo que el portal puede mostrar al dueño)."""
+
+    level: ResultLevel
+    seconds: int | None
+    rounds: int | None
+    reps: int | None
+    load_g: int | None
+    capped: bool
+    status: ResultStatus

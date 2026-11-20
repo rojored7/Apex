@@ -20,7 +20,7 @@ from typing import Final
 import app
 
 MODULES_DIR: Final = Path(app.__file__).resolve().parent / "modules"
-MODULOS_DE_LECTURA: Final = ("dashboard",)
+MODULOS_DE_LECTURA: Final = ("dashboard", "portal")  # S10-B1 (S10-D29): `portal` también
 NUCLEO_PROHIBIDO: Final = frozenset({"app.core.audit", "app.core.audit_verify"})
 LLAMADAS_SQL: Final = frozenset({"execute", "scalar", "scalars", "stream", "text"})
 

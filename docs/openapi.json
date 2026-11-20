@@ -2802,6 +2802,102 @@
         "title": "LoginOut",
         "type": "object"
       },
+      "MeLastPaymentOut": {
+        "properties": {
+          "amount_cop": {
+            "title": "Amount Cop",
+            "type": "integer"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "paid_at": {
+            "format": "date-time",
+            "title": "Paid At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount_cop",
+          "method",
+          "paid_at"
+        ],
+        "title": "MeLastPaymentOut",
+        "type": "object"
+      },
+      "MeMarkOut": {
+        "description": "La marca propia del socio en el WOD de hoy y su estado.",
+        "properties": {
+          "capped": {
+            "title": "Capped",
+            "type": "boolean"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "load_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load G"
+          },
+          "reps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps"
+          },
+          "rounds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounds"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "seconds",
+          "rounds",
+          "reps",
+          "load_g",
+          "capped",
+          "status"
+        ],
+        "title": "MeMarkOut",
+        "type": "object"
+      },
       "MeOut": {
         "additionalProperties": false,
         "description": "`GET /auth/me` (S2-D14): el usuario vigente y el nombre del gimnasio.",
@@ -2865,6 +2961,354 @@
           "must_change_password"
         ],
         "title": "MeOut",
+        "type": "object"
+      },
+      "MePaymentMethodOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "hint"
+        ],
+        "title": "MePaymentMethodOut",
+        "type": "object"
+      },
+      "MePlanOut": {
+        "description": "Una membresía vista por su dueño. `paid_cop` solo viene en `pending_payment`.",
+        "properties": {
+          "agreed_price_cop": {
+            "title": "Agreed Price Cop",
+            "type": "integer"
+          },
+          "classes_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classes Remaining"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "paid_cop": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Cop"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending_payment",
+              "active",
+              "expiring",
+              "expired",
+              "frozen"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_name",
+          "status",
+          "start_date",
+          "end_date",
+          "classes_remaining",
+          "agreed_price_cop",
+          "paid_cop"
+        ],
+        "title": "MePlanOut",
+        "type": "object"
+      },
+      "MeSummaryOut": {
+        "properties": {
+          "balance_cop": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance Cop"
+          },
+          "first_name": {
+            "title": "First Name",
+            "type": "string"
+          },
+          "future_membership": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MePlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeLastPaymentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membership": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MePlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "my_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeMarkOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_methods": {
+            "items": {
+              "$ref": "#/components/schemas/MePaymentMethodOut"
+            },
+            "title": "Payment Methods",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "pending_payment",
+              "active",
+              "expiring",
+              "expired",
+              "frozen"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "wod_today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeWodBriefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "first_name",
+          "status",
+          "membership",
+          "future_membership",
+          "balance_cop",
+          "last_payment",
+          "payment_methods",
+          "wod_today",
+          "my_result"
+        ],
+        "title": "MeSummaryOut",
+        "type": "object"
+      },
+      "MeWodBriefOut": {
+        "description": "El WOD de hoy en el inicio: solo título y tipo de marca.",
+        "properties": {
+          "score_type": {
+            "title": "Score Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "score_type"
+        ],
+        "title": "MeWodBriefOut",
+        "type": "object"
+      },
+      "MeWodMovementOut": {
+        "properties": {
+          "is_primary": {
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "load_rx_f_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Rx F G"
+          },
+          "load_rx_m_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Rx M G"
+          },
+          "movement_name": {
+            "title": "Movement Name",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "reps": {
+            "title": "Reps",
+            "type": "string"
+          }
+        },
+        "required": [
+          "movement_name",
+          "position",
+          "reps",
+          "load_rx_m_g",
+          "load_rx_f_g",
+          "notes",
+          "is_primary"
+        ],
+        "title": "MeWodMovementOut",
+        "type": "object"
+      },
+      "MeWodOut": {
+        "description": "El WOD de hoy completo, sin `result_count` ni ids de movimiento.",
+        "properties": {
+          "benchmark_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Id"
+          },
+          "benchmark_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Name"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/MeWodMovementOut"
+            },
+            "title": "Movements",
+            "type": "array"
+          },
+          "score_type": {
+            "title": "Score Type",
+            "type": "string"
+          },
+          "time_cap_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Cap S"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "title",
+          "score_type",
+          "time_cap_s",
+          "description",
+          "benchmark_id",
+          "benchmark_name",
+          "movements"
+        ],
+        "title": "MeWodOut",
         "type": "object"
       },
       "MemberCreate": {
@@ -17209,6 +17653,156 @@
         "summary": "Change My Password",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/me/summary": {
+      "get": {
+        "operationId": "my_summary_api_v1_me_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "My Summary",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/me/wod-today": {
+      "get": {
+        "operationId": "my_wod_today_api_v1_me_wod_today_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MeWodOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response My Wod Today Api V1 Me Wod Today Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "My Wod Today",
+        "tags": [
+          "portal"
         ]
       }
     },

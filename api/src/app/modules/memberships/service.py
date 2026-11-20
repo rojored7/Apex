@@ -61,6 +61,7 @@ from app.modules.memberships.lifecycle import (
 from app.modules.memberships.queries import (
     count_active_by_plan,
     counts_active_by_plans,
+    current_and_future,
     get,
     has_current_or_future,
     list,
@@ -70,7 +71,12 @@ from app.modules.memberships.queries import (
     refs_for,
     status_for,
 )
-from app.modules.memberships.schemas import MemberMembership, NotificationCandidate
+from app.modules.memberships.schemas import (
+    MemberMembership,
+    MemberPlan,
+    MemberPlans,
+    NotificationCandidate,
+)
 from app.modules.memberships.sell import (
     ClassesPort,
     membership_payability,
@@ -84,6 +90,8 @@ __all__: builtins.list[str] = [
     "ClassConsumed",
     "ClassReturned",
     "MemberMembership",
+    "MemberPlan",
+    "MemberPlans",
     "MembershipActivated",
     "MembershipActivationReverted",
     "MembershipCancelled",
@@ -96,6 +104,7 @@ __all__: builtins.list[str] = [
     "cancel",
     "count_active_by_plan",
     "counts_active_by_plans",
+    "current_and_future",
     "freeze",
     "get",
     "has_current_or_future",

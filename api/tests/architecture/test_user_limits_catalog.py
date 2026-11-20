@@ -55,7 +55,6 @@ METODOS = frozenset({"get", "post", "put", "patch", "delete"})
 # primera ruta (P-CAT 8).
 CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset(
     {
-        "portal-read",
         "portal-write",
         "portal-write-day",
         "portal-reveal",
@@ -680,7 +679,7 @@ def test_las_ocho_cubetas_del_portal_estan_en_el_catalogo_y_sin_ruta_todavia() -
     }
     assert {k: USER_LIMITS.get(k) for k in esperadas} == esperadas
     # S10-A4: `password-change` ya tiene ruta (`POST /me/password` y `POST /auth/me/password`).
-    assert set(esperadas) - {"password-change"} == CLAVES_SIN_RUTA_TODAVIA
+    assert set(esperadas) - {"password-change", "portal-read"} == CLAVES_SIN_RUTA_TODAVIA
     assert len(USER_LIMITS) == 36
     usuario = [n for n in Settings.model_fields if n.startswith("USER_") and "_LIMIT_PER_" in n]
     assert len(usuario) == 35, usuario

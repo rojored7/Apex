@@ -1,0 +1,101 @@
+"""Esquemas de salida del portal del socio (S10-B1; S10-D29, S10-P6).
+
+TODA salida del portal se define aquí por proyección explícita campo a campo desde las de los
+módulos dueños: ningún esquema hereda de otro módulo ni lo reexporta, y ninguno lleva `member_id`,
+`membership_id`, ids de usuario, quién registró, validó o anuló, ni motivos internos
+(`tests/architecture/test_portal_schemas_clean.py`). El socio nunca se manda por el cliente.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Final, Literal
+from uuid import UUID
+
+from pydantic import BaseModel
+
+MeStatus = Literal["none", "pending_payment", "active", "expiring", "expired", "frozen"]
+"""Estado del socio en el inicio: el de su membresía vigente o `none` si no tiene."""
+MePlanStatus = Literal["pending_payment", "active", "expiring", "expired", "frozen"]
+
+PAYMENT_METHOD_STATUSES: Final = ("expired", "expiring")
+"""Estados en los que el inicio trae los medios de pago (para renovar)."""
+
+
+class MePlanOut(BaseModel):
+    """Una membresía vista por su dueño. `paid_cop` solo viene en `pending_payment`."""
+
+    plan_name: str
+    status: MePlanStatus
+    start_date: date
+    end_date: date
+    classes_remaining: int | None
+    agreed_price_cop: int
+    paid_cop: int | None
+
+
+class MeLastPaymentOut(BaseModel):
+    amount_cop: int
+    method: str
+    paid_at: datetime
+
+
+class MePaymentMethodOut(BaseModel):
+    code: str
+    label: str
+    hint: str
+
+
+class MeWodBriefOut(BaseModel):
+    """El WOD de hoy en el inicio: solo título y tipo de marca."""
+
+    title: str
+    score_type: str
+
+
+class MeMarkOut(BaseModel):
+    """La marca propia del socio en el WOD de hoy y su estado."""
+
+    level: str
+    seconds: int | None
+    rounds: int | None
+    reps: int | None
+    load_g: int | None
+    capped: bool
+    status: str
+
+
+class MeSummaryOut(BaseModel):
+    first_name: str
+    status: MeStatus
+    membership: MePlanOut | None
+    future_membership: MePlanOut | None
+    balance_cop: int | None
+    last_payment: MeLastPaymentOut | None
+    payment_methods: list[MePaymentMethodOut]
+    wod_today: MeWodBriefOut | None
+    my_result: MeMarkOut | None
+
+
+class MeWodMovementOut(BaseModel):
+    movement_name: str
+    position: int
+    reps: str
+    load_rx_m_g: int | None
+    load_rx_f_g: int | None
+    notes: str
+    is_primary: bool
+
+
+class MeWodOut(BaseModel):
+    """El WOD de hoy completo, sin `result_count` ni ids de movimiento."""
+
+    id: UUID
+    date: date
+    title: str
+    score_type: str
+    time_cap_s: int | None
+    description: str
+    benchmark_id: UUID | None
+    benchmark_name: str | None
+    movements: list[MeWodMovementOut]

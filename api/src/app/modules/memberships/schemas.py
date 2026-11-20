@@ -210,3 +210,28 @@ class NotificationCandidate:
     membership_id: UUID
     end_date: date
     plan_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class MemberPlan:
+    """Una membresía del socio para el portal (S10-B1, US-187): solo lo que él ve, sin ids.
+    `paid_cop` solo se calcula en `pending_payment` (la única que lo necesita para el saldo); en
+    las demás es `None`."""
+
+    plan_name: str
+    status: MembershipStatus
+    start_date: date
+    end_date: date
+    classes_remaining: int | None
+    agreed_price_cop: int
+    paid_cop: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class MemberPlans:
+    """Contrato de `current_and_future` (S10-B1): la membresía que decide el estado del socio
+    (`current`: vigente, pendiente de pago o vencida) y la próxima (`future`: futura o renovación
+    pendiente de pago). Cada una puede faltar."""
+
+    current: MemberPlan | None
+    future: MemberPlan | None

@@ -794,6 +794,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Summary */
+        get: operations["my_summary_api_v1_me_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/wod-today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Wod Today */
+        get: operations["my_wod_today_api_v1_me_wod_today_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -3221,6 +3255,38 @@ export interface components {
             token_type: "bearer";
             user: components["schemas"]["UserSummary"];
         };
+        /** MeLastPaymentOut */
+        MeLastPaymentOut: {
+            /** Amount Cop */
+            amount_cop: number;
+            /** Method */
+            method: string;
+            /**
+             * Paid At
+             * Format: date-time
+             */
+            paid_at: string;
+        };
+        /**
+         * MeMarkOut
+         * @description La marca propia del socio en el WOD de hoy y su estado.
+         */
+        MeMarkOut: {
+            /** Capped */
+            capped: boolean;
+            /** Level */
+            level: string;
+            /** Load G */
+            load_g: number | null;
+            /** Reps */
+            reps: number | null;
+            /** Rounds */
+            rounds: number | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Status */
+            status: string;
+        };
         /**
          * MeOut
          * @description `GET /auth/me` (S2-D14): el usuario vigente y el nombre del gimnasio.
@@ -3246,6 +3312,120 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "coach" | "member";
+        };
+        /** MePaymentMethodOut */
+        MePaymentMethodOut: {
+            /** Code */
+            code: string;
+            /** Hint */
+            hint: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * MePlanOut
+         * @description Una membresía vista por su dueño. `paid_cop` solo viene en `pending_payment`.
+         */
+        MePlanOut: {
+            /** Agreed Price Cop */
+            agreed_price_cop: number;
+            /** Classes Remaining */
+            classes_remaining: number | null;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Paid Cop */
+            paid_cop: number | null;
+            /** Plan Name */
+            plan_name: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_payment" | "active" | "expiring" | "expired" | "frozen";
+        };
+        /** MeSummaryOut */
+        MeSummaryOut: {
+            /** Balance Cop */
+            balance_cop: number | null;
+            /** First Name */
+            first_name: string;
+            future_membership: components["schemas"]["MePlanOut"] | null;
+            last_payment: components["schemas"]["MeLastPaymentOut"] | null;
+            membership: components["schemas"]["MePlanOut"] | null;
+            my_result: components["schemas"]["MeMarkOut"] | null;
+            /** Payment Methods */
+            payment_methods: components["schemas"]["MePaymentMethodOut"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "pending_payment" | "active" | "expiring" | "expired" | "frozen";
+            wod_today: components["schemas"]["MeWodBriefOut"] | null;
+        };
+        /**
+         * MeWodBriefOut
+         * @description El WOD de hoy en el inicio: solo título y tipo de marca.
+         */
+        MeWodBriefOut: {
+            /** Score Type */
+            score_type: string;
+            /** Title */
+            title: string;
+        };
+        /** MeWodMovementOut */
+        MeWodMovementOut: {
+            /** Is Primary */
+            is_primary: boolean;
+            /** Load Rx F G */
+            load_rx_f_g: number | null;
+            /** Load Rx M G */
+            load_rx_m_g: number | null;
+            /** Movement Name */
+            movement_name: string;
+            /** Notes */
+            notes: string;
+            /** Position */
+            position: number;
+            /** Reps */
+            reps: string;
+        };
+        /**
+         * MeWodOut
+         * @description El WOD de hoy completo, sin `result_count` ni ids de movimiento.
+         */
+        MeWodOut: {
+            /** Benchmark Id */
+            benchmark_id: string | null;
+            /** Benchmark Name */
+            benchmark_name: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Movements */
+            movements: components["schemas"]["MeWodMovementOut"][];
+            /** Score Type */
+            score_type: string;
+            /** Time Cap S */
+            time_cap_s: number | null;
+            /** Title */
+            title: string;
         };
         /** MemberCreate */
         MemberCreate: {
@@ -10370,6 +10550,136 @@ export interface operations {
             };
             /** @description Petición inválida */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_summary_api_v1_me_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeSummaryOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_wod_today_api_v1_me_wod_today_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeWodOut"] | null;
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

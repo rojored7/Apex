@@ -99,3 +99,11 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 
 - LOW: la marca `__apex_member_owner__` se podía falsificar copiándola en otra dependencia. Rojo: `test_una_dependencia_que_copia_la_marca_no_es_require_member` (dependencia de módulo con la marca copiada) dio `assert [] == ['GET /me/x: sin require_member']`. Verde: `route_has_member_owner` exige `dep.call is require_member` (`_dependant_calls`); `security.py` mide 706 líneas.
 - Gate `slice-gate.sh core/security tests/core/test_require_member.py tests/architecture/test_me_routes_owner_only.py`: 949 passed en 165 s, exit 0, sello `core/security`.
+
+## Cierre de Wave 0 · P-GATES (2026-11-19, sobre `a5e9236`)
+
+- La corrida completa en segundo plano la mató Claude Code por falta de memoria del anfitrión mientras instalaba dependencias. El usuario decidió correr los gates de cierre en primer plano, por tandas de menos de 10 minutos, con los mismos comandos de `run-gates.sh`. La cobertura se acumula con `--cov-append` y se comprueba al final con `coverage report --fail-under=80`.
+- `wave0-gate.sh W0-cierre`: `bash -n`, pruebas de `scripts/ci`, `test_api_image` y las once combinaciones de `docker compose config`, todo en verde. El sello `architecture` se cortó por el límite de 10 minutos; la misma suite pasó en las tandas.
+- api: ruff, formato (1.177 archivos) y mypy (0 errores en 296) limpios. pytest en 12 tandas (architecture y raíz; core; crypto; auth; migrations; members; athletes; memberships y settings; cli, worker y dashboard; classes y payments; audit, results y notifications; wods, plans y attachments): 12.399 pasan, 103 omitidas (las mismas de v0.6.0), 0 fallan. Cobertura combinada 96 %.
+- Scripts: `test_check_key_files`, `test_images_pinned`, `test_nightly_workflow`, `test_nginx_conf`, `test_compose_config`, `test_openbao_infra`, `test_deploy_script`, `test_check_release_version` y `test_infra_scripts` con 0 fallas; Caddyfile con 0 fallas.
+- web: lint y tipos limpios; 5.061 pruebas en 279 archivos (líneas 97,68 %); build correcto.

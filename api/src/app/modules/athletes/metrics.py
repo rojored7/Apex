@@ -5,6 +5,9 @@
   `athlete.metric` por columna con el claro de ancho fijo de `rules.encode_metric`.
 - `list_metrics`: solo las marcas `has_*`; no descifra ni audita (funciona con el custodio sellado).
 - `void_metric` (S9-A3): anulación terminal con candado de fila y la regla M-3 del coach.
+- `list_metrics_revealed` (S10-B4, US-191): las medidas en claro del PROPIO socio. Llama a la misma
+  puerta `_decrypt_metric_field` dentro de `bus.batch` (una fila `decrypt` con `count` por
+  petición) y deja UNA fila `reveal` con `{count, fields, ip}`, también con 0 (sin cuarta puerta).
 - `_decrypt_metric_field`: la ÚNICA llamada de `athletes` a `types.reveal` (tercera puerta, S9-D15,
   L-2): un solo campo de la tupla de cuatro, `purpose: Literal["reveal"]` y rechazo de la fila
   anulada dentro de la puerta; un blob que no decodifica lanza `MetricDecodeError` (opaco).
@@ -13,16 +16,18 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
+from datetime import date
 from typing import Final, Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import audit
 from app.core.clock import current_clock
 from app.core.context import get_actor
-from app.core.crypto import types
+from app.core.crypto import bus, types
 from app.core.crypto.secret import Secret
 from app.core.errors import ForbiddenError
 from app.core.locks import lock_member
@@ -30,7 +35,9 @@ from app.core.pagination import Page, PageParams, paginate, to_page
 from app.modules.athletes.exceptions import (
     ConsentRequired,
     MetricAlreadyVoided,
+    MetricExistsForDay,
     MetricNotFound,
+    MetricValidationError,
     MetricVoided,
 )
 from app.modules.athletes.models import BodyMetric
@@ -42,7 +49,13 @@ from app.modules.athletes.rules import (
     encode_metric,
     validate_metric,
 )
-from app.modules.athletes.schemas import MetricIn, MetricOut, MetricRevealOut
+from app.modules.athletes.schemas import (
+    MAX_REVEALED_PAGE,
+    MetricIn,
+    MetricOut,
+    MetricRevealOut,
+    OwnMetric,
+)
 from app.modules.auth import service as auth_service
 from app.modules.members import service as members_service
 
@@ -72,12 +85,14 @@ def _to_out(metric: BodyMetric, names: dict[UUID, str]) -> MetricOut:
 
 
 async def add_metric(
-    session: AsyncSession, member_id: UUID, data: MetricIn, *, by: UUID
+    session: AsyncSession, member_id: UUID, data: MetricIn, *, by: UUID, own: bool = False
 ) -> MetricOut:
     """Registra una medición. 422 sin repetir el valor; 404 `member_not_found` (inexistente o
     dado de baja, S9-D14); 409 `consent_required` sin autorización de datos (S9-D29). Toma el
     candado del socio ANTES de comprobar que existe (L-A: una baja simultánea no deja una medición
-    en un socio dado de baja; orden único de candados de `core/locks.py`)."""
+    en un socio dado de baja; orden único de candados de `core/locks.py`). Con `own=True` (el propio
+    socio, S10-D31, M-9) una segunda medida vigente suya del mismo día da 409
+    `metric_exists_for_day`, comprobada bajo el candado; la del coach no cuenta ni tiene tope."""
     validate_metric(
         measured_on=data.measured_on,
         weight_g=data.weight_g,
@@ -90,6 +105,8 @@ async def add_metric(
     await members_service.ensure_exists(session, member_id)
     if member_id in await members_service.consent_missing_for(session, [member_id]):
         raise ConsentRequired()
+    if own and await _has_own_for_day(session, member_id, data.measured_on, by):
+        raise MetricExistsForDay()
     metric = BodyMetric(
         created_by=by,
         member_id=member_id,
@@ -104,6 +121,20 @@ async def add_metric(
     await session.flush()
     names = await auth_service.user_names_for(session, [by])
     return _to_out(metric, names)
+
+
+async def _has_own_for_day(
+    session: AsyncSession, member_id: UUID, measured_on: date, by: UUID
+) -> bool:
+    consulta = select(
+        exists().where(
+            BodyMetric.member_id == member_id,
+            BodyMetric.measured_on == measured_on,
+            BodyMetric.recorded_by == by,
+            BodyMetric.voided_at.is_(None),
+        )
+    )
+    return bool(await session.scalar(consulta))
 
 
 async def list_metrics(
@@ -144,6 +175,80 @@ def _decrypt_metric_field(
     if not isinstance(claro, str):
         raise ValueError("campo de medida inválido")
     return decode_metric(field, claro)
+
+
+async def list_metrics_revealed(
+    session: AsyncSession, member_id: UUID, page: PageParams, *, by: UUID, ip: str
+) -> Page[OwnMetric]:
+    """Las medidas vigentes del socio con sus valores en claro (S10-B4, US-191; S10-D31).
+
+    Tope propio de `MAX_REVEALED_PAGE` (422 `limit`). Descifra campo a campo por la puerta
+    `_decrypt_metric_field` dentro de `bus.batch`: UNA fila `decrypt` por petición con `count`.
+    Deja UNA fila `reveal` (`record_id` = el socio, `after = {count, fields, ip}`, sin valores),
+    también con una página vacía (`count = 0`). Si el custodio está sellado el descifrado sube
+    `CryptoUnavailable` ANTES de auditar: no hay valor ni fila. Sin evento ni `commit()`."""
+    if page.limit > MAX_REVEALED_PAGE:
+        raise MetricValidationError(field="limit")
+    await members_service.ensure_exists(session, member_id)
+    filas, total = await paginate(
+        session,
+        select(BodyMetric)
+        .where(BodyMetric.member_id == member_id, BodyMetric.voided_at.is_(None))
+        .order_by(BodyMetric.measured_on.desc(), BodyMetric.created_at.desc()),
+        page,
+    )
+    salida, vistos, descifrados = _reveal_rows(filas)
+    await audit.record(
+        session,
+        action="reveal",
+        table_name=METRICS_TABLE,
+        record_id=member_id,
+        before=None,
+        after={
+            "count": len(salida),
+            "fields": [c for c in METRIC_FIELDS if c in vistos],
+            "ip": ip,
+        },
+        subject_member_id=member_id,
+    )
+    logger.info(
+        "athletes: medidas propias reveladas",
+        extra={"user_id": str(by), "metrics_count": len(salida), "fields_count": descifrados},
+    )
+    return to_page(salida, total, page)
+
+
+def _reveal_rows(filas: Sequence[BodyMetric]) -> tuple[list[OwnMetric], set[str], int]:
+    """Descifra las filas por la puerta dentro de UN `bus.batch`; devuelve las medidas, los
+    campos con valor vistos y cuántos campos se descifraron."""
+    salida: list[OwnMetric] = []
+    vistos: set[str] = set()
+    descifrados = 0
+    with bus.batch("decrypt", None):
+        for fila in filas:
+            claros: dict[str, int | str | None] = {}
+            for campo in METRIC_FIELDS:
+                if getattr(fila, campo) is None:
+                    claros[campo] = None
+                    continue
+                claros[campo] = _decrypt_metric_field(fila, campo, REVEAL_PURPOSE)
+                vistos.add(campo)
+                descifrados += 1
+            salida.append(_to_own(fila, claros))
+    return salida, vistos, descifrados
+
+
+def _to_own(metric: BodyMetric, claros: dict[str, int | str | None]) -> OwnMetric:
+    peso, estatura, grasa, notas = (claros[c] for c in METRIC_FIELDS)
+    return OwnMetric(
+        id=metric.id,
+        measured_on=metric.measured_on,
+        weight_g=int(peso) if peso is not None else None,
+        height_cm=int(estatura) if estatura is not None else None,
+        body_fat_pct=int(grasa) if grasa is not None else None,
+        notes=str(notas) if notas is not None else None,
+        recorded_by=metric.recorded_by,
+    )
 
 
 async def reveal_metric(

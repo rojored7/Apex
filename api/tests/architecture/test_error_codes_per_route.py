@@ -42,6 +42,9 @@ CON_LIMITE = {
     ("get", "/api/v1/me/rms"),
     ("get", "/api/v1/me/benchmarks"),
     ("get", "/api/v1/me/benchmarks/{benchmark_id}"),
+    # S10-B4 (US-191 CA2 a CA4): medidas en claro (`portal-reveal*`) y alta (`portal-write*`).
+    ("get", "/api/v1/me/metrics"),
+    ("post", "/api/v1/me/metrics"),
     # S7-C4 (S7-D41): entrar al quiosco (por IP) y salir con la contraseña (tope por usuario).
     ("post", "/api/v1/auth/kiosk"),
     ("post", "/api/v1/auth/kiosk/exit"),

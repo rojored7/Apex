@@ -550,3 +550,18 @@ def test_attachments_solo_files_importa_el_bus_y_el_resto_del_modulo_no() -> Non
     assert importadores == {"modules/attachments/files.py"}
     vistas = _importadores()["modules/attachments/files.py"]
     assert set(vistas) == {f"{PAQUETE}.bus"}, vistas
+
+
+def test_athletes_metrics_solo_usa_batch_del_bus() -> None:
+    """S10-B4 (S10-D31): `athletes/metrics.py` agrupa el descifrado de una página con
+    `bus.batch`; es el único uso del bus en esa puerta y no llama a `encrypt`, `decrypt` ni
+    `blind_index` a mano."""
+    fuente = (APP / "modules/athletes/metrics.py").read_text(encoding="utf-8")
+    usos = {
+        nodo.attr
+        for nodo in ast.walk(ast.parse(fuente))
+        if isinstance(nodo, ast.Attribute)
+        and isinstance(nodo.value, ast.Name)
+        and nodo.value.id == "bus"
+    }
+    assert usos == {"batch"}

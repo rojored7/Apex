@@ -228,3 +228,22 @@ class AthleteSummaryOut(BaseModel):
     benchmarks_with_attempts: int
     recent_records: list[SummaryRecordOut]
     truncated: bool
+
+
+# S10-B4 (US-191 CA2; S10-D31): las medidas en claro del propio socio -----------------------
+
+MAX_REVEALED_PAGE = 50
+"""Tope de la página de medidas en claro (S10-P11): acota las filas de `crypto_ops` y auditoría."""
+
+
+class OwnMetric(BaseModel):
+    """Una medición con sus cuatro valores en claro. Solo la produce `list_metrics_revealed`, que
+    audita la lectura; `portal` la proyecta a `MeMetricOut` y descarta el id."""
+
+    id: UUID
+    measured_on: date
+    weight_g: int | None
+    height_cm: int | None
+    body_fat_pct: int | None
+    notes: str | None
+    recorded_by: UUID

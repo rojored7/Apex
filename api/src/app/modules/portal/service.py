@@ -17,6 +17,7 @@ from app.core.errors import UnauthorizedError
 from app.core.pagination import Page, PageParams
 from app.core.security import MemberSession
 from app.modules.athletes import service as athletes_service
+from app.modules.athletes.schemas import MetricIn
 from app.modules.members import service as members_service
 from app.modules.memberships import service as memberships_service
 from app.modules.payments import service as payments_service
@@ -27,6 +28,9 @@ from app.modules.portal.schemas import (
     MeAttemptOut,
     MeBenchmarkRowOut,
     MeBenchmarkSeriesOut,
+    MeMetricCreatedOut,
+    MeMetricIn,
+    MeMetricOut,
     MePaymentOut,
     MeRecordKind,
     MeRecordOut,
@@ -196,4 +200,50 @@ async def benchmark_series(
             for a in serie.attempts
         ],
         truncated=serie.truncated,
+    )
+
+
+async def metrics_page(
+    session: AsyncSession, owner: MemberSession, page: PageParams, ip: str
+) -> Page[MeMetricOut]:
+    """Las medidas vigentes del socio EN CLARO (U1 de S10-D31): una fila `decrypt` y una `reveal`
+    por petición, también con una página vacía. Se descarta el id y se proyecta `recorded_by_me`."""
+    propias = await athletes_service.list_metrics_revealed(
+        session, owner.member_id, page, by=owner.user_id, ip=ip
+    )
+    return Page[MeMetricOut](
+        items=[
+            MeMetricOut(
+                measured_on=m.measured_on,
+                weight_g=m.weight_g,
+                height_cm=m.height_cm,
+                body_fat_pct=m.body_fat_pct,
+                notes=m.notes,
+                recorded_by_me=m.recorded_by == owner.user_id,
+            )
+            for m in propias.items
+        ],
+        total=propias.total,
+        limit=propias.limit,
+        offset=propias.offset,
+    )
+
+
+async def add_metric(
+    session: AsyncSession, owner: MemberSession, data: MeMetricIn
+) -> MeMetricCreatedOut:
+    """Alta de una medida PROPIA: solo peso y notas; 409 `consent_required` sin autorización y
+    409 `metric_exists_for_day` con una propia vigente ese día (el coach no cuenta)."""
+    creada = await athletes_service.add_metric(
+        session,
+        owner.member_id,
+        MetricIn(measured_on=data.measured_on, weight_g=data.weight_g, notes=data.notes),
+        by=owner.user_id,
+        own=True,
+    )
+    return MeMetricCreatedOut(
+        measured_on=creada.measured_on,
+        has_weight=creada.has_weight,
+        has_notes=creada.has_notes,
+        recorded_by_me=True,
     )

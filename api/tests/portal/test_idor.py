@@ -132,3 +132,16 @@ async def test_la_serie_de_un_benchmark_de_b_pedida_por_a_no_trae_marcas_de_b(
     assert "432" not in de_a.text
     lista = await app_http.get("/api/v1/me/benchmarks", headers=cabeceras(dos_socios.a.usuario))
     assert lista.json()["items"] == []
+
+
+async def test_las_medidas_de_b_no_aparecen_en_la_lista_de_a(
+    app_http: AsyncClient, cabeceras: Cabeceras, dos_socios: DosSocios, session: AsyncSession
+) -> None:
+    """S10-B4: `GET /me/metrics` trae solo las del socio de la sesión; las de B (marca
+    reconocible, peso y notas) no salen y el conteo de A no las suma."""
+    from tests.factories.athletes import make_metric
+
+    await make_metric(session, dos_socios.b.member_id, weight_g=99_123, notes="Notas de Beto")
+    r = await app_http.get("/api/v1/me/metrics", headers=cabeceras(dos_socios.a.usuario))
+    assert r.status_code == 200 and r.json()["total"] == 0
+    assert "99123" not in r.text and "Beto" not in r.text

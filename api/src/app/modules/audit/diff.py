@@ -201,14 +201,19 @@ def history_fields(entry: AuditEntry) -> list[str]:
 
     `insert` y `delete` -> `[]`; `update` -> las columnas que cambiaron, ordenadas, sin `*_idx`,
     sin las técnicas (`core.audit.TECHNICAL_COLUMNS`) y sin `HIDDEN_HISTORY_FIELDS`; `reveal` ->
-    `[after["field"]]` (nunca `ip` ni `purpose`); cualquier otra acción -> `[]`. Pura."""
+    `[after["field"]]` o, en el `reveal` por lote de las medidas propias (S10-B4), los nombres de
+    `after["fields"]` (nunca `count`, `ip` ni `purpose`); cualquier otra acción -> `[]`. Pura."""
     if entry.action == "update":
         antes, despues = entry.before or {}, entry.after or {}
         cambiadas = {c for c in {*antes, *despues} if antes.get(c) != despues.get(c)}
         ocultos = HIDDEN_HISTORY_FIELDS_BY_TABLE.get(entry.table_name, frozenset())
         return sorted(c for c in cambiadas if _shown_in_history(c) and c not in ocultos)
     if entry.action == "reveal":
-        campo = (entry.after or {}).get("field")
+        despues = entry.after or {}
+        campos = despues.get("fields")  # S10-B4: el `reveal` por lote lleva la lista y `count`
+        if isinstance(campos, list):
+            return [c for c in campos if isinstance(c, str) and c]
+        campo = despues.get("field")
         return [campo] if isinstance(campo, str) and campo else []
     return []
 

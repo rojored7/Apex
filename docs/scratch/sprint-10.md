@@ -285,3 +285,20 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - LOW 2 (`model_dump()` completo en `MeRmOut` y `MeScoreOut`): corregido con `include=`.
 - LOW 1 (`list_records` resuelve nombres del personal y orígenes que el portal descarta, dos consultas extra): aceptado; tocar `athletes` para un flag añade riesgo y no hay fuga; a lo sumo 200 filas por página.
 - LOW 3 (`wod_id`, `is_current` expuestos): decisión de producto (enlace «ver» y marca de vigente); son datos propios.
+
+## S10-B4 · Medidas del socio en claro (US-191 CA2 a CA4; S10-D31; M-9, L-6; 2026-11-20)
+
+### Rojo
+- `tests/athletes/test_own_metric_per_day.py`: `ImportError: cannot import name 'MetricExistsForDay'`. `test_metrics_revealed.py`: `AttributeError: module 'app.modules.athletes.service' has no attribute 'list_metrics_revealed'` (9). `tests/portal/test_router_metrics.py` e `test_idor.py`: 404 de ruta (`assert 404 == 200` y `== 201`). Arquitectura: `ME_ROUTES` y `CON_LIMITE` sin las dos rutas nuevas; `test_list_rows` sin `/me/metrics` en las listas.
+
+### Verde
+- `athletes`: `metrics.list_metrics_revealed` (tope 50 con 422 `limit`; puerta única `_decrypt_metric_field` dentro de `bus.batch` en `_reveal_rows`; una fila `decrypt` con `count` y una `reveal` `{count, fields, ip}` también con 0; la auditoría va DESPUÉS de descifrar: sellado = 503 sin fila), `add_metric(own=True)` con `_has_own_for_day` bajo `lock_member` (409 `metric_exists_for_day`; la del coach y las anuladas no cuentan), `OwnMetric`, `MetricExistsForDay`.
+- `audit/diff.history_fields`: el `reveal` por lote nombra `after["fields"]` (sin `count` ni `ip`).
+- `portal`: `GET /me/metrics` (`portal-reveal` y `-day` antes de descifrar; `limit` 1 a 50) y `POST /me/metrics` (`MeMetricIn` con `extra="forbid"`: solo `measured_on`, `weight_g`, `notes`; `portal-write` y `-day`; acuse sin valores). `MeMetricOut` con `recorded_by_me`, sin id.
+- Las cuatro cubetas del portal salen de `CLAVES_SIN_RUTA_TODAVIA` (queda vacía); `test_env_example` ajustado (estaba rojo desde B1: comparaba con las ocho). `docs/operacion/portal.md` (nueva; L-6). `docs/openapi.json` y `types.ts` regenerados (solo altas).
+- Sin migración: ninguna tabla cambia. `test_function_size`: `_reveal_rows` extraída.
+
+### Revisión: `security-reviewer` y `database-reviewer` sin CRITICAL ni HIGH
+- MEDIUM (db): sin índice único parcial para una-por-día. NO es defecto: el tope vive en el service bajo `lock_member` (todo alta pasa por `add_metric`), un índice único `(member_id, measured_on, recorded_by)` exigiría migración y el plan no la prevé; el índice de 0042 `(member_id, measured_on DESC, created_at DESC)` sirve la lectura y el EXISTS.
+- MEDIUM (seguridad): el 422 del cuerpo ocurre antes de `enforce_user_limit` y no consume `portal-write`. NO es defecto: es el comportamiento de todas las escrituras del proyecto y un 422 no escribe nada ni descifra.
+- LOW: tope 50 duplicado (router y service) = defensa en profundidad, ambos con prueba; sin `lock_member` en la lectura, aceptado (solo lee); `fields` revela qué campos tiene el socio, no sus valores, aceptado; `OwnMetric` lleva ids que `portal` descarta. Pendiente fuera de alcance: la ayuda del panel de staff sobre las notas (front, L-6; solo la guía lo dice).

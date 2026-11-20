@@ -10,7 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.athletes import derive
 from app.modules.athletes.derive import RederiveResult
 from app.modules.athletes.events import PersonalRecordSet
-from app.modules.athletes.metrics import add_metric, list_metrics, reveal_metric, void_metric
+from app.modules.athletes.metrics import (
+    add_metric,
+    list_metrics,
+    list_metrics_revealed,
+    reveal_metric,
+    void_metric,
+)
 from app.modules.athletes.models import PersonalRecord
 from app.modules.athletes.reads import benchmark_series, list_benchmarks, list_rms, summary
 from app.modules.athletes.records import add_record, invalidate_manual_record, list_records
@@ -57,6 +63,7 @@ __all__ = [
     "invalidate_manual_record",
     "list_benchmarks",
     "list_metrics",
+    "list_metrics_revealed",
     "list_records",
     "list_rms",
     "records_probe",

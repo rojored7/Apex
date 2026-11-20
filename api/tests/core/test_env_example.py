@@ -540,8 +540,9 @@ def test_las_cuatro_cubetas_nuevas_ya_tienen_ruta_en_el_catalogo_de_pruebas() ->
     # S8-D22: las dos de S8 se registran sin ruta; A1 y B1 les dan la suya.
     # S8-B1: wods-write y results-write con ruta; S9-A1: `athletes-write` ya tiene la suya
     # (`POST /athletes/{member_id}/metrics`) y el catálogo entero vuelve a tener ruta (P-CAT 2).
-    # S10-D43: solo las ocho del portal quedan sin ruta hasta su primer slice.
-    assert CLAVES_SIN_RUTA_TODAVIA == {b for b, *_ in OCHO_PORTAL}
+    # S10-D43: las ocho del portal salieron una a una; con S10-B4 (`/me/metrics`) las cuatro de
+    # escritura y reveal también tienen ruta y el catálogo entero vuelve a tener ruta.
+    assert CLAVES_SIN_RUTA_TODAVIA == set()
     from app.core.ratelimit import USER_LIMITS
 
     assert {"classes-write", "attendance-write"} <= set(USER_LIMITS)

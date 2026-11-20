@@ -280,3 +280,21 @@ def test_la_invalidacion_de_un_record_nombra_sus_columnas_sin_valores() -> None:
         "invalidated_reason",
     ]
     assert diff.history_fields(alta) == []
+
+
+def test_el_reveal_por_lote_de_medidas_propias_nombra_los_campos_sin_count_ni_ip() -> None:
+    """S10-B4 (S10-D31): `after = {count, fields, ip}` da la lista `fields`; con 0 da `[]`."""
+    lote = AuditEntry(
+        action="reveal",
+        table_name="athletes.body_metrics",
+        before=None,
+        after={"count": 3, "fields": ["weight_g", "notes"], "ip": "198.51.100.9"},
+    )
+    vacio = AuditEntry(
+        action="reveal",
+        table_name="athletes.body_metrics",
+        before=None,
+        after={"count": 0, "fields": [], "ip": "198.51.100.9"},
+    )
+    assert diff.history_fields(lote) == ["weight_g", "notes"]
+    assert diff.history_fields(vacio) == []

@@ -53,14 +53,7 @@ METODOS = frozenset({"get", "post", "put", "patch", "delete"})
 # S10-A4: `password-change` salió con `POST /me/password` y `POST /auth/me/password`.
 # S10-D43 (S10-W0-2): las ocho del portal se registran sin ruta; cada una sale en el slice de su
 # primera ruta (P-CAT 8).
-CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset(
-    {
-        "portal-write",
-        "portal-write-day",
-        "portal-reveal",
-        "portal-reveal-day",
-    }
-)
+CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset(set())
 
 
 def test_las_dos_ventanas_de_verificacion_viven_en_post_audit_verify() -> None:
@@ -684,6 +677,10 @@ def test_las_ocho_cubetas_del_portal_estan_en_el_catalogo_y_sin_ruta_todavia() -
             "portal-read",
             "portal-receipt",
             "portal-receipt-day",
+            "portal-write",
+            "portal-write-day",
+            "portal-reveal",
+            "portal-reveal-day",
         }
         == CLAVES_SIN_RUTA_TODAVIA
     )

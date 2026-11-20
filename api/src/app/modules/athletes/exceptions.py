@@ -95,3 +95,12 @@ class RecordAlreadyInvalidated(AthletesError):
     status = 409
     code = "record_already_invalidated"
     default_message = "El récord ya estaba invalidado."
+
+
+class MetricExistsForDay(AthletesError):
+    """El socio ya registró una medida propia vigente ese día (S10-D31, M-9): 409
+    `metric_exists_for_day`. El coach no tiene este tope."""
+
+    status = 409
+    code = "metric_exists_for_day"
+    default_message = "Ya registraste una medida para ese día."

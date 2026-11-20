@@ -3067,6 +3067,136 @@
         "title": "MeMarkOut",
         "type": "object"
       },
+      "MeMetricCreatedOut": {
+        "description": "Acuse del alta: no repite los valores.",
+        "properties": {
+          "has_notes": {
+            "title": "Has Notes",
+            "type": "boolean"
+          },
+          "has_weight": {
+            "title": "Has Weight",
+            "type": "boolean"
+          },
+          "measured_on": {
+            "format": "date",
+            "title": "Measured On",
+            "type": "string"
+          },
+          "recorded_by_me": {
+            "title": "Recorded By Me",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "measured_on",
+          "has_weight",
+          "has_notes",
+          "recorded_by_me"
+        ],
+        "title": "MeMetricCreatedOut",
+        "type": "object"
+      },
+      "MeMetricIn": {
+        "additionalProperties": false,
+        "description": "Alta de una medida propia: SOLO fecha, peso en gramos enteros y notas (S10-P11). Estatura,\ngrasa corporal, `member_id` o cualquier otra clave dan 422; el rango y la fecha futura los\nvalida `athletes.validate_metric`.",
+        "properties": {
+          "measured_on": {
+            "format": "date",
+            "title": "Measured On",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "weight_g": {
+            "title": "Weight G",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "measured_on",
+          "weight_g"
+        ],
+        "title": "MeMetricIn",
+        "type": "object"
+      },
+      "MeMetricOut": {
+        "description": "Una medida en claro del propio socio. Excepción anotada de las listas sin campos sensibles\n(`test_list_rows_without_sensitive_fields`): la lectura deja una fila `reveal` por petición.\n`notes` puede ser texto que escribió el personal sobre él (L-6): es su dato.",
+        "properties": {
+          "body_fat_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Fat Pct"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "measured_on": {
+            "format": "date",
+            "title": "Measured On",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "recorded_by_me": {
+            "title": "Recorded By Me",
+            "type": "boolean"
+          },
+          "weight_g": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight G"
+          }
+        },
+        "required": [
+          "measured_on",
+          "weight_g",
+          "height_cm",
+          "body_fat_pct",
+          "notes",
+          "recorded_by_me"
+        ],
+        "title": "MeMetricOut",
+        "type": "object"
+      },
       "MeOut": {
         "additionalProperties": false,
         "description": "`GET /auth/me` (S2-D14): el usuario vigente y el nombre del gimnasio.",
@@ -5927,6 +6057,38 @@
           "offset"
         ],
         "title": "Page[MeBenchmarkRowOut]",
+        "type": "object"
+      },
+      "Page_MeMetricOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MeMetricOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[MeMetricOut]",
         "type": "object"
       },
       "Page_MePaymentOut_": {
@@ -18444,6 +18606,214 @@
           }
         },
         "summary": "My Benchmark Series",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/me/metrics": {
+      "get": {
+        "description": "Medidas propias en claro (US-191 CA2): tope de 50 por página (el service responde 422\n`limit` con más); las dos cubetas de reveal se consumen ANTES de descifrar.",
+        "operationId": "my_metrics_api_v1_me_metrics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MeMetricOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Petición inválida"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "My Metrics",
+        "tags": [
+          "portal"
+        ]
+      },
+      "post": {
+        "description": "Alta de una medida propia (US-191 CA3 y CA4): solo `measured_on`, `weight_g` y `notes`.",
+        "operationId": "add_my_metric_api_v1_me_metrics_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeMetricIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeMetricCreatedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Petición inválida"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "Add My Metric",
         "tags": [
           "portal"
         ]

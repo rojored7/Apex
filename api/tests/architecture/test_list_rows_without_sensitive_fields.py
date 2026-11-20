@@ -301,3 +301,21 @@ def test_los_recientes_del_resumen_no_declaran_quien_registro_ni_invalidacion(
         "invalidated_reason",
         "created_at",
     }
+
+
+def test_en_el_portal_solo_las_medidas_propias_llevan_campos_sensibles(
+    settings_prueba: Settings,
+) -> None:
+    """S10-B4 (S10-D31, S10-P11): las listas de `/me` no declaran campos sensibles salvo
+    `MeMetricOut` (las medidas en claro del propio socio, auditadas con una fila `reveal`)."""
+    app = create_app(settings_prueba, run_migrations_on_startup=False)
+    problemas, listas = filas_con_sensibles(app, "/api/v1/me")
+    assert "GET /api/v1/me/metrics" in listas
+    ajenos = [p for p in problemas if not p.startswith("GET /api/v1/me/metrics:")]
+    assert ajenos == [], "\n".join(ajenos)
+    assert {p.split("declara ")[1] for p in problemas} == {
+        "weight_g",
+        "height_cm",
+        "body_fat_pct",
+        "notes",
+    }

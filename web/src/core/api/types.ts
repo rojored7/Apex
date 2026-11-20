@@ -807,6 +807,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Metrics
+         * @description Medidas propias en claro (US-191 CA2): tope de 50 por página (el service responde 422
+         *     `limit` con más); las dos cubetas de reveal se consumen ANTES de descifrar.
+         */
+        get: operations["my_metrics_api_v1_me_metrics_get"];
+        put?: never;
+        /**
+         * Add My Metric
+         * @description Alta de una medida propia (US-191 CA3 y CA4): solo `measured_on`, `weight_g` y `notes`.
+         */
+        post: operations["add_my_metric_api_v1_me_metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -3458,6 +3483,63 @@ export interface components {
             status: string;
         };
         /**
+         * MeMetricCreatedOut
+         * @description Acuse del alta: no repite los valores.
+         */
+        MeMetricCreatedOut: {
+            /** Has Notes */
+            has_notes: boolean;
+            /** Has Weight */
+            has_weight: boolean;
+            /**
+             * Measured On
+             * Format: date
+             */
+            measured_on: string;
+            /** Recorded By Me */
+            recorded_by_me: boolean;
+        };
+        /**
+         * MeMetricIn
+         * @description Alta de una medida propia: SOLO fecha, peso en gramos enteros y notas (S10-P11). Estatura,
+         *     grasa corporal, `member_id` o cualquier otra clave dan 422; el rango y la fecha futura los
+         *     valida `athletes.validate_metric`.
+         */
+        MeMetricIn: {
+            /**
+             * Measured On
+             * Format: date
+             */
+            measured_on: string;
+            /** Notes */
+            notes?: string | null;
+            /** Weight G */
+            weight_g: number;
+        };
+        /**
+         * MeMetricOut
+         * @description Una medida en claro del propio socio. Excepción anotada de las listas sin campos sensibles
+         *     (`test_list_rows_without_sensitive_fields`): la lectura deja una fila `reveal` por petición.
+         *     `notes` puede ser texto que escribió el personal sobre él (L-6): es su dato.
+         */
+        MeMetricOut: {
+            /** Body Fat Pct */
+            body_fat_pct: number | null;
+            /** Height Cm */
+            height_cm: number | null;
+            /**
+             * Measured On
+             * Format: date
+             */
+            measured_on: string;
+            /** Notes */
+            notes: string | null;
+            /** Recorded By Me */
+            recorded_by_me: boolean;
+            /** Weight G */
+            weight_g: number | null;
+        };
+        /**
          * MeOut
          * @description `GET /auth/me` (S2-D14): el usuario vigente y el nombre del gimnasio.
          */
@@ -4457,6 +4539,17 @@ export interface components {
         Page_MeBenchmarkRowOut_: {
             /** Items */
             items: components["schemas"]["MeBenchmarkRowOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[MeMetricOut] */
+        Page_MeMetricOut_: {
+            /** Items */
+            items: components["schemas"]["MeMetricOut"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -10968,6 +11061,170 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_metrics_api_v1_me_metrics_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_MeMetricOut_"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_my_metric_api_v1_me_metrics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeMetricIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeMetricCreatedOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -303,3 +303,21 @@ def test_control_un_reveal_en_otro_archivo_de_athletes_no_es_una_puerta() -> Non
     assert ("modules/athletes/service.py", "reveal_metric") not in PUERTAS
     assert ("modules/athletes/metrics.py", "reveal_metric") not in PUERTAS
     assert PUERTA_MEDIDAS in PUERTAS
+
+
+def test_list_metrics_revealed_no_abre_una_puerta_nueva() -> None:
+    """S10-B4 (S10-D31, S10-P11): la lectura en claro de las medidas del socio llama a la puerta
+    `_decrypt_metric_field` dentro de `bus.batch` y NO a `types.reveal`; sigue habiendo tres
+    puertas de `reveal` y la de `athletes` es solo `_decrypt_metric_field`."""
+    fuente = (APP / "modules/athletes/metrics.py").read_text(encoding="utf-8")
+    de_reveal, de_decrypt = llamadas(fuente)
+    assert [f for f, _ in de_reveal] == ["_decrypt_metric_field"]
+    assert de_decrypt == []
+    arbol = ast.parse(fuente)
+    funcion = next(
+        n for n in ast.walk(arbol) if isinstance(n, ast.FunctionDef) and n.name == "_reveal_rows"
+    )
+    llamados = {_texto(n.func) for n in ast.walk(funcion) if isinstance(n, ast.Call)}
+    assert "_decrypt_metric_field" in llamados
+    assert "bus.batch" in llamados
+    assert not {c for c in llamados if c.endswith("reveal") or c.endswith("decrypt")}

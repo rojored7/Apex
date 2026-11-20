@@ -10,11 +10,15 @@ cuerpo lo lleva. Todas con `Cache-Control: no-store`.
   (S10-B3, US-191 CA1): el progreso propio; `portal-read`; benchmark inexistente 404.
 - `GET /me/payments/{payment_id}/receipt.pdf`: el recibo de un pago propio; `portal-receipt` y
   `portal-receipt-day`. Ajeno, anulado o inexistente: 404 `payment_not_found` sin auditar.
+- `GET` y `POST /me/metrics` (S10-B4, US-191 CA2 a CA4): medidas propias en claro (tope 50;
+  `portal-reveal*`) y alta de peso y notas (`portal-write*`).
 `GET /wods/today` NO se abre al socio.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from ipaddress import IPv4Network, IPv6Network
 from typing import Annotated
 from uuid import UUID
 
@@ -24,12 +28,15 @@ from app.core.db import SessionDep
 from app.core.errors import responses_for
 from app.core.http import NO_STORE, no_store
 from app.core.pagination import Page, PageParams
-from app.core.ratelimit import enforce_user_limit
+from app.core.ratelimit import client_ip, enforce_user_limit
 from app.core.security import OwnerDep
 from app.modules.portal import service
 from app.modules.portal.schemas import (
     MeBenchmarkRowOut,
     MeBenchmarkSeriesOut,
+    MeMetricCreatedOut,
+    MeMetricIn,
+    MeMetricOut,
     MePaymentOut,
     MeRecordKind,
     MeRecordOut,
@@ -135,3 +142,33 @@ async def my_benchmark_series(
 ) -> MeBenchmarkSeriesOut:
     await enforce_user_limit(request, "portal-read", owner.user_id)
     return await service.benchmark_series(session, owner, benchmark_id)
+
+
+@router.get("/me/metrics", response_model=Page[MeMetricOut], responses=responses_for(422))
+async def my_metrics(
+    request: Request,
+    owner: OwnerDep,
+    session: Session,
+    page: Annotated[PageParams, Depends()],
+) -> Page[MeMetricOut]:
+    """Medidas propias en claro (US-191 CA2): tope de 50 por página (el service responde 422
+    `limit` con más); las dos cubetas de reveal se consumen ANTES de descifrar."""
+    await enforce_user_limit(request, "portal-reveal", owner.user_id)
+    await enforce_user_limit(request, "portal-reveal-day", owner.user_id)
+    redes: Sequence[IPv4Network | IPv6Network] = getattr(request.app.state, "trusted_proxies", ())
+    return await service.metrics_page(session, owner, page, client_ip(request, redes))
+
+
+@router.post(
+    "/me/metrics",
+    status_code=201,
+    response_model=MeMetricCreatedOut,
+    responses=responses_for(409, 422),
+)
+async def add_my_metric(
+    request: Request, body: MeMetricIn, owner: OwnerDep, session: Session
+) -> MeMetricCreatedOut:
+    """Alta de una medida propia (US-191 CA3 y CA4): solo `measured_on`, `weight_g` y `notes`."""
+    await enforce_user_limit(request, "portal-write", owner.user_id)
+    await enforce_user_limit(request, "portal-write-day", owner.user_id)
+    return await service.add_metric(session, owner, body)

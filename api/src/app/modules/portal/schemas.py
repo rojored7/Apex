@@ -12,7 +12,9 @@ from datetime import date, datetime
 from typing import Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.validators import SafeText
 
 MeStatus = Literal["none", "pending_payment", "active", "expiring", "expired", "frozen"]
 """Estado del socio en el inicio: el de su membresía vigente o `none` si no tiene."""
@@ -186,3 +188,40 @@ class MeBenchmarkSeriesOut(BaseModel):
     score_type: str
     attempts: list[MeAttemptOut]
     truncated: bool
+
+
+# Medidas del socio (S10-B4; US-191 CA2 a CA4; S10-D31) ------------------------------------
+
+
+class MeMetricIn(BaseModel):
+    """Alta de una medida propia: SOLO fecha, peso en gramos enteros y notas (S10-P11). Estatura,
+    grasa corporal, `member_id` o cualquier otra clave dan 422; el rango y la fecha futura los
+    valida `athletes.validate_metric`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    measured_on: date
+    weight_g: int = Field(strict=True)
+    notes: SafeText | None = None
+
+
+class MeMetricOut(BaseModel):
+    """Una medida en claro del propio socio. Excepción anotada de las listas sin campos sensibles
+    (`test_list_rows_without_sensitive_fields`): la lectura deja una fila `reveal` por petición.
+    `notes` puede ser texto que escribió el personal sobre él (L-6): es su dato."""
+
+    measured_on: date
+    weight_g: int | None
+    height_cm: int | None
+    body_fat_pct: int | None
+    notes: str | None
+    recorded_by_me: bool
+
+
+class MeMetricCreatedOut(BaseModel):
+    """Acuse del alta: no repite los valores."""
+
+    measured_on: date
+    has_weight: bool
+    has_notes: bool
+    recorded_by_me: bool

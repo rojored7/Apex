@@ -51,6 +51,10 @@ _V01: tuple[DataClassSpec, ...] = (
     DataClassSpec("attachment.sensitive", True, None, False, "str", ()),
     # S9-D4, S9-D5: medidas corporales (`athletes.body_metrics`); claro de ancho fijo con marca de
     # campo (S9-D32); sin índice ciego ni firma. La DEK la crea `ensure_keys` al arrancar el api.
+    # S10-A2 (S10-D26): correo de acceso de las cuentas `member` (`auth.users.email_cipher`), con
+    # índice ciego de correo (`email_idx`) para el login; sin firma. Como `athlete.metric`, sus
+    # llaves las crea `ensure_keys` al arrancar el api (sin paso `init-keys`).
+    DataClassSpec("auth.login_email", True, "email", False, "str", ("auth.users.email_cipher",)),
     DataClassSpec(
         "athlete.metric",
         True,

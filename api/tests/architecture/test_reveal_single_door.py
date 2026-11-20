@@ -26,7 +26,10 @@ PUERTA_EXPORTACION = ("modules/members/exports.py", "_decrypt_batch")
 # S9-A1 (S9-D15, L-2): la TERCERA puerta de `reveal` es la de las medidas del atleta; recibe UN
 # campo de la tupla de cuatro y `purpose: Literal["reveal"]` y rechaza la fila anulada.
 PUERTA_MEDIDAS = ("modules/athletes/metrics.py", "_decrypt_metric_field")
-PUERTAS = {PUERTA, PUERTA_EXPORTACION, PUERTA_MEDIDAS}
+# S10-A2 (S10-D26): la CUARTA puerta, la única de `auth`: el correo de acceso de una cuenta `member`
+# con los propósitos `auth_link` y `self`.
+PUERTA_CORREO_DE_ACCESO = ("modules/auth/login_email.py", "_decrypt_login_email")
+PUERTAS = {PUERTA, PUERTA_EXPORTACION, PUERTA_MEDIDAS, PUERTA_CORREO_DE_ACCESO}
 TYPES_MODULE = "app.core.crypto.types"
 BUS_MODULE = "app.core.crypto.bus"
 
@@ -100,10 +103,11 @@ def test_reveal_solo_se_llama_en_decrypt_fields_de_members_detail() -> None:
     assert set(encontradas) <= PUERTAS, encontradas
 
 
-def test_las_tres_puertas_de_reveal_y_solo_una_vez_cada_una() -> None:
+def test_las_cuatro_puertas_de_reveal_y_solo_una_vez_cada_una() -> None:
     """S5-B12 (S5-D60): `members/exports.py::_decrypt_batch` es la segunda puerta (un lote, una
     fila de `crypto_ops` por clase). S9-A1 (S9-D15): `athletes/metrics.py::_decrypt_metric_field`
-    es la tercera; la de adjuntos (`bus.decrypt`) sigue aparte."""
+    es la tercera; S10-A2: `auth/login_email.py::_decrypt_login_email` es la cuarta;
+    la de adjuntos (`bus.decrypt`) sigue aparte."""
     encontradas: list[tuple[str, str | None]] = []
     for archivo in _fuera_de_core():
         de_reveal, _ = llamadas(archivo.read_text(encoding="utf-8"))
@@ -166,7 +170,7 @@ def test_bus_encrypt_de_attachments_es_una_llamada_en_encrypt_file() -> None:
     ajenas = [
         c
         for c in llamadas_encrypt
-        if not c[0].startswith(("modules/members/", "modules/attachments/"))
+        if not c[0].startswith(("modules/members/", "modules/attachments/", "modules/auth/"))
     ]
     assert ajenas == [], ajenas
 

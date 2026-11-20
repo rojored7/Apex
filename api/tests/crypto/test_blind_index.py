@@ -48,11 +48,12 @@ def test_clase_sin_indice_y_valor_vacio(bus_listo: Keyring) -> None:
     assert vacio.value.code == "empty_value"
 
 
-async def test_arranque_crea_tres_llaves_index_envueltas(
+async def test_arranque_crea_cuatro_llaves_index_envueltas(
     bus_listo: Keyring, session: AsyncSession
 ) -> None:
     llaves = (await session.scalars(select(CryptoKey).where(CryptoKey.purpose == "index"))).all()
     assert sorted(k.data_class for k in llaves) == [
+        "auth.login_email",  # S10-A2
         "member.document",
         "member.email",
         "member.phone",

@@ -93,8 +93,9 @@ async def test_un_cbom_real_con_llaves_local_y_openbao_no_trae_material(
         tls_declared=False,
     )
 
-    # 14 tras S6-C1; S9-A1 suma la DEK de `athlete.metric` (clase nueva del registro): 15.
-    assert len(cbom["keys"]) == 15
+    # 14 tras S6-C1; S9-A1 suma la DEK de `athlete.metric` (15); S10-A2 suma la DEK y la llave de
+    # índice de `auth.login_email` (clase nueva del registro): 17.
+    assert len(cbom["keys"]) == 17
     assert problemas_en_cbom(cbom) == []
 
 

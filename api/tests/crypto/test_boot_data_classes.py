@@ -101,3 +101,29 @@ async def test_la_segunda_llamada_no_crea_otra_llave_de_athlete_metric(
 
     assert antes == despues
     assert await _activas(sin_llaves, "encrypt", REAL) == 1
+
+
+LOGIN = "auth.login_email"
+
+
+async def test_la_clase_auth_login_email_nace_al_arrancar_con_su_llave_encrypt_y_su_indice(
+    sin_llaves: AsyncSession, proveedor_local: LocalFileProvider
+) -> None:
+    """S10-A2 (S10-D26, S10-D70.10): el api crea la DEK y la llave de índice de
+    `auth.login_email` al arrancar (sin paso `init-keys`); cifra, indexa (correo) y no firma."""
+    assert LOGIN in REGISTRY
+    spec = REGISTRY[LOGIN]
+    assert (spec.encrypt, spec.index_kind, spec.sign, spec.value_type) == (
+        True,
+        "email",
+        False,
+        "str",
+    )
+    assert spec.columns == ("auth.users.email_cipher",)
+    with actor_scope(SYSTEM_USER_ID):
+        await ensure_keys(sin_llaves, proveedor_local, lambda _n: proveedor_local)
+        await ensure_keys(sin_llaves, proveedor_local, lambda _n: proveedor_local)  # idempotente
+
+    assert await _activas(sin_llaves, "encrypt", LOGIN) == 1
+    assert await _activas(sin_llaves, "index", LOGIN) == 1
+    assert await _activas(sin_llaves, "sign", LOGIN) == 0

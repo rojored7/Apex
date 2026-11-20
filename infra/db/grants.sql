@@ -16,7 +16,8 @@
 --   auth.users                      S I U(email, password_hash, role, S
 --                                     deleted_at, locked_at, last_login_at,
 --                                     must_change_password, failed_login_count,
---                                     tokens_valid_after, updated_at)
+--                                     tokens_valid_after, updated_at,
+--                                     email_cipher, email_idx)
 --   classes.attendance              S I U(removed_at, removed_by,     -
 --                                     removed_reason, updated_at)
 --   classes.class_sessions          S I U(wod_id, status,             S I
@@ -190,8 +191,9 @@ GRANT SELECT ON audit.signatures TO apex_api;
 GRANT SELECT, INSERT, UPDATE ON auth.one_time_tokens TO apex_api;
 GRANT SELECT, INSERT ON auth.users TO apex_api;
 -- S5-D203: UPDATE de auth.users solo en las columnas que asigna modules/auth (inventario de W0-3);
--- is_active, member_id, id, created_at y created_by quedan fijos.
-GRANT UPDATE (email, password_hash, role, deleted_at, locked_at, last_login_at, must_change_password, failed_login_count, tokens_valid_after, updated_at) ON auth.users TO apex_api;
+-- is_active, member_id, id, created_at y created_by quedan fijos. S10-A2 (S10-D26): email_cipher y
+-- email_idx solo los toca la rotacion de la clase `auth.login_email` (recifrado e indice nuevo).
+GRANT UPDATE (email, password_hash, role, deleted_at, locked_at, last_login_at, must_change_password, failed_login_count, tokens_valid_after, updated_at, email_cipher, email_idx) ON auth.users TO apex_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON auth.refresh_tokens TO apex_api;
 -- S6-R1 (S6-D43, S6-D61, H-2, E6): la rotacion desde la pantalla corre como apex_api. INSERT de jobs
 -- solo con la forma que admite crypto.guard_jobs_insert (migracion 0024); UPDATE por columna del

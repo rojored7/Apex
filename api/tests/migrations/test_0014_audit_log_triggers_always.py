@@ -496,6 +496,8 @@ POSTERIORES_A_0014 = (
     "results.",  # S8-B1 (0036): tabla, índices y esquema de resultados
     "athletes.",  # S9-A1 (0042): tabla, índice y esquema de medidas
     "ix_crypto_ops_user_id_at",  # S6-C1 (0023, S6-D108)
+    "auth.uq_users_member_id_alive",  # S10-A1 (0045): índice único de cuenta por socio
+    "auth.uq_users_email_idx_alive",  # S10-A2 (0046): índice único del correo de acceso
 )
 
 

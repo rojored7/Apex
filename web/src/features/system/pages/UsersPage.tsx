@@ -42,7 +42,7 @@ import { EditUserPanel } from "../components/EditUserPanel";
 import { LinkModal, type LinkTarget } from "../components/LinkModal";
 import { NewUserPanel } from "../components/NewUserPanel";
 import { UserRowActions, type ButtonAction } from "../components/UserRowActions";
-import { ACCOUNT_STATUSES, type UserRowView } from "../schemas";
+import { ACCOUNT_STATUSES, accountLabel, type UserRowView } from "../schemas";
 import { rowActions } from "../userActions";
 import { USER_PARAM, userHref } from "../userLinks";
 import styles from "./UsersPage.module.css";
@@ -69,7 +69,7 @@ function listError(error: unknown): ApiError | null {
 }
 
 const BASE_COLUMNS: Column<UserRowView>[] = [
-  { key: "email", header: "Correo", render: (row) => row.email },
+  { key: "email", header: "Correo", render: (row) => accountLabel(row.email) },
   { key: "role", header: "Rol", render: (row) => ROLE_LABELS[row.role] },
   { key: "status", header: "Estado", render: (row) => <StatusTag account={row.status} /> },
   { key: "last_login_at", header: "Último acceso", render: (row) => <span className={styles.nowrap}>{row.last_login_at ? formatDateTime(row.last_login_at) : "Nunca"}</span> },
@@ -125,7 +125,7 @@ export default function UsersPage() {
 
   const columns = useMemo<Column<UserRowView>[]>(() => {
     const onAction = (action: ButtonAction, row: UserRowView): void => {
-      if (action === "resend") setLinkFor({ id: row.id, email: row.email });
+      if (action === "resend") setLinkFor({ id: row.id, email: accountLabel(row.email) });
       else openConfirm(action, row);
     };
     return [

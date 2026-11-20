@@ -276,7 +276,7 @@ LIMPIAR_SETTINGS = (
 LIMPIAR_AUTH = (
     "DELETE FROM auth.refresh_tokens",
     "DELETE FROM auth.one_time_tokens",
-    "DELETE FROM auth.users WHERE email LIKE '%@test.apex' AND id <> "
+    "DELETE FROM auth.users WHERE (email LIKE '%@test.apex' OR role = 'member') AND id <> "
     "'00000000-0000-0000-0000-000000000001'",
 )
 
@@ -990,7 +990,8 @@ def usuario_real(session: AsyncSession, seguridad: Settings, reloj: FrozenClock)
             **extra,
         )
         token = create_access_token(usuario.id, role, usuario.member_id, reloj)  # type: ignore[arg-type]
-        return UsuarioPrueba(usuario, usuario.id, usuario.email, role, password or "", token)
+        correo = usuario.email or getattr(usuario, "login_email_claro", None) or ""
+        return UsuarioPrueba(usuario, usuario.id, correo, role, password or "", token)
 
     return crear
 

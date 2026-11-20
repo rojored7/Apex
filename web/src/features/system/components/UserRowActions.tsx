@@ -7,7 +7,7 @@
 import { Link } from "react-router";
 import { formatCount } from "../../../core/i18n/format";
 import { Button } from "../../../shared/ui/Button";
-import type { UserRowView } from "../schemas";
+import { accountLabel, type UserRowView } from "../schemas";
 import type { RowAction } from "../userActions";
 import styles from "./UserRowActions.module.css";
 
@@ -33,11 +33,11 @@ export function sessionsLabel(count: number): string {
 
 export function UserRowActions({ row, actions, editHref, onAction }: UserRowActionsProps) {
   return (
-    <div role="group" aria-label={`Acciones de ${row.email}`} className={styles.actions}>
+    <div role="group" aria-label={`Acciones de ${accountLabel(row.email)}`} className={styles.actions}>
       {actions.map((action) => {
         if (action === "edit") {
           return (
-            <Link key={action} to={editHref} className={styles.edit} aria-label={`Editar: ${row.email}`}>
+            <Link key={action} to={editHref} className={styles.edit} aria-label={`Editar: ${accountLabel(row.email)}`}>
               Editar
             </Link>
           );
@@ -50,7 +50,7 @@ export function UserRowActions({ row, actions, editHref, onAction }: UserRowActi
             key={action}
             variant={action === "delete" ? "danger" : "ghost"}
             className={styles.button}
-            aria-label={`${label}: ${row.email}`}
+            aria-label={`${label}: ${accountLabel(row.email)}`}
             onClick={() => {
               onAction(action, row);
             }}

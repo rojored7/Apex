@@ -37,18 +37,18 @@ async def test_admin_recibe_200_con_la_forma_de_page_mas_summary(
     cuerpo = r.json()
     assert set(cuerpo) == {"items", "total", "limit", "offset", "summary"}
     assert (cuerpo["total"], cuerpo["limit"], cuerpo["offset"]) == (
-        12,
+        14,
         25,
         0,
-    )  # S9-A1: +1 por `athlete.metric` (antes 11)
-    assert len(cuerpo["items"]) == 12
+    )  # S10-A2: +2 por `auth.login_email` (antes 12)
+    assert len(cuerpo["items"]) == 14
     assert set(cuerpo["summary"]) == {
         "active_count",
         "operations_today",
         "running_jobs",
         "provider",
     }
-    assert cuerpo["summary"]["active_count"] == 11  # S9-A1: +1 (antes 10)
+    assert cuerpo["summary"]["active_count"] == 13  # S10-A2: +2 (antes 11)
     assert cuerpo["summary"]["provider"]["names"] == ["local"]
 
 
@@ -86,7 +86,7 @@ async def test_filtros_por_query_string_llegan_al_inventario(
     assert r.status_code == 200, r.text
     cuerpo = r.json()
     assert (cuerpo["total"], len(cuerpo["items"]), cuerpo["limit"], cuerpo["offset"]) == (
-        3,
+        4,  # S10-A2: +1 índice (`auth.login_email`), antes 3
         2,
         2,
         1,

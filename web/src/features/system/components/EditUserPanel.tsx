@@ -23,7 +23,7 @@ import { Button } from "../../../shared/ui/Button";
 import { Field } from "../../../shared/ui/Field";
 import { SidePanel } from "../../../shared/ui/SidePanel";
 import { useUpdateUser, useUser, type UpdateUserChanges } from "../api";
-import { editUserSchema, type EditUserForm, type UserView } from "../schemas";
+import { accountLabel, editUserSchema, type EditUserForm, type UserView } from "../schemas";
 import { userActionMessage } from "../userActions";
 import { userHref } from "../userLinks";
 import styles from "./EditUserPanel.module.css";
@@ -56,7 +56,7 @@ type UpdateMutation = ReturnType<typeof useUpdateUser>;
 function changesOf(account: UserView, values: EditUserForm): UpdateUserChanges {
   const email = values.email.trim();
   return {
-    ...(email !== account.email ? { email } : {}),
+    ...(email !== (account.email ?? "") ? { email } : {}),
     ...(values.role !== account.role ? { role: values.role } : {}),
   };
 }
@@ -85,7 +85,7 @@ interface EditFormProps {
 function EditForm({ account, formId, save, onDirtyChange, onSaved }: EditFormProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const form = useForm<EditUserForm>({ resolver: zodResolver(editUserSchema), defaultValues: { email: account.email, role: account.role } });
+  const form = useForm<EditUserForm>({ resolver: zodResolver(editUserSchema), defaultValues: { email: account.email ?? "", role: account.role } });
   const {
     register,
     formState: { errors, isDirty },
@@ -181,7 +181,7 @@ function EditForm({ account, formId, save, onDirtyChange, onSaved }: EditFormPro
 function DeletedAccount({ account }: { account: UserView }) {
   return (
     <div className={styles.stack}>
-      <p className={styles.done}>{account.email}</p>
+      <p className={styles.done}>{accountLabel(account.email)}</p>
       <p className={styles.note}>{`Rol: ${ROLE_LABELS[account.role]}`}</p>
       <p className={styles.warning}>{EDIT_USER_MESSAGES.deleted}</p>
     </div>
@@ -218,7 +218,7 @@ export function EditUserPanel({ userId, onClose, onSaved }: EditUserPanelProps) 
     // La propia cuenta: el rol o el correo de la sesión cambian (un admin que pasa a coach deja
     // de ver Usuarios).
     if (updated.id === session.user?.id) void refreshCurrentUser();
-    onSaved?.(updated.email);
+    onSaved?.(accountLabel(updated.email));
     finish();
   };
 

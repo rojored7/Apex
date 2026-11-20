@@ -47,6 +47,8 @@ IMPORTADORES_REALES: Final = frozenset(
         "worker/jobs/sign_audit.py",  # S6-A2: error objetivo del Rojo (faltaba en el conjunto)
         "worker/runtime.py",
         "modules/athletes/metrics.py",  # S9-A1 (S9-D15): puerta de `reveal` de las medidas
+        "modules/auth/login_email.py",  # S10-A2 (S10-D26): `seal`, índice y la cuarta puerta
+        "modules/auth/models.py",  # S10-A2: `Encrypted("auth.login_email")` y `Secret`
         "modules/athletes/models.py",  # S9-A1: `Encrypted("athlete.metric")` y `Secret`
         "modules/attachments/files.py",  # S6-C1 (S6-D60): tercera puerta, única del módulo
         "modules/members/changes.py",
@@ -74,6 +76,7 @@ PREFIJOS_PERMITIDOS: Final = (
     "core/",
     "modules/members/",
     "modules/athletes/",
+    "modules/auth/",
     "modules/attachments/",
 )
 

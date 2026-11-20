@@ -148,3 +148,34 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `tests/architecture/_imports.py`: `PRIVATE_HELPERS["auth"]` suma `user_reads`. `test_no_cross_models.py` no fija conjuntos exactos de `auth`: sin cambio.
 - Gate: `slice-gate.sh auth` 1651 passed (451,9 s), sello `auth`; `ruff check src tests` y `mypy src` (298 archivos) en verde.
 - Consumidores: `tests/dashboard tests/audit` 673 passed con `tests/results` hasta que `test_mixed_reads_perf` (marca `perf`, reloj, no gate) dio 573 ms > 300 ms con la máquina cargada; `-m "not perf"` sobre `athletes classes results`: 1325 passed. Un `test_member_marks` (EXPLAIN de plan) falló una vez en una tanda con `-x` tras el perf y pasó solo (21) y en la corrida completa: dependía del orden/estadísticas, ajeno al refactor.
+
+## S10-A2 · Correo de acceso de las cuentas `member` cifrado con índice ciego (`0046`; 2026-11-20)
+
+### Paso 0
+- Bandera `apex-migracion.flag` y `$DC stop api worker` antes de escribir archivos (borrada al cerrar). `apex-db-1` en `0045`, 0 cuentas `member`.
+
+### Rojo (stubs: `0046` vacía y `login_email.py` con `NotImplementedError`)
+- 36 failed, 12 passed sobre los archivos nuevos de A2. Motivos literales: `TypeError: 'email_cipher' is an invalid keyword argument for User` (29), `NotImplementedError` (`login_email.py`), `AssertionError: assert 'auth.login_email' in {...}` (registro), `asyncpg UndefinedColumnError: column "email_cipher" of relation "users" does not exist` y `('42703', None) == ('23505', 'uq_users_email_idx_alive')` (migración), `AssertionError: grants.sql != plan` y `apex_api UPDATE en auth.users` (grants), `assert {...} == frozenset({...})` (`test_crypto_bus_importers`) y puertas de `reveal`.
+- Nota: el stub vacío quedó sellado en `alembic_version` de `apex_test`; se devolvió a `0045` con un `UPDATE` para que la `0046` real aplicara.
+
+### Verde
+- `0046_auth_users_login_cipher.py`: `email_cipher` y `email_idx` nulos, `email` admite nulo, `ck_users_login_shape`, `ck_users_email_cipher_blob`, `ck_users_email_idx_hex`, `uq_users_email_idx_alive` (parcial); `upgrade` y `downgrade` abortan con el CONTEO.
+- Clase `auth.login_email` (cifrado + índice `email`), propósito `self` en `OP_PURPOSES`; `auth/login_email.py` (`seal`, `blind_index_of`, `find_member_user` bajo `SYSTEM_USER_ID`, la cuarta puerta `_decrypt_login_email`, `destination`, `own_email`); login por índice con claves `idx:<hex>|<red>` e `idx:<hex>`; `forgot_deliver`; `GET /users` sin socios por defecto (con `role=member` sin correos y `q` solo por correo completo); `GET /auth/me` con `self`; `UserRef/UserSummary/UserRow/UserOut.email` nulos; `names_for`/`user_refs_for` por `MemberPort.names`; `unlock` olvida las claves por índice; `account_id_by_login_email`; `cli_base.load_crypto_on_demand` y `accounts.py`.
+- Extra de coherencia: el correo de una cuenta `member` no se edita (`UserNotEligible`); `email_taken` compara contra personal y socios (candado de transacción por correo); `resend_link` descifra con `auth_link`.
+- `audit/diff.py` sin cambios: ya sustituye blobs por marcador y `*_idx` por `***`; lo prueba `test_la_auditoria_de_la_cuenta_member_no_lleva_el_correo_en_claro`. `grants.sql`: `UPDATE (..., email_cipher, email_idx)` para `apex_api`.
+- Pruebas ajustadas por la clase nueva: conteos de llaves (inventario, CBOM, kek_backup, registro, router), `test_0014` (índices posteriores; `auth.uq_users_member_id_alive` de A1 faltaba en `POSTERIORES_A_0014`), `test_0045` (filas `member` con blob), `LIMPIAR_AUTH` (borra `role = 'member'`), fábrica `make_user` (blob real si hay bus, sintético con forma válida si no).
+- Front: `userRowSchema`/`userOutSchema` con `email` nulo, `accountLabel` («Cuenta de socio»); `docs/openapi.json` y `types.ts` regenerados.
+
+### Revisiones
+- `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (unicidad personal vs socio sin restricción cruzada): corregido con `pg_advisory_xact_lock(hashtextextended(correo))` en `_id_taken_by`; A3 debe tomar el MISMO candado al crear la cuenta de portal. MEDIUM 2 (`_is_email_conflict`): corregido, acepta `uq_users_email_idx_alive`. LOW aceptados: `ADD CHECK` bajo ACCESS EXCLUSIVE (tabla pequeña); el upgrade cuenta también cuentas borradas (conservador); `ORDER BY` sin índice (tabla pequeña); comentario partido (corregido).
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (`load_keyring` fuera del `try`): corregido, cualquier error del proveedor sale con 2 y texto fijo. MEDIUM 2: el mismo candado. LOW aceptados: claves de cubeta caen al correo tecleado con el custodio sellado (residual de S10-D76); `logger.warning` por intento con custodio sellado (acotado por los límites de login y forgot); filas `index` por fallos contra cuentas existentes (previsto en S10-D73).
+
+### Gates (TEST_DATABASE_URL de `apex_test`)
+- `slice-gate.sh crypto tests/crypto/test_boot_data_classes.py`: 956 passed. `dashboard`: 951; `audit`: 951; `results`: 951; `athletes`: 951; `cli tests/cli/test_accounts_member.py`: 954 (todos no sellantes, exit 0). `web/system` (UsersPage.memberAccount): 1 passed; `vitest run src/features/system`: 599 passed en 34 archivos; `tsc --noEmit` y `eslint` limpios.
+- Sello `slice-gate.sh auth` + test_login_email, test_login_member, test_forgot_member, test_users_list_members, test_me_member_email, test_user_refs_member, test_member_unlock, test_member_account_guards, test_0046, test_db_grants y test_api_role_paths: 1344 passed en 298 s, exit 0, sello `auth`.
+- `ruff check src tests migrations`, `ruff format --check` y `mypy src` (299 archivos): limpios.
+
+### Despliegue en desarrollo
+- `dbsetup` no se corrió (A1 tampoco; el único de V2). Los grants se verifican con `test_db_grants` y `test_api_role_paths` contra `apex_test`.
+- `$DC up -d --no-build --force-recreate api worker`: `alembic current` = `0046_auth_users_login_cipher (head)`; ciclo `downgrade -1` y `upgrade head` en verde (0 cuentas `member`); `/health`: `{"status":"ok","db":"ok","migrations":"ok","crypto":"ok"}`.
+- `crypto.crypto_keys` de `apex-db-1`: `encrypt|auth.login_email|active|local` e `index|auth.login_email|active|local`. Bandera borrada.

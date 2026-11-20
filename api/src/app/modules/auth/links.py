@@ -38,7 +38,7 @@ from app.core.security import (
     hash_opaque_token,
     hash_password,
 )
-from app.modules.auth import mail_texts, rules, tokens
+from app.modules.auth import login_email, mail_texts, rules, tokens
 from app.modules.auth.events import (
     PasswordChanged,
     SessionsRevoked,
@@ -225,19 +225,27 @@ async def _issue_reset_mail(
         remitente = await mail_texts.email_sender_name(sesion, settings)
         if remitente is None:
             return None
+        correo = normalize_login_email(email)
         usuario = await sesion.scalar(
-            select(User)
-            .where(User.email == normalize_login_email(email), User.deleted_at.is_(None))
-            .with_for_update()
+            select(User).where(User.email == correo, User.deleted_at.is_(None)).with_for_update()
         )
+        if usuario is None:
+            # S10-D26, S10-D73: las cuentas de socio, por índice ciego y bajo el usuario técnico
+            # (en segundo plano no hay actor); sin custodio no se encuentra y no se envía nada.
+            socio = await login_email.find_member_user(sesion, correo)
+            if socio is not None:
+                usuario = await sesion.scalar(
+                    select(User).where(User.id == socio.id).with_for_update()
+                )
         if usuario is None or rules.user_status(usuario) != "active":
             return None
         with actor_scope(usuario.id):
             claro, _ = await tokens.issue_one_time_token(
                 sesion, usuario.id, "reset", now=current_clock().now_utc()
             )
+            destino = login_email.destination(usuario)  # `auth_link` si es una cuenta `member`
         logger.info("enlace de recuperación emitido", extra={"user_id": str(usuario.id)})
-        return usuario.email, rules.activation_url(settings.FRONT_BASE_URL, claro), remitente
+        return destino, rules.activation_url(settings.FRONT_BASE_URL, claro), remitente
 
 
 async def _deliver_one(email: str, session_factory: Callable[[], Any], settings: Settings) -> None:
@@ -334,18 +342,19 @@ async def resend_link(
     # S5-D239: la configuración se lee ANTES del token y sin `except`: un error de base se propaga.
     remitente = await mail_texts.email_sender_name(session, settings) if settings else None
     emitido = await _issue_link_for(session, usuario, by=by, front_base_url=front_base_url)
-    enviado = await _send_link_mail(settings, remitente, to=usuario.email, issued=emitido)
+    enviado = await _send_link_mail(settings, remitente, user=usuario, issued=emitido)
     return emitido.model_copy(update={"email_sent": enviado})
 
 
 async def _send_link_mail(
-    settings: Settings | None, remitente: str | None, *, to: str, issued: IssuedLinkOut
+    settings: Settings | None, remitente: str | None, *, user: User, issued: IssuedLinkOut
 ) -> bool:
     """S5-B9 (D37): el correo del enlace reenviado; falso sin `settings`, SMTP o canal
     (`remitente` nulo) o si el envío falla o pasa de `AUTH_MAIL_TIMEOUT_S` (S5-D238). Solo el
     envío va en el `except` (S5-D239) y registra solo el tipo (M-7d)."""
     if settings is None or remitente is None:
         return False
+    to = login_email.destination(user)  # S10-D26: `auth_link` si es una cuenta `member`
     mensaje = mail_texts.account_message(issued.purpose, to=to, url=issued.url, sender=remitente)
     try:
         async with asyncio.timeout(AUTH_MAIL_TIMEOUT_S):

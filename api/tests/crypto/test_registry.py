@@ -30,11 +30,15 @@ DE_FIRMA = {"audit.signature"}
 """S6-D40: clase de firma de la cadena; su fila `sign` la crea `init-keys` (D72)."""
 DE_ADJUNTOS = {"attachment.sensitive"}
 DE_MEDIDAS = {"athlete.metric"}
+DE_ACCESO = {"auth.login_email"}  # S10-A2: correo de acceso de las cuentas `member`
 """S6-C1 (S6-D25): cifrado de los adjuntos sensibles; el blob vive en el objeto, sin columnas."""
 
 
 def test_las_cinco_clases_de_v01() -> None:
-    assert set(REGISTRY) == set(ESPERADAS) | SIN_LLAVE | DE_FIRMA | DE_ADJUNTOS | DE_MEDIDAS
+    assert (
+        set(REGISTRY)
+        == set(ESPERADAS) | SIN_LLAVE | DE_FIRMA | DE_ADJUNTOS | DE_MEDIDAS | DE_ACCESO
+    )
     for nombre, (tipo, indice) in ESPERADAS.items():
         spec = get_spec(nombre)
         assert spec.name == nombre and spec.encrypt is True and spec.sign is False
@@ -68,7 +72,9 @@ def test_kek_backup_es_una_clase_sin_llave() -> None:
 def test_kek_backup_no_entra_en_las_listas_que_crean_llaves() -> None:
     for lista in (encrypting_specs(), indexing_specs(), signing_specs()):
         assert "kek.backup" not in {s.name for s in lista}
-    assert {s.name for s in encrypting_specs()} == set(ESPERADAS) | DE_ADJUNTOS | DE_MEDIDAS
+    assert {s.name for s in encrypting_specs()} == set(
+        ESPERADAS
+    ) | DE_ADJUNTOS | DE_MEDIDAS | DE_ACCESO
 
 
 def test_audit_signature_es_una_clase_de_firma_sin_columnas_ni_cifrado() -> None:

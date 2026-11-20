@@ -12,7 +12,7 @@ import { endSession } from "../../../core/auth/session";
 import { formatCount } from "../../../core/i18n/format";
 import { useDeleteUser, useLockUser, useRevokeSessions, useUnlockUser } from "../api";
 import type { ButtonAction } from "../components/UserRowActions";
-import type { UserRowView } from "../schemas";
+import { accountLabel, type UserRowView } from "../schemas";
 import { toUserActionError } from "../userActions";
 
 export type ConfirmKind = Exclude<ButtonAction, "resend">;
@@ -42,14 +42,14 @@ function sessionsConsequence(count: number, isSelf: boolean): string {
 export function confirmCopy({ kind, row }: PendingConfirm, isSelf: boolean): ConfirmCopy {
   switch (kind) {
     case "delete":
-      return { title: `¿Dar de baja a ${row.email}?`, consequence: DELETE_CONSEQUENCE, confirmLabel: "Dar de baja", tone: "danger" };
+      return { title: `¿Dar de baja a ${accountLabel(row.email)}?`, consequence: DELETE_CONSEQUENCE, confirmLabel: "Dar de baja", tone: "danger" };
     case "lock":
-      return { title: `¿Bloquear a ${row.email}?`, consequence: LOCK_CONSEQUENCE, confirmLabel: "Bloquear", tone: "primary" };
+      return { title: `¿Bloquear a ${accountLabel(row.email)}?`, consequence: LOCK_CONSEQUENCE, confirmLabel: "Bloquear", tone: "primary" };
     case "unlock":
-      return { title: `¿Desbloquear a ${row.email}?`, consequence: "Podrá volver a entrar con su contraseña.", confirmLabel: "Desbloquear", tone: "primary" };
+      return { title: `¿Desbloquear a ${accountLabel(row.email)}?`, consequence: "Podrá volver a entrar con su contraseña.", confirmLabel: "Desbloquear", tone: "primary" };
     case "revoke":
       return {
-        title: isSelf ? "¿Cerrar todas tus sesiones?" : `¿Cerrar las sesiones de ${row.email}?`,
+        title: isSelf ? "¿Cerrar todas tus sesiones?" : `¿Cerrar las sesiones de ${accountLabel(row.email)}?`,
         consequence: sessionsConsequence(row.active_sessions, isSelf),
         confirmLabel: "Cerrar sesiones",
         tone: "primary",
@@ -94,15 +94,15 @@ export function useUserActions(currentUserId: string | null): UserActionsApi {
     switch (kind) {
       case "delete":
         await remove.mutateAsync(target);
-        setNotice(`Se dio de baja a ${row.email}.`);
+        setNotice(`Se dio de baja a ${accountLabel(row.email)}.`);
         return;
       case "lock":
         await lock.mutateAsync(target);
-        setNotice(`${row.email} quedó bloqueado.`);
+        setNotice(`${accountLabel(row.email)} quedó bloqueado.`);
         return;
       case "unlock":
         await unlock.mutateAsync(target);
-        setNotice(`${row.email} quedó desbloqueado.`);
+        setNotice(`${accountLabel(row.email)} quedó desbloqueado.`);
         return;
       case "revoke": {
         const revoked = await revoke.mutateAsync(target);
@@ -111,7 +111,7 @@ export function useUserActions(currentUserId: string | null): UserActionsApi {
           void navigate("/login", { replace: true });
           return;
         }
-        setNotice(revokedNotice(revoked, row.email));
+        setNotice(revokedNotice(revoked, accountLabel(row.email)));
       }
     }
   };

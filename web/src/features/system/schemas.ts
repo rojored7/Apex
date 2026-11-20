@@ -250,9 +250,16 @@ const EMAIL_MAX_LENGTH = 254;
 export const ACCOUNT_STATUSES = ["active", "pending_activation", "locked", "inactive", "deleted"] as const satisfies readonly AccountStatusView[];
 
 
+/** Nombre de una cuenta sin correo visible: las de socio lo guardan cifrado (S10-D26). */
+export const MEMBER_ACCOUNT_LABEL = "Cuenta de socio";
+
+export function accountLabel(email: string | null): string {
+  return email ?? MEMBER_ACCOUNT_LABEL;
+}
+
 export const userRowSchema = z.object({
   id: z.string().min(1),
-  email: z.string().min(1),
+  email: z.string().min(1).nullable(),
   role: z.enum(ROLES),
   status: z.enum(ACCOUNT_STATUSES),
   member_id: z.string().nullable(),
@@ -286,7 +293,7 @@ export type CreateUserForm = z.infer<typeof createUserSchema>;
 // edición (UpdateUserIn: correo y rol) y enlace reenviado (IssuedLinkOut).
 export const userOutSchema = z.object({
   id: z.string().min(1),
-  email: z.string().min(1),
+  email: z.string().min(1).nullable(),
   role: z.enum(ROLES),
   status: z.enum(ACCOUNT_STATUSES),
   member_id: z.string().nullable(),

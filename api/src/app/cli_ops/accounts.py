@@ -12,8 +12,10 @@ from uuid import UUID
 import typer
 
 from app.cli_base import (
+    CUSTODY_UNAVAILABLE_MESSAGE,
     RuntimeOptions,
     cli_runtime,
+    load_crypto_on_demand,
     resolve_actor,
     unit_of_work,
 )
@@ -78,7 +80,7 @@ async def _issue_reset_link(
     from app.modules.auth.service import issue_link
 
     async with cli_runtime(settings, options) as session:
-        actor, objetivo = await _admin_actor_and_target(session, actor_email, email)
+        actor, objetivo = await _admin_actor_and_target(session, actor_email, email, settings)
         if objetivo is None:
             return None
         # El actor debe seguir fijado durante el commit: la auditoría se escribe en el flush.
@@ -94,11 +96,18 @@ async def _issue_reset_link(
 
 
 async def _admin_actor_and_target(
-    session: Any, actor_email: str, email: str
+    session: Any, actor_email: str, email: str, settings: Settings
 ) -> tuple[UUID, UUID | None]:
     """`(actor, objetivo)` en una transacción de lectura: `--as` debe ser un admin activo (sale
-    con 2 si no) y el objetivo es el id vivo de `email` o `None` (sin revelar si existe)."""
+    con 2 si no) y el objetivo es el id vivo de `email` o `None` (sin revelar si existe).
+
+    S10-D72: se busca primero al personal por `email` en claro, sin cripto (`ids_by_email` y
+    `resolve_actor` no cambian). Si no aparece, se carga el keyring bajo demanda (`persist=False`,
+    sin firma) y se busca una cuenta de socio por índice ciego con `account_id_by_login_email`;
+    con el custodio sellado sale con 2 y un texto fijo."""
+    from app.core.crypto.errors import CryptoError
     from app.modules.auth.service import (
+        account_id_by_login_email,
         active_admin_id_by_email,
         ids_by_email,
         normalize_login_email,
@@ -110,6 +119,15 @@ async def _admin_actor_and_target(
             typer.echo("--as: debe ser un admin activo", err=True)
             raise typer.Exit(code=2)
         objetivo = (await ids_by_email(session, [email])).get(normalize_login_email(email))
+    if objetivo is not None:
+        return actor, objetivo
+    await load_crypto_on_demand(session, settings)
+    try:
+        async with session.begin():
+            objetivo = await account_id_by_login_email(session, email)
+    except CryptoError:
+        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
+        raise typer.Exit(code=2) from None
     return actor, objetivo
 
 
@@ -126,7 +144,7 @@ async def _unlock_user(
     from app.modules.auth.service import unlock
 
     async with cli_runtime(settings, options) as session:
-        actor, objetivo = await _admin_actor_and_target(session, actor_email, email)
+        actor, objetivo = await _admin_actor_and_target(session, actor_email, email, settings)
         if objetivo is None:
             return False
         # El actor debe seguir fijado durante el commit: la auditoría se escribe en el flush.

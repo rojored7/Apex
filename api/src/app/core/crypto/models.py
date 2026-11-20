@@ -62,7 +62,15 @@ OP_VERBS: tuple[str, ...] = (
     "export",
 )
 OP_RESULTS: tuple[str, ...] = ("ok", "error")
-OP_PURPOSES: tuple[str, ...] = ("mask", "reveal", "notify", "auth_link", "export", "restore")
+OP_PURPOSES: tuple[str, ...] = (
+    "mask",
+    "reveal",
+    "notify",
+    "auth_link",
+    "self",  # S10-A2: el socio lee su propio correo de acceso (`GET /auth/me`)
+    "export",
+    "restore",
+)
 JOB_KINDS: tuple[str, ...] = ("rotate", "reencrypt", "migrate_provider", "rewrap")
 JOB_STATUSES: tuple[str, ...] = ("pending", "running", "done", "failed")
 DATA_CLASS_PATTERN = r"^[a-z_]+\.[a-z_]+$"

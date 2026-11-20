@@ -87,6 +87,8 @@ COLUMNAS_API_USERS_UPDATE: tuple[str, ...] = (
     "failed_login_count",
     "tokens_valid_after",
     "updated_at",
+    "email_cipher",  # S10-A2 (S10-D26): rotación de la clase `auth.login_email`
+    "email_idx",
 )
 # S5-D256: lo que el api escribe de verdad (service.skip, service.wa_link y el upsert de canales).
 COLUMNAS_API_NOTIFICATIONS_UPDATE: tuple[str, ...] = (

@@ -22,6 +22,9 @@ from app.core.config import read_jwt_private_key_path as read_jwt_private_key_pa
 from app.core.context import SYSTEM_USER_ID, actor_scope, batch_scope
 
 DB_TIMEOUTS_CHOICES: Final = ("on", "off")
+CUSTODY_UNAVAILABLE_MESSAGE: Final = (
+    "crypto: las llaves no están disponibles para buscar cuentas de socios"
+)
 
 
 @contextmanager
@@ -182,3 +185,29 @@ async def crypto_runtime(
     async with cli_runtime(settings, options) as session:
         await load_keyring(session, resolver, persist=persist_keys)
         yield session
+
+
+async def load_crypto_on_demand(session: Any, settings: Settings) -> None:
+    """Carga proveedor y keyring SOLO cuando un comando de cuentas necesita buscar a un socio por
+    índice ciego (S10-D72): sin firma (`with_signing=False`) y sin escribir llaves
+    (`persist=False`).
+    Con la KEK o el custodio no disponibles sale con 2 y un texto fijo, sin rutas ni causas. La
+    sesión no debe tener una transacción abierta (`load_keyring` abre la suya)."""
+    from app.cli_keyring import load_keyring
+    from app.core.crypto.errors import CryptoError
+    from app.core.crypto.provider import configure_provider, get_provider_named, make_resolver
+
+    try:
+        creacion = get_provider_named(settings, settings.CRYPTO_PROVIDER, with_signing=False)
+        configure_provider(creacion)
+        resolver = make_resolver(settings, creation=creacion, with_signing=False)
+    except CryptoError:
+        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
+        raise typer.Exit(code=2) from None
+    try:
+        await load_keyring(session, resolver, persist=False)
+    except typer.Exit:
+        raise
+    except Exception:  # proveedor sellado o inalcanzable: texto fijo, sin causa ni rutas
+        typer.echo(CUSTODY_UNAVAILABLE_MESSAGE, err=True)
+        raise typer.Exit(code=2) from None

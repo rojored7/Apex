@@ -5732,7 +5732,7 @@ export interface components {
         /** UserOut */
         UserOut: {
             /** Email */
-            email: string;
+            email: string | null;
             /**
              * Id
              * Format: uuid
@@ -5766,7 +5766,7 @@ export interface components {
              */
             created_at: string;
             /** Email */
-            email: string;
+            email: string | null;
             /**
              * Id
              * Format: uuid
@@ -5790,7 +5790,7 @@ export interface components {
         /** UserSummary */
         UserSummary: {
             /** Email */
-            email: string;
+            email: string | null;
             /**
              * Id
              * Format: uuid

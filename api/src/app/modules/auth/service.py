@@ -67,6 +67,7 @@ from app.modules.auth.sessions import (
     revoke_sessions_for_member,
 )
 from app.modules.auth.user_reads import (
+    account_id_by_login_email,
     ids_by_email,
     names_for,
     search_user_ids,
@@ -117,6 +118,7 @@ __all__ = [
     "SessionsRevoked",
     "UserCreated",
     "UserLocked",
+    "account_id_by_login_email",
     "active_admin_id_by_email",
     "active_user_id_by_email",
     "change_password",

@@ -33,16 +33,20 @@ REVISION = "0045_auth_users_member_unique"
 PADRE = "0044_body_metrics_time_checks"
 INDICE = "uq_users_member_id_alive"
 INSERTAR = (
-    "INSERT INTO auth.users (id, email, role, member_id, created_by, deleted_at) "
-    "VALUES ($1, $2, $3, $4, $5, $6)"
+    "INSERT INTO auth.users (id, email, email_cipher, email_idx, role, member_id, created_by, "
+    "deleted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)"
 )
 
 
 def usuario(member_id: UUID, *, role: str = "member", deleted: bool = False) -> Paso:
     borrado = datetime(2026, 11, 20, tzinfo=UTC) if deleted else None
+    # S10-A2 (`0046`): una cuenta `member` lleva blob e índice y `email` nulo; el personal, `email`.
+    es_socio = role == "member"
     return INSERTAR, [
         uuid4(),
-        f"u-{uuid4().hex[:12]}@test.apex",
+        None if es_socio else f"u-{uuid4().hex[:12]}@test.apex",
+        f"apx1.{uuid4()}.A256GCM.AAAAAAAAAAAAAAAA.{'Q' * 40}" if es_socio else None,
+        uuid4().hex * 2 if es_socio else None,
         role,
         member_id,
         SYSTEM_USER_ID,
@@ -106,9 +110,17 @@ async def _sembrar_duplicados(url: str, socio: UUID) -> list[UUID]:
     ids: list[UUID] = []
     try:
         for _ in range(2):
-            sql, args = usuario(socio)
-            await conexion.execute(sql, *args)
-            ids.append(args[0])
+            # Esquema de `0044`: aún no existen `email_cipher` ni `email_idx` (A2).
+            ident = uuid4()
+            await conexion.execute(
+                "INSERT INTO auth.users (id, email, role, member_id, created_by) "
+                "VALUES ($1, $2, 'member', $3, $4)",
+                ident,
+                f"u-{uuid4().hex[:12]}@test.apex",
+                socio,
+                SYSTEM_USER_ID,
+            )
+            ids.append(ident)
     finally:
         await conexion.close()
     return ids

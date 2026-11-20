@@ -11,10 +11,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import current_clock
 from app.core.context import SYSTEM_USER_ID, actor_scope
+from app.core.crypto.blob import format_blob
+from app.core.crypto.errors import CryptoError
+from app.core.crypto.keyring import current_keyring
+from app.core.crypto.secret import Secret
 from app.core.security import hash_opaque_token, hash_password, new_opaque_token
 from app.modules.auth.models import OneTimeToken, User
 
 DOMINIO_PRUEBA = "test.apex"
+
+
+def _bus_cargado() -> bool:
+    try:
+        current_keyring()
+    except CryptoError:
+        return False
+    return True
+
+
+def _sellar_sintetico(valores: dict[str, Any]) -> None:
+    """Sin keyring: blob e índice con la FORMA válida (CHECK de `0046`), sin cifrado real."""
+    valores["email_cipher"] = Secret.from_blob(
+        format_blob(uuid4(), "A256GCM", b"n" * 12, b"Q" * 24)
+    )
+    valores["email_idx"] = uuid4().hex * 2
 
 
 async def make_user(
@@ -46,7 +66,18 @@ async def make_user(
         "created_by": SYSTEM_USER_ID,
     }
     valores.update(cambios)
+    claro: str | None = None
+    if role == "member":
+        # S10-A2: el correo de una cuenta `member` va cifrado (blob real si el bus está listo).
+        claro = str(valores["email"]).strip().lower()
+        valores["email"] = None
+        if "email_cipher" not in valores:
+            if _bus_cargado():
+                valores["email_cipher"] = Secret.from_plain(claro)
+            else:
+                _sellar_sintetico(valores)
     usuario = User(**valores)
+    usuario.login_email_claro = claro  # type: ignore[attr-defined]
     with actor_scope(SYSTEM_USER_ID):
         session.add(usuario)
         await session.flush()

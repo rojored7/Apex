@@ -2,7 +2,8 @@
 
 - `User` se audita con `password_hash` redactado (`"***"`) y `last_login_at` fuera del diff
   (US-042). `member_id` es un UUID sin FK entre esquemas (S7); la base exige `member_id` para
-  el rol `member`. El correo de login va en claro (P5).
+  el rol `member`. El correo de login del personal va en claro (P5); el de una cuenta
+  `member`, cifrado con `auth.login_email` (S10-A2).
 - `User` (S2-B2, `0005b_auth_security`): `must_change_password` (M-8), `failed_login_count`
   con CHECK no negativo (L-10, S2-D10) y `tokens_valid_after` (H-3). El contador y el corte
   quedan fuera del diff de auditoría (los cambia un `UPDATE` directo; S2-D49).
@@ -22,6 +23,8 @@ from uuid import UUID
 from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.crypto.secret import Secret
+from app.core.crypto.types import BlindIndexed, Encrypted
 from app.core.db import Base, CommonColumnsMixin, SoftDeleteMixin
 from app.core.security import Role
 
@@ -35,6 +38,26 @@ class User(CommonColumnsMixin, SoftDeleteMixin, Base):
         CheckConstraint("role IN ('admin', 'coach', 'member')", name="role"),
         CheckConstraint("role <> 'member' OR member_id IS NOT NULL", name="member_id_for_member"),
         CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        # S10-A2 (S10-D26): una cuenta `member` guarda el correo cifrado (nunca en claro); el
+        # personal, en claro y sin los dos campos nuevos.
+        CheckConstraint(
+            "(role = 'member' AND email IS NULL AND email_cipher IS NOT NULL "
+            "AND email_idx IS NOT NULL) OR (role <> 'member' AND email IS NOT NULL "
+            "AND email_cipher IS NULL AND email_idx IS NULL)",
+            name="login_shape",
+        ),
+        CheckConstraint(
+            "email_cipher IS NULL OR email_cipher ~ "
+            r"'^apx1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'",
+            name="email_cipher_blob",
+        ),
+        CheckConstraint("email_idx IS NULL OR email_idx ~ '^[0-9a-f]{64}$'", name="email_idx_hex"),
+        Index(
+            "uq_users_email_idx_alive",
+            "email_idx",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         CheckConstraint("failed_login_count >= 0", name="failed_login_count_non_negative"),
         Index(
             "uq_users_email_alive",
@@ -51,13 +74,22 @@ class User(CommonColumnsMixin, SoftDeleteMixin, Base):
         {"schema": "auth"},
     )
     __audited__: ClassVar[bool] = True
-    __audit_redact__: ClassVar[frozenset[str]] = frozenset({"password_hash"})
+    # `email_idx` (HMAC con llave) permitiría correlacionar cuentas en la auditoría (como
+    # en socios);
+    # `email_cipher` se audita como blob (el serializador lo sustituye por su marcador).
+    __audit_redact__: ClassVar[frozenset[str]] = frozenset({"password_hash", "email_idx"})
     # `last_login_at`, `failed_login_count` y `tokens_valid_after` fuera del diff (S2-D49, L-10).
     __audit_exclude__: ClassVar[frozenset[str]] = frozenset(
         {"last_login_at", "failed_login_count", "tokens_valid_after"}
     )
 
-    email: Mapped[str] = mapped_column(Text, nullable=False)
+    email: Mapped[str | None] = mapped_column(Text, nullable=True)  # nulo en las cuentas `member`
+    email_cipher: Mapped[Secret | None] = mapped_column(
+        Encrypted("auth.login_email"), nullable=True
+    )
+    email_idx: Mapped[str | None] = mapped_column(
+        BlindIndexed("auth.login_email", source="email_cipher"), nullable=True
+    )
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     role: Mapped[Role] = mapped_column(Text, nullable=False)  # M9: el Literal de `core.security`
     member_id: Mapped[UUID | None] = mapped_column(nullable=True)

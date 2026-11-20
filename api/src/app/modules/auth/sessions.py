@@ -52,7 +52,7 @@ from app.core.security import (
     new_refresh_token,
     verify_password,
 )
-from app.modules.auth import rules, tokens
+from app.modules.auth import login_email, rules, tokens
 from app.modules.auth.events import (
     KioskExited,
     LoginAttempted,
@@ -179,12 +179,30 @@ class _LoginKeys:
 
 
 async def _find_login_user(session: AsyncSession, email: str) -> User | None:
-    """Usuario no borrado con ese correo, distinto del técnico, leído fresco de la base."""
-    return await session.scalar(
+    """Usuario no borrado con ese correo, distinto del técnico, leído fresco de la base. Primero
+    el personal por `email` en claro; si no aparece, una cuenta `member` por índice ciego
+    (S10-D26; sin custodio da `None` y responde como credenciales inválidas)."""
+    personal = await session.scalar(
         select(User)
         .where(User.email == email, User.deleted_at.is_(None), User.id != SYSTEM_USER_ID)
         .execution_options(populate_existing=True)
     )
+    if personal is not None:
+        return personal
+    return await login_email.find_member_user(session, email)
+
+
+def index_key(usuario: User) -> str:
+    """`idx:<hex>` de una cuenta `member` (S10-D76)."""
+    return f"{login_email.INDEX_PREFIX}{usuario.email_idx}"
+
+
+def _login_keys(correo: str, red: str, usuario: User | None) -> _LoginKeys:
+    """Claves de las cubetas de cuenta: `<correo>|<red>` y `<correo>`; para una cuenta `member`,
+    `idx:<hex>|<red>` e `idx:<hex>` (S10-D76), nunca el correo tecleado. Con el custodio sellado
+    la cuenta de un socio no se encuentra y las claves caen al correo tecleado, solo en memoria."""
+    base = correo if usuario is None or usuario.email_idx is None else index_key(usuario)
+    return _LoginKeys(account=f"{base}|{red}", email=base)
 
 
 async def _is_exempt(session: AsyncSession, user: User | None) -> bool:
@@ -369,8 +387,8 @@ async def login(
     correo = normalize_login_email(email)
     # N-3: IPv4 exacta (o /64), como `rate_limit`; con /24 un equipo de la LAN negaba el login.
     red = ratelimit.ip_bucket_key(ip, ipv4_prefix=ACCOUNT_IPV4_PREFIX)
-    claves = _LoginKeys(account=f"{correo}|{red}", email=correo)
     usuario = await _find_login_user(session, correo)
+    claves = _login_keys(correo, red, usuario)  # S10-D76: búsqueda, claves y luego reserva
     exento = await _is_exempt(session, usuario)
     # M2: reserva atómica antes de argon2 (429 sin verificar); el éxito la devuelve.
     reserva = None if exento else await _reserve_account_limits(claves, policy)

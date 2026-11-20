@@ -32,7 +32,7 @@ from typing import Final, Literal
 from uuid import UUID
 
 import anyio
-from sqlalchemy import func, select
+from sqlalchemy import false, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,7 +53,7 @@ from app.core.security import (
     hash_opaque_token,
     hash_password,
 )
-from app.modules.auth import kiosk, links, mail_texts, rules, tokens
+from app.modules.auth import kiosk, links, login_email, mail_texts, rules, tokens
 from app.modules.auth.events import (
     PasswordChanged,
     SessionsRevoked,
@@ -87,6 +87,7 @@ from app.modules.auth.schemas import (
 from app.modules.auth.sessions import (
     ACCOUNT_BUCKET,
     ACCOUNT_GLOBAL_BUCKET,
+    index_key,
     verify_password_or_dummy,
 )
 
@@ -97,6 +98,7 @@ logger = logging.getLogger("app.auth")
 
 
 EMAIL_ALIVE_INDEX: Final = "uq_users_email_alive"
+EMAIL_IDX_ALIVE_INDEX: Final = "uq_users_email_idx_alive"  # S10-A2: el de las cuentas `member`
 
 
 # Fallos de la contraseña actual en `POST /auth/me/password`, por usuario (revisión S2-B3).
@@ -218,7 +220,7 @@ async def me(
         raise UnauthorizedError("unauthorized", SESSION_INVALID_MESSAGE)
     return MeOut(
         id=usuario.id,
-        email=usuario.email,
+        email=login_email.own_email(usuario),  # S10-D26: el socio lo lee con propósito `self`
         role=usuario.role,
         member_id=usuario.member_id,
         gym_name=await settings_service.gym_name(session),
@@ -376,12 +378,19 @@ async def list_users(
     consulta = consulta.where(
         User.deleted_at.is_(None) if status is None else rules.status_filter(status)
     )
-    if role is not None:
-        consulta = consulta.where(User.role == role)
-    if q:
+    # S10-D26: por defecto la lista no trae a los socios; con `role=member` los trae sin correo.
+    consulta = consulta.where(User.role == role if role is not None else User.role != "member")
+    if q and role == "member":
+        # Sin correo en claro: solo un correo COMPLETO, por índice ciego (nunca descifra).
+        completo = "@" in q
+        consulta = consulta.where(
+            User.email_idx == login_email.blind_index_of(q) if completo else false()
+        )
+    elif q:
         patron = contains_pattern(q)  # valor ligado, nunca texto SQL (core/search, H3)
         consulta = consulta.where(User.email.ilike(patron, escape=LIKE_ESCAPE))
-    usuarios, total = await paginate(session, consulta.order_by(User.email.asc()), page)
+    orden = consulta.order_by(User.email.asc().nulls_last(), User.id.asc())
+    usuarios, total = await paginate(session, orden, page)
     sesiones = await _active_sessions(session, [u.id for u in usuarios])
     filas = [rules.user_row(u, active_sessions=sesiones.get(u.id, 0)) for u in usuarios]
     return to_page(filas, total, page)
@@ -393,8 +402,20 @@ async def _alive_user_id(session: AsyncSession, email: str) -> UUID | None:
     )
 
 
+async def _id_taken_by(session: AsyncSession, correo: str) -> UUID | None:
+    """Cuenta viva que ya usa ese correo de acceso: el personal en claro o un socio por índice
+    ciego (S10-D26; sin cuentas `member` no toca el bus)."""
+    # Serializa las altas con el mismo correo (personal y socio comparten espacio de nombres,
+    # pero la base solo tiene un índice único por columna): un candado de transacción por correo.
+    await session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(correo, 0))))
+    existente = await _alive_user_id(session, correo)
+    if existente is None:
+        existente = await login_email.member_account_id(session, correo)
+    return existente
+
+
 def _is_email_conflict(error: IntegrityError) -> bool:
-    return violated_constraint(error) == EMAIL_ALIVE_INDEX
+    return violated_constraint(error) in (EMAIL_ALIVE_INDEX, EMAIL_IDX_ALIVE_INDEX)
 
 
 async def create_user(
@@ -413,7 +434,7 @@ async def create_user(
     S5-B9 (US-131, S5-D37): con `settings` envía el correo de activación (SMTP y canal
     habilitados) y devuelve `email_sent`; sin `settings` (CLI, pruebas de v0.1) nunca envía."""
     correo = normalize_login_email(email)
-    existente = await _alive_user_id(session, correo)
+    existente = await _id_taken_by(session, correo)
     if existente is not None:
         raise EmailTaken(field="email", existing_id=existente)
     usuario = User(
@@ -479,7 +500,7 @@ async def get_user(session: AsyncSession, user_id: UUID) -> User:
 
 async def _check_email_free(session: AsyncSession, usuario: User, correo: str) -> None:
     """Pre-chequeo de `update_user`: otra cuenta viva con ese correo da `EmailTaken`."""
-    existente = await _alive_user_id(session, correo)
+    existente = await _id_taken_by(session, correo)
     if existente is not None and existente != usuario.id:
         raise EmailTaken(field="email", existing_id=existente)
 
@@ -510,6 +531,12 @@ async def update_user(
     nuevo_rol = role if role is not None and role != usuario.role else None
     correo = normalize_login_email(email) if email is not None else None
     nuevo_correo = correo if correo is not None and correo != usuario.email else None
+    if nuevo_correo is not None and usuario.role == "member":
+        # S10-D26: el correo de una cuenta `member` va cifrado y no se edita desde el panel.
+        logger.info(
+            "cambio de correo rechazado: cuenta de socio", extra={"user_id": str(usuario.id)}
+        )
+        raise UserNotEligible()
     if nuevo_correo is not None and usuario.id != by and is_active_admin(usuario):
         # N-8 (L-13 en el correo): redirigir el correo de otro admin activo sería tomar su
         # cuenta en cuanto `forgot` envíe enlaces (US-131). El propio admin sí puede.
@@ -622,8 +649,10 @@ async def unlock(session: AsyncSession, user_id: UUID, *, by: UUID) -> User:
     usuario.failed_login_count = 0  # fuera de la auditoría (L-10)
     await session.flush()
     await tokens.close_open_one_time_tokens(session, usuario.id, now=now)
-    await ratelimit.forget(ACCOUNT_BUCKET, usuario.email)
-    await ratelimit.forget(ACCOUNT_GLOBAL_BUCKET, usuario.email, kind="account-global")
+    # S10-D76: una cuenta `member` usa `idx:<hex>` (sin cripto); el personal, su correo.
+    clave = index_key(usuario) if usuario.email is None else usuario.email
+    await ratelimit.forget(ACCOUNT_BUCKET, clave)
+    await ratelimit.forget(ACCOUNT_GLOBAL_BUCKET, clave, kind="account-global")
     logger.info("cuenta desbloqueada", extra={"user_id": str(usuario.id), "by": str(by)})
     return usuario
 

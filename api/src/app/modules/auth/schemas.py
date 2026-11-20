@@ -34,7 +34,7 @@ class UserOut(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
     id: UUID
-    email: str
+    email: str | None  # nulo en una cuenta `member` (S10-D26)
     role: Role
     member_id: UUID | None
     status: UserStatus
@@ -45,7 +45,7 @@ class UserSummary(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
     id: UUID
-    email: str
+    email: str | None  # nulo en una cuenta `member`: el front lo toma de `/auth/me` (S10-D77.8)
     role: Role
 
 
@@ -139,7 +139,7 @@ class UserRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
-    email: str
+    email: str | None  # nulo en una cuenta `member` (S10-D26)
     role: Role
     status: UserStatus
     member_id: UUID | None
@@ -227,5 +227,5 @@ class UserRef:
     local del correo (`ana.perez` de `ana.perez@ejemplo.local`) y `Sistema` para el técnico."""
 
     id: UUID
-    email: str
+    email: str | None  # nulo en una cuenta `member` (S10-D64)
     display_name: str

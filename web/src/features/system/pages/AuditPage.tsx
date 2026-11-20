@@ -97,7 +97,7 @@ export default function AuditPage() {
           setFilter(name, value || undefined);
         }}
         onRangeChange={setRange}
-        users={users.data?.items ?? []}
+        users={(users.data?.items ?? []).flatMap((u) => (u.email === null ? [] : [{ id: u.id, email: u.email }]))}
       />
       {filters.record_id || filters.subject_member_id ? (
         <div className={styles.scope}>

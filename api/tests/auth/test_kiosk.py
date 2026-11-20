@@ -139,7 +139,7 @@ async def test_entrar_sin_cookie_es_401_origen_ajeno_403_y_un_socio_403(
         headers={"Authorization": f"Bearer {access}"},
     )
     assert ajeno.status_code == 403
-    socio = await usuario_real("member", member_id=uuid4())
+    socio = await usuario_real("member")
     acceso_socio, refresh_socio = await _entrar(app_http, socio)
     r = await _poner(app_http, acceso_socio, refresh_socio)
     assert r.status_code == 403

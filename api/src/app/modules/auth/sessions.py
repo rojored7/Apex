@@ -64,6 +64,7 @@ from app.modules.auth.exceptions import (
     InvalidCredentials,
     InvalidRefresh,
 )
+from app.modules.auth.member_port import account_member_is_alive
 from app.modules.auth.models import RefreshToken, User
 from app.modules.auth.rules import (
     AUTH_FILTER,
@@ -157,6 +158,9 @@ async def load_active_principal(session: AsyncSession, user_id: UUID) -> Princip
         .execution_options(populate_existing=True)
     )
     if usuario is None:
+        return None
+    # M-1 (S10-A4): la cuenta de un socio dado de baja no autentica, aunque su token siga vigente.
+    if not await account_member_is_alive(session, usuario.role, usuario.member_id):
         return None
     return Principal(
         usuario.id,
@@ -388,6 +392,12 @@ async def login(
     # N-3: IPv4 exacta (o /64), como `rate_limit`; con /24 un equipo de la LAN negaba el login.
     red = ratelimit.ip_bucket_key(ip, ipv4_prefix=ACCOUNT_IPV4_PREFIX)
     usuario = await _find_login_user(session, correo)
+    if usuario is not None and not await account_member_is_alive(
+        session, usuario.role, usuario.member_id
+    ):
+        # M-1 (S10-A4): el socio de baja responde como una cuenta inexistente: argon2 ficticio,
+        # sin contar fallo ni tocar la cuenta.
+        usuario = None
     claves = _login_keys(correo, red, usuario)  # S10-D76: búsqueda, claves y luego reserva
     exento = await _is_exempt(session, usuario)
     # M2: reserva atómica antes de argon2 (429 sin verificar); el éxito la devuelve.
@@ -514,6 +524,9 @@ async def refresh(
             error.clear_cookie = False
             logger.info("refresh rotado dentro de la gracia", extra={"user_id": str(fila.user_id)})
         raise error
+    if not await account_member_is_alive(session, usuario.role, usuario.member_id):
+        # M-1 (S10-A4): el socio de baja no rota ni emite access; 401 y cookie borrada.
+        raise InvalidRefresh()
     with actor_scope(usuario.id):
         claro, token_hash = new_refresh_token()
         sucesor = RefreshToken(

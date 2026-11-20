@@ -146,7 +146,7 @@ async def test_q_de_un_solo_guion_bajo_no_es_comodin(
 
 
 async def test_filtra_por_rol(
-    session: AsyncSession, usuario_real: CrearUsuario, reloj: FrozenClock
+    session: AsyncSession, usuario_real: CrearUsuario, reloj: FrozenClock, bus_listo: object
 ) -> None:
     tag = etiqueta()
     admin = await usuario_real("admin", email=_correo("admin", tag))
@@ -154,7 +154,10 @@ async def test_filtra_por_rol(
     socio = await usuario_real("member", email=_correo("socio", tag))
     assert [f.id for f in (await _lista(session, q=tag, role="admin")).items] == [admin.id]
     assert [f.id for f in (await _lista(session, q=tag, role="coach")).items] == [coach.id]
-    assert [f.id for f in (await _lista(session, q=tag, role="member")).items] == [socio.id]
+    # A2: `q` de una cuenta member solo por el correo completo.
+    assert [
+        f.id for f in (await _lista(session, q=_correo("socio", tag), role="member")).items
+    ] == [socio.id]
 
 
 async def test_sin_status_excluye_borrados_y_con_status_usa_los_cinco_estados(

@@ -101,10 +101,11 @@ async def test_el_rol_member_recibe_403(
     bus_listo: Keyring,
 ) -> None:
     socio = await usuario_real("member")
+    antes = await cuantos_socios(session)  # la cuenta member trae su propio socio vivo (S10-A4)
     r = await app_http.post(MEMBERS, json=cuerpo(), headers=cabeceras(socio))
     assert r.status_code == 403, r.text
     assert r.json()["error"]["code"] == "forbidden"
-    assert await cuantos_socios(session) == 0
+    assert await cuantos_socios(session) == antes
 
 
 async def test_sin_token_recibe_401(

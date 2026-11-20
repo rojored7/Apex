@@ -178,6 +178,7 @@ async def test_as_de_un_usuario_que_no_es_admin_sale_con_2_y_no_escribe(
     await _con_franja(fabrica)
     async with fabrica() as sesion:
         otro = await make_user(sesion, role=rol, password=CLAVE_PRUEBA)
-    r = _correr(settings_prueba, monkeypatch, "--as", otro.email)
+    correo = otro.email or otro.login_email_claro  # type: ignore[attr-defined]  # member: sin correo en claro (A2)
+    r = _correr(settings_prueba, monkeypatch, "--as", correo)
     assert r.exit_code == 2, r.output
     assert await _contar(fabrica) == 0

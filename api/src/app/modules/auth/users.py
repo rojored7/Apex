@@ -418,25 +418,9 @@ def _is_email_conflict(error: IntegrityError) -> bool:
     return violated_constraint(error) in (EMAIL_ALIVE_INDEX, EMAIL_IDX_ALIVE_INDEX)
 
 
-async def create_user(
-    session: AsyncSession,
-    *,
-    email: str,
-    role: StaffRole,
-    by: UUID,
-    front_base_url: str,
-    settings: Settings | None = None,
-) -> CreateUserOut:
-    """US-047 (L-2): admin o coach sin hash (`pending_activation`), token `activate` de 72 h y
-    `activation_url`, que viaja una sola vez y nunca se registra. El correo de una cuenta viva
-    da `EmailTaken`; la carrera la decide `uq_users_email_alive` dentro de un savepoint.
-
-    S5-B9 (US-131, S5-D37): con `settings` envía el correo de activación (SMTP y canal
-    habilitados) y devuelve `email_sent`; sin `settings` (CLI, pruebas de v0.1) nunca envía."""
-    correo = normalize_login_email(email)
-    existente = await id_taken_by(session, correo)
-    if existente is not None:
-        raise EmailTaken(field="email", existing_id=existente)
+async def _insert_staff_user(session: AsyncSession, correo: str, role: StaffRole, by: UUID) -> User:
+    """Alta de la cuenta sin hash: un savepoint decide la carrera por `uq_users_email_alive`
+    (`EmailTaken` con el ganador)."""
     usuario = User(
         email=correo,
         password_hash=None,
@@ -455,6 +439,31 @@ async def create_user(
             raise
         ganador = await _alive_user_id(session, correo)
         raise EmailTaken(field="email", existing_id=ganador) from None
+    return usuario
+
+
+async def create_user(
+    session: AsyncSession,
+    *,
+    email: str,
+    role: StaffRole,
+    by: UUID,
+    front_base_url: str,
+    settings: Settings | None = None,
+) -> CreateUserOut:
+    """US-047 (L-2): admin o coach sin hash (`pending_activation`), token `activate` de 72 h y
+    `activation_url`, que viaja una sola vez y nunca se registra. El correo de una cuenta viva
+    da `EmailTaken`; la carrera la decide `uq_users_email_alive` dentro de un savepoint.
+
+    S5-B9 (US-131, S5-D37): con `settings` envía el correo de activación (SMTP y canal
+    habilitados) y devuelve `email_sent`; sin `settings` (CLI, pruebas de v0.1) nunca envía. Si
+    envía, confirma la transacción por su cuenta antes del SMTP (S10-A4): no se compone con otras
+    escrituras en la misma transacción."""
+    correo = normalize_login_email(email)
+    existente = await id_taken_by(session, correo)
+    if existente is not None:
+        raise EmailTaken(field="email", existing_id=existente)
+    usuario = await _insert_staff_user(session, correo, role, by)
     # S5-D239: la configuración se lee ANTES del token y sin `except`: un error de base se propaga.
     remitente = await mail_texts.email_sender_name(session, settings) if settings else None
     now = current_clock().now_utc()
@@ -462,12 +471,20 @@ async def create_user(
     await events.emit(UserCreated(user_id=usuario.id, role=role, by=by), session)
     logger.info("cuenta creada", extra={"user_id": str(usuario.id), "role": role})
     url = rules.activation_url(front_base_url, claro)
-    return CreateUserOut(
+    salida = CreateUserOut(
         user=rules.user_out(usuario),
         activation_url=url,
         expires_at=fila.expires_at,
-        email_sent=await send_activation_mail(settings, remitente, to=correo, url=url),
+        email_sent=False,
     )
+    if settings is None or remitente is None:
+        return salida
+    # S10-A4: el alta (cuenta, token, auditoría) se confirma ANTES del envío: se suelta el candado
+    # por correo y un SMTP lento (tope `AUTH_MAIL_TIMEOUT_S`) no lo retiene. Tras el commit solo
+    # se toca la red; `shield` deja terminar el envío si el cliente corta la conexión.
+    await session.commit()
+    enviado = await asyncio.shield(send_activation_mail(settings, remitente, to=correo, url=url))
+    return salida.model_copy(update={"email_sent": enviado})
 
 
 async def send_activation_mail(

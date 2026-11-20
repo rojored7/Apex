@@ -29,8 +29,8 @@ from tests.architecture._routes import roles_de
 
 API: Final = "/api/v1"
 ME_PREFIX: Final = f"{API}/me"
-# Cada slice de `/me/*` suma aquí su ruta (21 al cierre del sprint). Vacía en W0-3.
-ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset()
+# Cada slice de `/me/*` suma aquí su ruta (21 al cierre del sprint). A4: `POST /me/password`.
+ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset({("POST", f"{API}/me/password")})
 # Rutas fuera de `/me` que hoy admiten `member`: la sesión propia (S2-B3, allow_pending_password).
 MEMBER_FUERA_DE_ME: Final[frozenset[tuple[str, str]]] = frozenset(
     {("GET", f"{API}/auth/me"), ("POST", f"{API}/auth/me/password")}

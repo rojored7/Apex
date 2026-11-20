@@ -202,3 +202,25 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - Verde: `create_portal_account` guarda `user_id` y `expires_at`, hace `await session.commit()` (cuenta, token, auditoría y `UserCreated`) y solo después envía el correo; tras el commit no toca la sesión. El `commit` final de `get_session` queda sin efecto. Contrato intacto: `email_sent` y `activation_url` nulo solo si el correo salió. Si el envío falla, la cuenta ya existe y el enlace viaja en la respuesta.
 - Revisión `security-reviewer` del cambio: sin CRITICAL ni HIGH. MEDIUM (un `CancelledError` durante el SMTP pierde el enlace): corregido con `asyncio.shield`. LOW: docstring avisa que confirma por su cuenta (corregido); el parche de la prueba depende de llamar `users.send_activation_mail` por atributo (anotado en la prueba).
 - DEUDA con dueño (decide el coordinador): `users.create_user` (alta del personal) y `links.resend_link` envían el correo dentro de la transacción con los candados del correo/cuenta retenidos hasta el commit (S5-D238, tope 15 s). No se tocaron en este slice.
+
+## S10-A4 · Sesión del socio, baja que revoca y alias de contraseña (US-186; US-192 CA7; S10-D27; M-1, M-10; 2026-11-20)
+
+### Rojo
+- `test_member_principal.py` (9), `test_router_me_password.py` (7), `test_mail_outside_locks.py` (2, deuda de A3), `test_member_forbidden_in_panel.py` (viva, ya verde: nada del panel admite `member`). 15 failed: el socio de baja seguía entrando, `/me/password` 404, el alta y el reenvío retenían candados durante el SMTP (`DBAPIError` por `FOR UPDATE NOWAIT`).
+
+### Verde
+- `member_port.account_member_is_alive`: `account_member_is_alive(session, role, member_id)`; admin y coach no consultan el puerto; sin puerto falla cerrado.
+- `sessions.py`: `load_active_principal` da `None`; `login` trata al socio de baja como cuenta inexistente (argon2 ficticio, sin contar fallo); `refresh` 401 con cookie borrada.
+- `links.reset`: socio de baja consume el token (cierra los demás, `commit_failure`), no fija contraseña, `InvalidToken`.
+- `members.deactivate` YA llamaba a `revoke_sessions_for_member` (A1, `changes.py`): el revisor lo dio por faltante; lo prueba `test_reactivar_al_socio_no_revive_la_sesion...`. `members/service.py` sin cambios (766 líneas).
+- `router.py`: `POST /me/password` (`OwnerDep`) y `POST /auth/me/password` llaman `enforce_user_limit("password-change")` en la ruta; el IP `change-password` y el de fallos siguen. `/me/password` no admite `must_change_password` (un socio nunca lo tiene: sin contraseña puesta por admin).
+- Deuda de A3: `users.create_user` y `links.resend_link` confirman y luego envían con `asyncio.shield`; solo confirman si van a enviar (sin `settings` o sin canal nada cambia). `_insert_staff_user` extraído (límite de 50 líneas).
+- Pruebas: `make_user(role="member")` crea un socio vivo sintético; `test_principal_loader` y `members/test_router_create` ajustados; `ME_ROUTES`, `CON_LIMITE`, catálogo (`password-change` sale de las claves sin ruta) y `test_kiosk_routes` (12 rutas; `/me/password` en SENSIBLES). `docs/openapi.json` y `types.ts` regenerados (solo altas).
+
+### Revisión `security-reviewer`: sin CRITICAL
+- HIGH (baja no revoca): falso positivo, ver arriba. MEDIUM tiempo de `login` (una consulta extra): aceptado, los fallos ya esperan el piso `min_duration_ms`. MEDIUM tiempo de `reset` de socio de baja: aceptado (exige poseer el token). MEDIUM `/me/password` sin contraseña pendiente: intencional. LOW tarea protegida por `shield` sin observar al cancelar: aceptado (inofensivo).
+
+### Gates y arrastre
+- Pruebas de los demás módulos tras el cambio de `make_user` (socio vivo): `athletes classes` 1137 passed; `results wods payments memberships` 1680; `tests/auth` completo y `cli`/`attachments` verdes salvo lo anotado. Ajustadas por la fábrica o por A2: `test_kiosk` (socio real), `test_list_users::test_filtra_por_rol` (correo completo + bus), `test_auth_schema`, `test_generate_sessions_cli[member]` (correo de una cuenta member), `members/test_router_create`.
+- FALLAS ANTERIORES A ESTE SLICE (de A2, sin tocar aquí): `tests/cli/test_cli_base.py` (`cli_base.py` 213 > 200 líneas; `cli_ops/accounts.py` 157 > 150). Dueño: coordinador; no se tocaron.
+- Sello: `slice-gate.sh auth` con `test_member_principal`, `test_router_me_password`, `test_mail_outside_locks`.

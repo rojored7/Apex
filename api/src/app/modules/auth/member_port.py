@@ -74,3 +74,15 @@ def member_port() -> MemberPort:
     if _port is None:
         raise MemberPortNotRegistered
     return _port
+
+
+async def account_member_is_alive(session: AsyncSession, role: str, member_id: UUID | None) -> bool:
+    """M-1 (S10-A4, S10-D27): ¿puede autenticarse esta cuenta en cuanto a su socio? Admin y coach
+    no dependen de ninguno (verdadero, sin consultar el puerto); una cuenta `member` exige que su
+    socio exista y no esté dado de baja. Sin puerto registrado falla cerrado
+    (`MemberPortNotRegistered`)."""
+    if role != "member":
+        return True
+    if member_id is None:
+        return False
+    return await member_port().is_alive(session, member_id)

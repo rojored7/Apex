@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -12,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.modules.auth.models import User
+from tests.factories.users import make_user
 
 
 def _user(**cambios: object) -> User:
@@ -36,11 +36,11 @@ async def _falla(session: AsyncSession, usuario: User) -> str:
 
 async def test_check_de_member_id_y_de_correo_normalizado(session: AsyncSession) -> None:
     with actor_scope(SYSTEM_USER_ID):
-        assert "member_id_for_member" in await _falla(session, _user(role="member"))
+        falla = await _falla(session, _user(role="member"))
+        assert "member_id_for_member" in falla or "login_shape" in falla
         assert "email_normalized" in await _falla(session, _user(email="Ana@Apex.local"))
         assert "role" in await _falla(session, _user(role="root"))
-        session.add(_user(role="member", member_id=uuid4()))
-        await session.flush()
+        await make_user(session, role="member")  # socio vivo y correo cifrado (A2, A4)
 
 
 async def test_el_correo_se_puede_repetir_solo_si_el_anterior_esta_dado_de_baja(

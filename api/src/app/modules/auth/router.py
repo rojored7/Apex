@@ -8,6 +8,7 @@ decorador (S2-D3).
   ignora.
 - `POST /auth/logout` (público, por la cookie; H-1): `rate_limit("logout")`,
   `require_same_origin`; siempre 204 y siempre borra la cookie.
+- `POST /me/password` (S10-A4): alias de `POST /auth/me/password` solo para `member`.
 - `GET /auth/me` y `POST /auth/me/password` (S2-B3; los tres roles con
   `allow_pending_password=True`, `no_store`): el segundo responde 200 `AccessTokenOut` con un
   access nuevo (S2-D37) y lee la cookie `apex_refresh` para dejar viva esa sesión.
@@ -42,6 +43,7 @@ from typing import Annotated, Final
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.db import SessionDep, get_sessionmaker
@@ -49,7 +51,7 @@ from app.core.errors import responses_for
 from app.core.http import no_store
 from app.core.pagination import Page, PageParams, SearchQuery
 from app.core.ratelimit import client_ip, enforce_user_limit, rate_limit
-from app.core.security import Principal, require_role
+from app.core.security import OwnerDep, Principal, require_role
 from app.modules.auth import rules, service
 from app.modules.auth.cookies import (
     clear_cookie_header,
@@ -242,9 +244,36 @@ async def exit_kiosk(
 async def change_password(
     body: ChangePasswordIn, request: Request, principal: Pending, session: Session
 ) -> AccessTokenOut:
+    await enforce_user_limit(request, "password-change", principal.user_id)  # M-10 (S10-A4)
+    return await _change_password(body, request, principal.user_id, session)
+
+
+@router.post(
+    "/me/password",
+    response_model=AccessTokenOut,
+    responses=responses_for(401, 403, 422, 429),
+    dependencies=[
+        Depends(rate_limit("change-password", CHANGE_PASSWORD_IP_LIMIT)),
+        Depends(no_store),
+    ],
+)
+async def change_my_password(
+    body: ChangePasswordIn, request: Request, owner: OwnerDep, session: Session
+) -> AccessTokenOut:
+    """Alias de `POST /auth/me/password` para el portal del socio (S10-D27): la misma función,
+    solo con rol `member` (`require_member`)."""
+    await enforce_user_limit(request, "password-change", owner.user_id)  # M-10 (S10-A4)
+    return await _change_password(body, request, owner.user_id, session)
+
+
+async def _change_password(
+    body: ChangePasswordIn, request: Request, user_id: UUID, session: AsyncSession
+) -> AccessTokenOut:
+    """El cambio de contraseña de las dos rutas. La cubeta por usuario `password-change` (5 cada 15
+    minutos, M-10) la cuenta cada ruta antes de llamar aquí: cubre TODOS los intentos."""
     return await service.change_password(
         session,
-        principal.user_id,
+        user_id,
         body.current_password.get_secret_value(),
         body.new_password.get_secret_value(),
         current_refresh=read_refresh_cookie(request),

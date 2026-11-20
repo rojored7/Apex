@@ -50,6 +50,7 @@ METODOS = frozenset({"get", "post", "put", "patch", "delete"})
 # (`POST /movements`) y B1 la segunda (`PUT /results`).
 # S9-D17 (S9-W0-2): `athletes-write` se registró sin ruta; S9-A1 la saca con
 # `POST /athletes/{member_id}/metrics` y el catálogo entero vuelve a tener ruta.
+# S10-A4: `password-change` salió con `POST /me/password` y `POST /auth/me/password`.
 # S10-D43 (S10-W0-2): las ocho del portal se registran sin ruta; cada una sale en el slice de su
 # primera ruta (P-CAT 8).
 CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset(
@@ -61,7 +62,6 @@ CLAVES_SIN_RUTA_TODAVIA: frozenset[str] = frozenset(
         "portal-reveal-day",
         "portal-receipt",
         "portal-receipt-day",
-        "password-change",
     }
 )
 
@@ -297,6 +297,8 @@ def test_las_rutas_con_enforce_user_limit_son_con_limite_menos_auth() -> None:
         for metodo, ruta in CON_LIMITE
         if not ruta.startswith(f"{API_PREFIX}/auth/") and (metodo, ruta) not in sin_usuario
     }
+    # S10-A4 (M-10): `POST /auth/me/password` también consume `password-change` por usuario.
+    esperadas.add(("post", f"{API_PREFIX}/auth/me/password"))
     assert _routers().rutas == esperadas
 
 
@@ -677,7 +679,8 @@ def test_las_ocho_cubetas_del_portal_estan_en_el_catalogo_y_sin_ruta_todavia() -
         "password-change": (5, 900),
     }
     assert {k: USER_LIMITS.get(k) for k in esperadas} == esperadas
-    assert set(esperadas) == CLAVES_SIN_RUTA_TODAVIA
+    # S10-A4: `password-change` ya tiene ruta (`POST /me/password` y `POST /auth/me/password`).
+    assert set(esperadas) - {"password-change"} == CLAVES_SIN_RUTA_TODAVIA
     assert len(USER_LIMITS) == 36
     usuario = [n for n in Settings.model_fields if n.startswith("USER_") and "_LIMIT_PER_" in n]
     assert len(usuario) == 35, usuario

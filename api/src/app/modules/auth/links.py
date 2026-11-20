@@ -21,6 +21,7 @@ import time
 import weakref
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Final, Literal
 from uuid import UUID
 
@@ -32,7 +33,7 @@ from app.core import events, ratelimit
 from app.core.clock import current_clock
 from app.core.config import Settings
 from app.core.context import actor_scope
-from app.core.mail import mail_configured, send_mail
+from app.core.mail import MailMessage, mail_configured, send_mail
 from app.core.security import (
     TokenInvalid,
     hash_opaque_token,
@@ -47,6 +48,7 @@ from app.modules.auth.exceptions import (
     InvalidToken,
     UserNotEligible,
 )
+from app.modules.auth.member_port import account_member_is_alive
 from app.modules.auth.models import OneTimeToken, User
 from app.modules.auth.rules import (
     AuthPolicy,
@@ -119,6 +121,19 @@ async def _locked_one_time_token(
     return fila, usuario
 
 
+async def _consume_for_dead_member(
+    session: AsyncSession, fila: OneTimeToken, usuario: User, now: datetime
+) -> None:
+    """M-1 (S10-A4): el enlace de una cuenta cuyo socio está de baja se consume (nadie lo reusa si
+    se reactiva) sin fijar contraseña ni abrir sesión, y el efecto sobrevive al 4xx."""
+    with actor_scope(usuario.id):
+        fila.used_at = now
+        await session.flush()
+        await tokens.close_open_one_time_tokens(session, usuario.id, now=now)
+        await tokens.commit_failure(session)
+    logger.info("enlace de un socio de baja consumido", extra={"user_id": str(usuario.id)})
+
+
 async def reset(session: AsyncSession, token: str, new_password: str) -> None:
     """US-048 (blueprint S2-B4, decisión 7; H-3, S2-D37, S2-D40, L-13): token con `FOR
     UPDATE` (`InvalidToken`), política con `field="new_password"`, hash nuevo y token usado
@@ -131,6 +146,9 @@ async def reset(session: AsyncSession, token: str, new_password: str) -> None:
         logger.info("enlace de un solo uso rechazado")
         raise InvalidToken()
     fila, usuario = encontrado
+    if not await account_member_is_alive(session, usuario.role, usuario.member_id):
+        await _consume_for_dead_member(session, fila, usuario, now)
+        raise InvalidToken()
     rules.validate_password_policy(new_password, field="new_password")
     nuevo_hash = await anyio.to_thread.run_sync(hash_password, new_password)
     via: Literal["activate", "reset"] = "activate" if fila.purpose == "activate" else "reset"
@@ -332,7 +350,9 @@ async def resend_link(
     """US-052 (blueprint S2-B4; L-13): `UserNotFound` para el técnico o un id inexistente;
     `UserNotEligible` si está bloqueado o borrado, si es la cuenta de `by` o si es otro admin
     activo con contraseña; si no, `issue_one_time_token` del propósito de `link_purpose_for`
-    y `IssuedLinkOut` con `url = <front_base_url sin barra final>/restablecer/<token>`."""
+    y `IssuedLinkOut` con `url = <front_base_url sin barra final>/restablecer/<token>`. Con envío,
+    confirma la transacción por su cuenta antes del SMTP (S10-A4): no se compone con otras
+    escrituras en la misma transacción."""
     usuario = await tokens.get_alive_or_404(session, user_id, include_deleted=True, for_update=True)
     _ensure_link_eligible(usuario)
     if usuario.id == by or is_active_admin(usuario):
@@ -342,20 +362,32 @@ async def resend_link(
     # S5-D239: la configuración se lee ANTES del token y sin `except`: un error de base se propaga.
     remitente = await mail_texts.email_sender_name(session, settings) if settings else None
     emitido = await _issue_link_for(session, usuario, by=by, front_base_url=front_base_url)
-    enviado = await _send_link_mail(settings, remitente, user=usuario, issued=emitido)
+    mensaje = _link_message(settings, remitente, user=usuario, issued=emitido)
+    if mensaje is None or settings is None:
+        return emitido.model_copy(update={"email_sent": False})
+    # El reenvío (token y auditoría) se confirma ANTES del envío: así se suelta la fila del
+    # usuario (`FOR UPDATE`) y un SMTP lento (tope `AUTH_MAIL_TIMEOUT_S`) no la retiene. Tras el
+    # commit solo se toca la red. `shield`: si el cliente corta durante el SMTP, el envío termina.
+    await session.commit()
+    enviado = await asyncio.shield(_deliver_link_mail(settings, mensaje))
     return emitido.model_copy(update={"email_sent": enviado})
 
 
-async def _send_link_mail(
+def _link_message(
     settings: Settings | None, remitente: str | None, *, user: User, issued: IssuedLinkOut
-) -> bool:
-    """S5-B9 (D37): el correo del enlace reenviado; falso sin `settings`, SMTP o canal
-    (`remitente` nulo) o si el envío falla o pasa de `AUTH_MAIL_TIMEOUT_S` (S5-D238). Solo el
-    envío va en el `except` (S5-D239) y registra solo el tipo (M-7d)."""
+) -> MailMessage | None:
+    """S5-B9 (D37): el correo del enlace reenviado, armado DENTRO de la transacción (el
+    descifrado del correo del socio deja su rastro `auth_link`); `None` sin `settings`, SMTP o
+    canal (`remitente` nulo)."""
     if settings is None or remitente is None:
-        return False
+        return None
     to = login_email.destination(user)  # S10-D26: `auth_link` si es una cuenta `member`
-    mensaje = mail_texts.account_message(issued.purpose, to=to, url=issued.url, sender=remitente)
+    return mail_texts.account_message(issued.purpose, to=to, url=issued.url, sender=remitente)
+
+
+async def _deliver_link_mail(settings: Settings, mensaje: MailMessage) -> bool:
+    """El envío: falso si falla o pasa de `AUTH_MAIL_TIMEOUT_S` (S5-D238). Solo el envío va en el
+    `except` (S5-D239) y registra solo el tipo (M-7d)."""
     try:
         async with asyncio.timeout(AUTH_MAIL_TIMEOUT_S):
             return (await send_mail(settings, mensaje)).ok

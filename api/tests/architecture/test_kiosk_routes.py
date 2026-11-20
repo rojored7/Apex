@@ -42,6 +42,7 @@ SENSIBLES = frozenset(
         ("GET", f"{API}/audit"),
         ("GET", f"{API}/crypto/keys"),
         ("POST", f"{API}/auth/me/password"),
+        ("POST", f"{API}/me/password"),
         ("POST", f"{API}/memberships/{{membership_id}}/payments"),
     }
 )

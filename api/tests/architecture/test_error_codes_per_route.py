@@ -30,6 +30,7 @@ CON_LIMITE = {
     ("post", "/api/v1/auth/forgot"),
     ("post", "/api/v1/auth/reset"),
     ("post", "/api/v1/auth/me/password"),
+    ("post", "/api/v1/me/password"),  # S10-A4: alias para `member`, cubeta `password-change`
     # S7-C4 (S7-D41): entrar al quiosco (por IP) y salir con la contraseña (tope por usuario).
     ("post", "/api/v1/auth/kiosk"),
     ("post", "/api/v1/auth/kiosk/exit"),

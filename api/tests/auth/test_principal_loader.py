@@ -11,6 +11,8 @@ from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.security import Principal, get_principal_loader
 from app.modules.auth.models import User
 from app.modules.auth.service import load_active_principal
+from tests.conftest import CLAVE_PRUEBA
+from tests.factories.users import make_user
 
 
 def _user(**cambios: object) -> User:
@@ -26,14 +28,14 @@ def _user(**cambios: object) -> User:
 
 
 async def test_activo_devuelve_principal_y_los_demas_none(session: AsyncSession) -> None:
-    socio = uuid4()
+    activo = await make_user(session, role="member", password=CLAVE_PRUEBA)  # socio vivo (S10-A4)
+    socio = activo.member_id
     with actor_scope(SYSTEM_USER_ID):
-        activo = _user(role="member", member_id=socio)
         inactivo = _user(is_active=False)
         bloqueado = _user(locked_at=datetime(2026, 1, 1, tzinfo=UTC))
         baja = _user(deleted_at=datetime(2026, 1, 1, tzinfo=UTC))
         sin_clave = _user(password_hash=None)
-        session.add_all([activo, inactivo, bloqueado, baja, sin_clave])
+        session.add_all([inactivo, bloqueado, baja, sin_clave])
         await session.flush()
     assert await load_active_principal(session, activo.id) == Principal(activo.id, "member", socio)
     for usuario in (inactivo, bloqueado, baja, sin_clave):

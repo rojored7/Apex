@@ -16,6 +16,7 @@ from app.core.clock import current_clock
 from app.core.errors import UnauthorizedError
 from app.core.pagination import Page, PageParams
 from app.core.security import MemberSession
+from app.modules.athletes import service as athletes_service
 from app.modules.members import service as members_service
 from app.modules.memberships import service as memberships_service
 from app.modules.payments import service as payments_service
@@ -23,7 +24,14 @@ from app.modules.payments.schemas import PaymentMethodOut
 from app.modules.portal import summary
 from app.modules.portal.schemas import (
     PAYMENT_METHOD_STATUSES,
+    MeAttemptOut,
+    MeBenchmarkRowOut,
+    MeBenchmarkSeriesOut,
     MePaymentOut,
+    MeRecordKind,
+    MeRecordOut,
+    MeRmOut,
+    MeScoreOut,
     MeSummaryOut,
     MeWodMovementOut,
     MeWodOut,
@@ -119,4 +127,73 @@ async def wod_today(session: AsyncSession, owner: MemberSession) -> MeWodOut | N
             )
             for m in wod.movements
         ],
+    )
+
+
+async def records_page(
+    session: AsyncSession, owner: MemberSession, kind: MeRecordKind | None, page: PageParams
+) -> Page[MeRecordOut]:
+    """Los récords vigentes del socio (nunca invalidados), sin quién los registró."""
+    propios = await athletes_service.list_records(
+        session, owner.member_id, page, kind=kind, include_invalidated=False
+    )
+    return Page[MeRecordOut](
+        items=[
+            MeRecordOut(**r.model_dump(include=set(MeRecordOut.model_fields)))
+            for r in propios.items
+        ],
+        total=propios.total,
+        limit=propios.limit,
+        offset=propios.offset,
+    )
+
+
+async def rms_page(session: AsyncSession, owner: MemberSession, page: PageParams) -> Page[MeRmOut]:
+    """Un RM vigente por movimiento del socio."""
+    propios = await athletes_service.list_rms(session, owner.member_id, page)
+    return Page[MeRmOut](
+        items=[MeRmOut(**r.model_dump(include=set(MeRmOut.model_fields))) for r in propios.items],
+        total=propios.total,
+        limit=propios.limit,
+        offset=propios.offset,
+    )
+
+
+async def benchmarks_page(
+    session: AsyncSession, owner: MemberSession, page: PageParams
+) -> Page[MeBenchmarkRowOut]:
+    """Los benchmarks con intentos vigentes y validados del socio."""
+    propios = await athletes_service.list_benchmarks(session, owner.member_id, page)
+    return Page[MeBenchmarkRowOut](
+        items=[
+            MeBenchmarkRowOut(
+                benchmark_id=f.benchmark_id,
+                name=f.name,
+                score_type=f.score_type,
+                attempts=f.attempts,
+                best=MeScoreOut(**f.best.model_dump(include=set(MeScoreOut.model_fields))),
+                last_on=f.last_on,
+            )
+            for f in propios.items
+        ],
+        total=propios.total,
+        limit=propios.limit,
+        offset=propios.offset,
+    )
+
+
+async def benchmark_series(
+    session: AsyncSession, owner: MemberSession, benchmark_id: UUID
+) -> MeBenchmarkSeriesOut:
+    """La serie propia de un benchmark; inexistente: 404 `benchmark_not_found`."""
+    serie = await athletes_service.benchmark_series(session, owner.member_id, benchmark_id)
+    return MeBenchmarkSeriesOut(
+        benchmark_id=serie.benchmark_id,
+        name=serie.name,
+        score_type=serie.score_type,
+        attempts=[
+            MeAttemptOut(**a.model_dump(include=set(MeAttemptOut.model_fields)))
+            for a in serie.attempts
+        ],
+        truncated=serie.truncated,
     )

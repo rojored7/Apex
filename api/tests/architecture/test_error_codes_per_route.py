@@ -37,6 +37,11 @@ CON_LIMITE = {
     # S10-B2 (US-188): pagos del socio (`portal-read`) y su recibo (`portal-receipt*`).
     ("get", "/api/v1/me/payments"),
     ("get", "/api/v1/me/payments/{payment_id}/receipt.pdf"),
+    # S10-B3 (US-191 CA1): progreso del socio, cubeta `portal-read`.
+    ("get", "/api/v1/me/records"),
+    ("get", "/api/v1/me/rms"),
+    ("get", "/api/v1/me/benchmarks"),
+    ("get", "/api/v1/me/benchmarks/{benchmark_id}"),
     # S7-C4 (S7-D41): entrar al quiosco (por IP) y salir con la contraseña (tope por usuario).
     ("post", "/api/v1/auth/kiosk"),
     ("post", "/api/v1/auth/kiosk/exit"),

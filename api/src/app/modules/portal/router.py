@@ -6,6 +6,8 @@ cuerpo lo lleva. Todas con `Cache-Control: no-store`.
 - `GET /me/summary`: el inicio (`MeSummaryOut`); cubeta `portal-read`.
 - `GET /me/wod-today`: el WOD de hoy (`MeWodOut`) o `null`; cubeta `portal-read`.
 - `GET /me/payments`: sus pagos paginados con `year` opcional (año civil de Bogotá); `portal-read`.
+- `GET /me/records` (`kind`), `/me/rms`, `/me/benchmarks` y `/me/benchmarks/{benchmark_id}`
+  (S10-B3, US-191 CA1): el progreso propio; `portal-read`; benchmark inexistente 404.
 - `GET /me/payments/{payment_id}/receipt.pdf`: el recibo de un pago propio; `portal-receipt` y
   `portal-receipt-day`. Ajeno, anulado o inexistente: 404 `payment_not_found` sin auditar.
 `GET /wods/today` NO se abre al socio.
@@ -25,7 +27,16 @@ from app.core.pagination import Page, PageParams
 from app.core.ratelimit import enforce_user_limit
 from app.core.security import OwnerDep
 from app.modules.portal import service
-from app.modules.portal.schemas import MePaymentOut, MeSummaryOut, MeWodOut
+from app.modules.portal.schemas import (
+    MeBenchmarkRowOut,
+    MeBenchmarkSeriesOut,
+    MePaymentOut,
+    MeRecordKind,
+    MeRecordOut,
+    MeRmOut,
+    MeSummaryOut,
+    MeWodOut,
+)
 
 router = APIRouter(
     tags=["portal"], dependencies=[Depends(no_store)], responses=responses_for(401, 403, 429)
@@ -84,3 +95,43 @@ async def my_payment_receipt(
             "Cache-Control": NO_STORE,
         },
     )
+
+
+@router.get("/me/records", response_model=Page[MeRecordOut], responses=responses_for(422))
+async def my_records(
+    request: Request,
+    owner: OwnerDep,
+    session: Session,
+    page: Annotated[PageParams, Depends()],
+    kind: MeRecordKind | None = None,
+) -> Page[MeRecordOut]:
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.records_page(session, owner, kind, page)
+
+
+@router.get("/me/rms", response_model=Page[MeRmOut], responses=responses_for(422))
+async def my_rms(
+    request: Request, owner: OwnerDep, session: Session, page: Annotated[PageParams, Depends()]
+) -> Page[MeRmOut]:
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.rms_page(session, owner, page)
+
+
+@router.get("/me/benchmarks", response_model=Page[MeBenchmarkRowOut], responses=responses_for(422))
+async def my_benchmarks(
+    request: Request, owner: OwnerDep, session: Session, page: Annotated[PageParams, Depends()]
+) -> Page[MeBenchmarkRowOut]:
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.benchmarks_page(session, owner, page)
+
+
+@router.get(
+    "/me/benchmarks/{benchmark_id}",
+    response_model=MeBenchmarkSeriesOut,
+    responses=responses_for(404, 422),
+)
+async def my_benchmark_series(
+    request: Request, benchmark_id: UUID, owner: OwnerDep, session: Session
+) -> MeBenchmarkSeriesOut:
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.benchmark_series(session, owner, benchmark_id)

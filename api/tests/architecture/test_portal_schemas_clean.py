@@ -37,12 +37,17 @@ PROHIBIDOS: Final = frozenset(
 PREFIJOS_PROHIBIDOS: Final = ("registered_by", "recorded_by_", "created_by", "updated_by")
 # `recorded_by_me` (S10-B4) es un booleano sobre el propio socio: no delata a nadie.
 PERMITIDOS: Final = frozenset({"recorded_by_me"})
+# `attempts` delata reintentos de envío ajenos; en el progreso (S10-B3) es el número de intentos
+# del propio socio en un benchmark, o la lista de los suyos.
+PERMITIDOS_CALIFICADOS: Final = frozenset(
+    {"MeBenchmarkRowOut.attempts", "MeBenchmarkSeriesOut.attempts"}
+)
 
 
 def _campos_prohibidos(modelo: type[BaseModel]) -> list[str]:
     malos: list[str] = []
     for nombre in modelo.model_fields:
-        if nombre in PERMITIDOS:
+        if nombre in PERMITIDOS or f"{modelo.__name__}.{nombre}" in PERMITIDOS_CALIFICADOS:
             continue
         if (
             nombre in PROHIBIDOS

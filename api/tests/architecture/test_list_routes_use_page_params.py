@@ -43,8 +43,16 @@ RUTAS_SIN_Q_S9: frozenset[str] = frozenset(
 """S9-A1 (US-178): la lista de mediciones de un socio pagina con `limit` y `offset` y filtra por el
 parámetro tipado `include_voided`; no hay texto que buscar (los cuatro campos van cifrados y
 `has_*` no se busca), así que no acepta `q` (exclusión anotada)."""
-RUTAS_SIN_Q_S10: frozenset[str] = frozenset({"GET /api/v1/me/payments"})
-"""S10-B2 (US-188): los pagos del socio paginan y filtran por `year`; no hay texto que buscar."""
+RUTAS_SIN_Q_S10: frozenset[str] = frozenset(
+    {
+        "GET /api/v1/me/payments",
+        "GET /api/v1/me/records",
+        "GET /api/v1/me/rms",
+        "GET /api/v1/me/benchmarks",
+    }
+)
+"""S10-B2/B3 (US-188, US-191): las listas del socio (pagos, récords, RMs, benchmarks) paginan y
+filtran por parámetros tipados; el plan no les da `q`."""
 SIN_Q: frozenset[str] = (
     frozenset({"GET /api/v1/members/{member_id}/attachments"})
     | RUTAS_SIN_Q_S8

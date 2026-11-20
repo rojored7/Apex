@@ -269,3 +269,19 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 
 ### Gates
 - `tests/payments` + `tests/portal`: 650 passed tras la corrección; `tests/architecture`: 972 passed (`test_list_routes_use_page_params` y `test_no_store_routes` ajustados: `/me/payments` sin `q`, dos recibos); `ruff check`, `ruff format --check` y `mypy src` limpios.
+
+## S10-B3 · Progreso del socio: récords, RMs y benchmarks (US-191 CA1; S10-D29; 2026-11-20)
+
+### Rojo
+- `tests/portal/test_router_progress.py` y `test_idor.py`: `GET /api/v1/me/records` daba 404 de ruta (el resto, igual). Arquitectura: `ME_ROUTES` (9), `CON_LIMITE`, `RUTAS_SIN_Q_S10` y la arista `(portal, athletes)`.
+
+### Verde
+- `portal/{router,schemas,service}.py`: `GET /me/records?kind`, `/me/rms`, `/me/benchmarks` y `/me/benchmarks/{benchmark_id}` (`portal-read`, `OwnerDep`, `no_store`). Delegan en `athletes.service` (`list_records` con `include_invalidated=False` fijo, `list_rms`, `list_benchmarks`, `benchmark_series`) con el `member_id` de la sesión; sin cambios en `athletes`. Seis esquemas `Me*` por lista blanca (`model_dump(include=...)`): sin `recorded_by*`, `invalidated_*`, `result_id`, `result_source` ni `source` del intento. Sin `q` (no está en el plan). 404 `benchmark_not_found`; cero filas en `crypto.crypto_ops`.
+- IDOR: el benchmark es de catálogo, así que no entra en `IDS_DE_B` (`RUTAS_DE_CATALOGO`); prueba propia: A pide la serie de un benchmark donde solo B tiene marcas y recibe `[]`.
+- `test_portal_schemas_clean`: `attempts` (campo prohibido por reintentos ajenos) se permite solo calificado en `MeBenchmarkRowOut` y `MeBenchmarkSeriesOut`.
+- `docs/openapi.json` y `types.ts` regenerados (solo altas: 4 rutas, 9 esquemas; verificado comparando el JSON).
+
+### Revisión `security-reviewer`: sin CRITICAL, HIGH ni MEDIUM
+- LOW 2 (`model_dump()` completo en `MeRmOut` y `MeScoreOut`): corregido con `include=`.
+- LOW 1 (`list_records` resuelve nombres del personal y orígenes que el portal descarta, dos consultas extra): aceptado; tocar `athletes` para un flag añade riesgo y no hay fuga; a lo sumo 200 filas por página.
+- LOW 3 (`wod_id`, `is_current` expuestos): decisión de producto (enlace «ver» y marca de vigente); son datos propios.

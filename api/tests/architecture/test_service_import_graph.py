@@ -126,6 +126,8 @@ ALLOWED_EDGES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("payments", "settings"),
         # S10-B1 (S10-D29, S10-D69): `portal` compone, en lectura, a los cinco services dueños
         # del inicio y del WOD de hoy; `athletes` y `notifications` llegan en B3, B4 y D1.
+        # S10-B3 (US-191 CA1): el progreso propio delega en las lecturas de `athletes`.
+        ("portal", "athletes"),
         ("portal", "members"),
         ("portal", "memberships"),
         ("portal", "payments"),

@@ -10,19 +10,25 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests.architecture.test_me_routes_owner_only import ME_ROUTES
 from tests.conftest import Cabeceras
+from tests.factories.results import make_result
+from tests.factories.users import make_user
+from tests.factories.wods import make_benchmark, make_movement, make_wod
 from tests.portal.conftest import DosSocios, Socio
 
 pytestmark = pytest.mark.usefixtures("reloj", "bus_listo")
 
 RUTAS_GET = sorted(ruta for metodo, ruta in ME_ROUTES if metodo == "GET")
-RUTAS_CON_ID = [ruta for ruta in RUTAS_GET if "{" in ruta]
+# Rutas con id de CATÁLOGO (no de un socio): un benchmark existe para todos; lo propio es la serie.
+RUTAS_DE_CATALOGO = {"/api/v1/me/benchmarks/{benchmark_id}"}
+RUTAS_CON_ID = [ruta for ruta in RUTAS_GET if "{" in ruta and ruta not in RUTAS_DE_CATALOGO]
 
 # Cada slice con rutas que llevan id suma aquí cómo sacar el id ajeno de B (p. ej. el recibo).
 IDS_DE_B: dict[str, Callable[[Socio], UUID]] = {
@@ -105,3 +111,24 @@ async def test_el_token_de_un_socio_con_otro_member_id_en_el_claim_no_cambia_de_
     )
     r = await app_http.get("/api/v1/me/summary", headers={"Authorization": f"Bearer {falso}"})
     assert r.status_code == 200 and r.json()["first_name"] == "Ana"
+
+
+async def test_la_serie_de_un_benchmark_de_b_pedida_por_a_no_trae_marcas_de_b(
+    app_http: AsyncClient, cabeceras: Cabeceras, dos_socios: DosSocios, session: AsyncSession
+) -> None:
+    """El benchmark es del catálogo (200), pero la serie sale de la sesión: A no ve las de B."""
+    coach = (await make_user(session, role="coach")).id
+    mov = await make_movement(session, coach, name=f"Mov {uuid4().hex[:6]}", unit="kg")
+    fran = await make_benchmark(session, coach, "Fran IDOR", "time")
+    wod = await make_wod(
+        session, coach, [mov.id], date="2026-10-20", title="Fran IDOR", benchmark_id=str(fran.id)
+    )
+    await make_result(session, coach, wod.id, dos_socios.b.member_id, seconds=432)
+    ruta = f"/api/v1/me/benchmarks/{fran.id}"
+    de_b = await app_http.get(ruta, headers=cabeceras(dos_socios.b.usuario))
+    assert [a["seconds"] for a in de_b.json()["attempts"]] == [432]
+    de_a = await app_http.get(ruta, headers=cabeceras(dos_socios.a.usuario))
+    assert de_a.status_code == 200 and de_a.json()["attempts"] == []
+    assert "432" not in de_a.text
+    lista = await app_http.get("/api/v1/me/benchmarks", headers=cabeceras(dos_socios.a.usuario))
+    assert lista.json()["items"] == []

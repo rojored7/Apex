@@ -112,3 +112,77 @@ class MeWodOut(BaseModel):
     benchmark_id: UUID | None
     benchmark_name: str | None
     movements: list[MeWodMovementOut]
+
+
+# S10-B3 (US-191 CA1): progreso del socio. Proyección campo a campo de las lecturas de `athletes`
+# sin quién registró, invalidación, id de resultado ni origen del intento.
+
+MeRecordKind = Literal["rm", "benchmark"]
+MeLevel = Literal["rx", "rx_plus", "scaled"]
+
+
+class MeRecordOut(BaseModel):
+    """Un récord propio vigente. `is_current`: el mejor de su movimiento o benchmark."""
+
+    id: UUID
+    kind: MeRecordKind
+    movement_id: UUID | None
+    movement_name: str | None
+    benchmark_id: UUID | None
+    benchmark_name: str | None
+    score_type: str | None
+    value_g: int | None
+    level: MeLevel | None
+    seconds: int | None
+    rounds: int | None
+    reps: int | None
+    load_g: int | None
+    capped: bool
+    achieved_on: date
+    source: Literal["manual", "derived"]
+    wod_id: UUID | None
+    is_current: bool
+
+
+class MeRmOut(BaseModel):
+    """El RM vigente de un movimiento (gramos)."""
+
+    movement_id: UUID
+    movement_name: str | None
+    record_id: UUID
+    value_g: int
+    source: Literal["manual", "derived"]
+    achieved_on: date
+
+
+class MeScoreOut(BaseModel):
+    level: MeLevel
+    seconds: int | None
+    rounds: int | None
+    reps: int | None
+    load_g: int | None
+    capped: bool
+
+
+class MeBenchmarkRowOut(BaseModel):
+    benchmark_id: UUID
+    name: str
+    score_type: str
+    attempts: int
+    best: MeScoreOut
+    last_on: date
+
+
+class MeAttemptOut(MeScoreOut):
+    wod_id: UUID
+    wod_date: date
+    is_best: bool
+    level_changed: bool
+
+
+class MeBenchmarkSeriesOut(BaseModel):
+    benchmark_id: UUID
+    name: str
+    score_type: str
+    attempts: list[MeAttemptOut]
+    truncated: bool

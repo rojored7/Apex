@@ -213,7 +213,7 @@ export interface ResultRowFixture {
   capped: boolean;
   is_current: boolean;
   status: "validated" | "pending" | "voided";
-  source: "desk" | "kiosk";
+  source: "desk" | "kiosk" | "portal";
   recorded_by: string;
   recorded_by_name: string | null;
   created_at: string;

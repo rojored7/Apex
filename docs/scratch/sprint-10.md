@@ -314,3 +314,28 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
   - las siete lecturas `/me/*` (summary, wod-today, payments, records, rms, benchmarks, metrics): admin 403 y anónimo 401;
   - `POST /me/password` con admin: 403.
   - La sesión de un socio de verdad se prueba en V5 (E2E de activación y las cinco pestañas).
+
+## S10-C1 · Envío de resultados del socio (US-189; `0047`; S10-D32; 2026-11-20)
+
+### Rojo (medido sobre stubs `NotImplementedError`)
+- `tests/migrations/test_0047_results_source_portal.py`: `CommandError: Can't locate revision identified by '0047_results_source_portal'` (1 falla y 9 errores de fixture, que exigen la revisión).
+- `tests/results/test_can_submit_pure.py`: 7 fallas, `NotImplementedError` (`can_submit`).
+- `tests/results/test_submit_service.py`: 19 fallas, `NotImplementedError` (`submit`).
+- `tests/portal/test_router_results.py` (11) y `test_idor.py` (3, la ruta `/me/results` parametrizada y la prueba nueva): error inesperado 500 por `NotImplementedError`.
+- Total del Rojo: 40 fallas y 9 errores; 26 pruebas ya en verde (esquemas, catálogos y rutas de otros slices).
+
+### Verde
+- `0047_results_source_portal`: `ck_wod_results_source` admite `portal`; sin columnas, sin grants (los `UPDATE (validated_*)` son de `0048`, S10-D32). `downgrade` aborta con filas `portal`. Sin volcado previo (el plan solo lo pide antes de 0045, 0049, 0052, 0053 y 0054).
+- `results`: `rules.can_submit` (0 a 7 días), `SubmitIn` (`extra="forbid"`, sin `member_id`, `session_id` ni `supersedes_id`), `ResultSource` con `portal`, `submit.py` (reutiliza `_checked_targets`, `_current` e `_insert` de `record.py`; nace `pending`; 409 `result_exists` sin id; emite solo `WodResultRecorded`) y `service.submit_result`.
+- `portal`: `GET /me/results` (`portal-read`, `benchmark`) y `POST /me/results` (`portal-write` y `portal-write-day`), `MeResultRow` sin quién registró, sin clase ni origen.
+- Catálogos: `ME_ROUTES`, `CON_LIMITE`, `RUTAS_SIN_Q_S10`, `PRIVATE_HELPERS["results"]` suma `submit`.
+- Contrato: `docs/openapi.json` (idéntico en dos corridas; solo altas y el valor `portal` en tres enumeraciones `source`) y `web/src/core/api/types.ts`. Front en el mismo checkpoint (P-API 6): `z.enum([... "portal"])` en `athletes/schemas.ts`, `results/schemas.ts`, `shared/data/results.ts`; `recordFormat.ts`, `MemberResultsTab.tsx` («Desde el portal») y los tipos de `web/src/test`.
+- Desviaciones anotadas: `WodNotScored` sigue en 422 (el blueprint decía 409; no se cambia el código de hoy); el plan nombra `results.service.submit`, se exporta como `submit_result`.
+
+### Revisiones
+- `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM (`ADD CONSTRAINT` valida bajo ACCESS EXCLUSIVE): NO es defecto, volumen de un gimnasio y `NOT VALID` no ayuda en el `downgrade`; comentario de decisión en la migración. LOW: `pytest.raises` afinado con `match=ck_wod_results_source`; docstring de `0036` es histórico.
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM (la carrera del único parcial devolvía `existing_id`): corregido, `submit` relanza `ResultExists(None)`. LOW 5 (`_visible_status` mostraba cualquier estado como validado): corregido, falla con otro estado. LOW 2 y 3 (WOD sin borrador y códigos 404/422/409 distintos): aceptados, los WOD no tienen estado borrador y son visibles a todo socio con `/me/wod-today`. LOW 4 (título vacío si el WOD desapareció): aceptado, no ocurre sin borrado físico.
+
+### Gates (sobre el árbol de trabajo, `TEST_DATABASE_URL` de `apex_test`)
+- `tests/results` 226, `tests/portal` 107, `tests/migrations` 1.487 y `tests/architecture` 977 pasan; tras las correcciones de la revisión, 75 de las pruebas del slice vuelven a pasar. `ruff check`, `ruff format --check` y `mypy src` limpios; `tsc --noEmit` limpio y vitest de `results/tabs` en verde.
+- P-MIG: `apex-db-1` migrada por el arranque del api a `0047_results_source_portal (head)`; `/health` con `migrations ok` y `crypto ok`; bandera quitada. Sin `downgrade` ni volcado (no pedidos; no hay filas `portal`).

@@ -1,11 +1,12 @@
 """Tabla `results.wod_results` (S8-B1, US-169; migraciones `0036` y `0037`; S8-D10, S8-D35, S8-D41).
 
 El resultado de un socio en un WOD. `wod_id`, `member_id` y `session_id` van sin FK entre esquemas.
-Las cargas son gramos enteros (`load_g`, S8-D41). `source` (`desk|kiosk`) y las marcas no cambian
-nunca; solo `status` (`pending` a `validated`), `is_current` (`true` a `false`) y `updated_at`, y la
-base lo hace cumplir (`0037`). Un admin puede anular un resultado vigente y validado (S8-D46 b,
-`0040`): `status = voided`, `is_current = false`, con `voided_by`, `voided_at` y `void_reason`, sin
-sucesor; un anulado es terminal. Auditada con sujeto `member_id`. No se borra.
+Las cargas son gramos enteros (`load_g`, S8-D41). `source` (`desk|kiosk|portal`, `0047`) y las
+marcas no cambian nunca; solo `status` (`pending` a `validated`), `is_current` (`true` a `false`)
+y `updated_at`, y la base lo hace cumplir (`0037`). Un admin puede anular un resultado vigente y
+validado (S8-D46 b, `0040`): `status = voided`, `is_current = false`, con `voided_by`,
+`voided_at` y `void_reason`, sin sucesor; un anulado es terminal. Auditada con sujeto
+`member_id`. No se borra.
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ class WodResult(CommonColumnsMixin, Base):
         ),
         CheckConstraint("level IN ('rx', 'rx_plus', 'scaled')", name="level"),
         CheckConstraint("status IN ('validated', 'pending', 'voided')", name="status"),
-        CheckConstraint("source IN ('desk', 'kiosk')", name="source"),
+        CheckConstraint("source IN ('desk', 'kiosk', 'portal')", name="source"),
         CheckConstraint("seconds IS NULL OR seconds BETWEEN 1 AND 86400", name="seconds"),
         CheckConstraint("rounds IS NULL OR rounds BETWEEN 0 AND 1000", name="rounds"),
         CheckConstraint("reps IS NULL OR reps BETWEEN 0 AND 100000", name="reps"),

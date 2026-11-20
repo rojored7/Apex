@@ -47,6 +47,7 @@ from app.modules.results.record import (
 )
 from app.modules.results.rules import validate_score
 from app.modules.results.schemas import MemberWodResult, ResultMark
+from app.modules.results.submit import submit as submit_result
 from app.modules.results.void import void_result
 from app.modules.wods import service as wods_service
 
@@ -126,6 +127,7 @@ __all__ = [
     "session_attendance",
     "session_has_current_results",
     "sessions_with_current_results",
+    "submit_result",
     "validate_score",
     "void_result",
 ]

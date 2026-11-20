@@ -190,7 +190,7 @@ export const recordSchema = z.object({
   source: z.enum(["manual", "derived"]),
   wod_id: z.string().nullable(),
   result_id: z.string().nullable(),
-  result_source: z.enum(["desk", "kiosk"]).nullable().optional(),
+  result_source: z.enum(["desk", "kiosk", "portal"]).nullable().optional(),
   is_current: z.boolean(),
   invalidated_at: z.string().nullable(),
   invalidated_reason: z.enum(["superseded", "voided", "manual_error"]).nullable(),
@@ -342,7 +342,7 @@ export const attemptSchema = scoreSchema.extend({
   wod_date: z.string().min(1),
   level_changed: z.boolean(),
   is_best: z.boolean(),
-  source: z.enum(["desk", "kiosk"]),
+  source: z.enum(["desk", "kiosk", "portal"]),
 });
 
 export const benchmarkSeriesSchema = z.object({

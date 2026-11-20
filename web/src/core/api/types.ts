@@ -904,6 +904,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Results */
+        get: operations["my_results_api_v1_me_results_get"];
+        put?: never;
+        /** Submit My Result */
+        post: operations["submit_my_result_api_v1_me_results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/rms": {
         parameters: {
             query?: never;
@@ -3685,6 +3703,52 @@ export interface components {
             wod_id: string | null;
         };
         /**
+         * MeResultRow
+         * @description Un resultado propio vigente. `pending` se muestra «Por validar». Sin quién lo registró ni
+         *     validó, sin sesión ni origen.
+         */
+        MeResultRow: {
+            /** Capped */
+            capped: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "rx" | "rx_plus" | "scaled";
+            /** Load G */
+            load_g: number | null;
+            /** Reps */
+            reps: number | null;
+            /** Rounds */
+            rounds: number | null;
+            /** Score Type */
+            score_type: string;
+            /** Seconds */
+            seconds: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "validated";
+            /**
+             * Wod Date
+             * Format: date
+             */
+            wod_date: string;
+            /**
+             * Wod Id
+             * Format: uuid
+             */
+            wod_id: string;
+            /** Wod Title */
+            wod_title: string;
+        };
+        /**
          * MeRmOut
          * @description El RM vigente de un movimiento (gramos).
          */
@@ -4006,7 +4070,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "desk" | "kiosk";
+            source: "desk" | "kiosk" | "portal";
             /**
              * Status
              * @enum {string}
@@ -4572,6 +4636,17 @@ export interface components {
         Page_MeRecordOut_: {
             /** Items */
             items: components["schemas"]["MeRecordOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[MeResultRow] */
+        Page_MeResultRow_: {
+            /** Items */
+            items: components["schemas"]["MeResultRow"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -5502,7 +5577,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "desk" | "kiosk";
+            source: "desk" | "kiosk" | "portal";
             /**
              * Status
              * @enum {string}
@@ -6151,6 +6226,39 @@ export interface components {
             valid_from?: string | null;
             /** Weekdays */
             weekdays?: number[] | null;
+        };
+        /**
+         * SubmitIn
+         * @description `POST /me/results` (S10-C1, US-189, S10-D32): la marca que envía el socio. Sin `member_id`,
+         *     `session_id`, `supersedes_id`, estado ni origen: el socio sale de la sesión y el resto lo fija
+         *     el service. Las cargas van en gramos enteros (S8-D41).
+         */
+        SubmitIn: {
+            /**
+             * Capped
+             * @default false
+             */
+            capped: boolean;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "rx" | "rx_plus" | "scaled";
+            /** Load G */
+            load_g?: number | null;
+            /** Reps */
+            reps?: number | null;
+            /** Rounds */
+            rounds?: number | null;
+            /** Scaled Movement Ids */
+            scaled_movement_ids?: string[];
+            /** Seconds */
+            seconds?: number | null;
+            /**
+             * Wod Id
+             * Format: uuid
+             */
+            wod_id: string;
         };
         /**
          * SummaryRecordOut
@@ -6804,7 +6912,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "desk" | "kiosk";
+            source: "desk" | "kiosk" | "portal";
             /**
              * Status
              * @enum {string}
@@ -11544,6 +11652,180 @@ export interface operations {
             };
             /** @description Sin permiso */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_results_api_v1_me_results_get: {
+        parameters: {
+            query?: {
+                benchmark?: boolean | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_MeResultRow_"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_my_result_api_v1_me_results_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResultRow"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -42,7 +42,7 @@ export const resultSchema = z.object({
   scaled_movement_ids: z.array(z.string()),
   is_current: z.boolean(),
   status: z.enum(["validated", "pending", "voided"]),
-  source: z.enum(["desk", "kiosk"]),
+  source: z.enum(["desk", "kiosk", "portal"]),
   supersedes_id: z.string().nullable(),
 });
 export type ResultView = z.infer<typeof resultSchema>;
@@ -196,7 +196,7 @@ export const memberResultRowSchema = z.object({
   load_g: z.number().int().nullable(),
   capped: z.boolean(),
   status: z.enum(["validated", "pending", "voided"]),
-  source: z.enum(["desk", "kiosk"]),
+  source: z.enum(["desk", "kiosk", "portal"]),
   session_id: z.string().nullable(),
   created_at: z.string(),
 });

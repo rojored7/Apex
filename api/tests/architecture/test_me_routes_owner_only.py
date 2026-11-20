@@ -44,6 +44,8 @@ ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("GET", f"{API}/me/benchmarks/{{benchmark_id}}"),
         ("GET", f"{API}/me/metrics"),
         ("POST", f"{API}/me/metrics"),
+        ("GET", f"{API}/me/results"),
+        ("POST", f"{API}/me/results"),
     }
 )
 # Rutas fuera de `/me` que hoy admiten `member`: la sesión propia (S2-B3, allow_pending_password).

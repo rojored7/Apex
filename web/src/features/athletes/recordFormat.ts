@@ -22,7 +22,7 @@ export interface RecordOrigin {
   source: "manual" | "derived";
   /** Solo la lista de récords lo trae (RecordOut); el resumen y los RMs no. */
   recorded_by_name?: string | null | undefined;
-  result_source?: "desk" | "kiosk" | null | undefined;
+  result_source?: "desk" | "kiosk" | "portal" | null | undefined;
 }
 
 /** El origen con palabras, nunca solo color: «Manual · quien», «Manual», «Automático del WOD» o «Automático (tablet)». Una sola fuente de texto. */

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Final
 from uuid import UUID
 
@@ -24,6 +25,7 @@ ROUNDS_MAX: Final = 1_000
 REPS_MAX: Final = 100_000
 LOAD_MAX_G: Final = 1_000_000
 SCALED_IDS_MAX: Final = 30
+SUBMIT_WINDOW_DAYS: Final = 7
 _FIELDS: Final = ("seconds", "rounds", "reps", "load_g")
 _USED: Final[dict[str, tuple[str, ...]]] = {
     "time": ("seconds",),
@@ -112,3 +114,8 @@ def validate_score(
             raise _fail("seconds", "El tiempo supera el time cap: marca el corte por time cap.")
     ids = _check_scaled(level, scaled_movement_ids, wod_movement_ids)
     return ScoreValues(seconds, rounds, reps, load_g, capped, ids)
+
+
+def can_submit(wod_date: date, today: date) -> bool:
+    """Ventana de envío del socio (S10-D32, N-47): el WOD de hoy o de los 7 días anteriores."""
+    return 0 <= (today - wod_date).days <= SUBMIT_WINDOW_DAYS

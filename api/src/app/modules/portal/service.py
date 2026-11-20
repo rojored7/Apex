@@ -34,6 +34,8 @@ from app.modules.portal.schemas import (
     MePaymentOut,
     MeRecordKind,
     MeRecordOut,
+    MeResultRow,
+    MeResultStatus,
     MeRmOut,
     MeScoreOut,
     MeSummaryOut,
@@ -41,6 +43,7 @@ from app.modules.portal.schemas import (
     MeWodOut,
 )
 from app.modules.results import service as results_service
+from app.modules.results.schemas import SubmitIn
 from app.modules.wods import service as wods_service
 
 
@@ -246,4 +249,66 @@ async def add_metric(
         has_weight=creada.has_weight,
         has_notes=creada.has_notes,
         recorded_by_me=True,
+    )
+
+
+async def results_page(
+    session: AsyncSession, owner: MemberSession, benchmark: bool | None, page: PageParams
+) -> Page[MeResultRow]:
+    """Los resultados VIGENTES del socio (el suyo en cada WOD), con su estado: `pending` se ve
+    «Por validar». Sin quién lo registró ni validó, sin clase ni origen."""
+    propios = await results_service.list_member_results(
+        session, owner.member_id, page, benchmark=benchmark
+    )
+    return Page[MeResultRow](
+        items=[
+            MeResultRow(
+                id=r.id,
+                wod_id=r.wod_id,
+                wod_title=r.wod_title,
+                wod_date=r.wod_date,
+                score_type=r.score_type,
+                level=r.level,
+                seconds=r.seconds,
+                rounds=r.rounds,
+                reps=r.reps,
+                load_g=r.load_g,
+                capped=r.capped,
+                status=_visible_status(r.status),
+            )
+            for r in propios.items
+        ],
+        total=propios.total,
+        limit=propios.limit,
+        offset=propios.offset,
+    )
+
+
+def _visible_status(status: str) -> MeResultStatus:
+    """Un resultado vigente es `pending` o `validated` (el anulado no es vigente); otro estado
+    nuevo debe tratarse a propósito, no mostrarse como validado."""
+    if status == "pending" or status == "validated":
+        return status
+    raise ValueError(f"estado de resultado no visible para el socio: {status}")
+
+
+async def submit_result(session: AsyncSession, owner: MemberSession, data: SubmitIn) -> MeResultRow:
+    """El socio envía su marca: nace `pending` (409 con un vigente, 422 fuera de ventana). El socio
+    sale de la sesión; el usuario socio queda como quien lo registró."""
+    creado = await results_service.submit_result(session, owner.member_id, data, by=owner.user_id)
+    titulos = await wods_service.titles_for(session, [creado.wod_id])
+    titulo = titulos.get(creado.wod_id)
+    return MeResultRow(
+        id=creado.id,
+        wod_id=creado.wod_id,
+        wod_title=titulo.title if titulo is not None else "",
+        wod_date=creado.wod_date,
+        score_type=titulo.score_type if titulo is not None else "",
+        level=creado.level,
+        seconds=creado.seconds,
+        rounds=creado.rounds,
+        reps=creado.reps,
+        load_g=creado.load_g,
+        capped=creado.capped,
+        status=_visible_status(creado.status),
     )

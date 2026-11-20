@@ -40,10 +40,12 @@ from app.modules.portal.schemas import (
     MePaymentOut,
     MeRecordKind,
     MeRecordOut,
+    MeResultRow,
     MeRmOut,
     MeSummaryOut,
     MeWodOut,
 )
+from app.modules.results.schemas import SubmitIn
 
 router = APIRouter(
     tags=["portal"], dependencies=[Depends(no_store)], responses=responses_for(401, 403, 429)
@@ -172,3 +174,29 @@ async def add_my_metric(
     await enforce_user_limit(request, "portal-write", owner.user_id)
     await enforce_user_limit(request, "portal-write-day", owner.user_id)
     return await service.add_metric(session, owner, body)
+
+
+@router.get("/me/results", response_model=Page[MeResultRow], responses=responses_for(422))
+async def my_results(
+    request: Request,
+    owner: OwnerDep,
+    session: Session,
+    page: Annotated[PageParams, Depends()],
+    benchmark: bool | None = None,
+) -> Page[MeResultRow]:
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.results_page(session, owner, benchmark, page)
+
+
+@router.post(
+    "/me/results",
+    status_code=201,
+    response_model=MeResultRow,
+    responses=responses_for(404, 409, 422),
+)
+async def submit_my_result(
+    request: Request, body: SubmitIn, owner: OwnerDep, session: Session
+) -> MeResultRow:
+    await enforce_user_limit(request, "portal-write", owner.user_id)
+    await enforce_user_limit(request, "portal-write-day", owner.user_id)
+    return await service.submit_result(session, owner, body)

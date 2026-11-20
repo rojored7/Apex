@@ -20,7 +20,7 @@ from app.modules.wods.schemas import WodOut
 
 ResultLevel = Literal["rx", "rx_plus", "scaled"]
 ResultStatus = Literal["validated", "pending", "voided"]
-ResultSource = Literal["desk", "kiosk"]
+ResultSource = Literal["desk", "kiosk", "portal"]
 Seconds = Annotated[int, Field(strict=True, ge=1, le=86_400)]
 Rounds = Annotated[int, Field(strict=True, ge=0, le=1_000)]
 Reps = Annotated[int, Field(strict=True, ge=0, le=100_000)]
@@ -41,6 +41,23 @@ class ResultIn(BaseModel):
     capped: StrictBool = False
     scaled_movement_ids: Annotated[list[UUID], Field(max_length=30)] = Field(default_factory=list)
     supersedes_id: UUID | None = None
+
+
+class SubmitIn(BaseModel):
+    """`POST /me/results` (S10-C1, US-189, S10-D32): la marca que envía el socio. Sin `member_id`,
+    `session_id`, `supersedes_id`, estado ni origen: el socio sale de la sesión y el resto lo fija
+    el service. Las cargas van en gramos enteros (S8-D41)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    wod_id: UUID
+    level: ResultLevel
+    seconds: Seconds | None = None
+    rounds: Rounds | None = None
+    reps: Reps | None = None
+    load_g: LoadGrams | None = None
+    capped: StrictBool = False
+    scaled_movement_ids: Annotated[list[UUID], Field(max_length=30)] = Field(default_factory=list)
 
 
 class VoidIn(BaseModel):

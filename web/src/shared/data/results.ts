@@ -46,7 +46,7 @@ export const wodResultRowSchema = z.object({
   ...marks,
   is_current: z.boolean(),
   status: z.enum(["validated", "pending", "voided"]),
-  source: z.enum(["desk", "kiosk"]),
+  source: z.enum(["desk", "kiosk", "portal"]),
   recorded_by: z.string(),
   recorded_by_name: z.string().nullable(),
   created_at: z.string(),

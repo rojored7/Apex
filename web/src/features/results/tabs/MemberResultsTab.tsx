@@ -22,7 +22,7 @@ import styles from "./MemberResultsTab.module.css";
 
 export const MEMBER_RESULTS_EMPTY = "Todavía no tiene resultados. Aparecen cuando el coach los registra en la tablet o en el panel después de una clase.";
 const PAST_END = "Esta página ya no tiene resultados.";
-const SOURCE_LABELS = { kiosk: "En tablet", desk: "En recepción" } as const;
+const SOURCE_LABELS = { kiosk: "En tablet", desk: "En recepción", portal: "Desde el portal" } as const;
 
 function statusNote(row: MemberResultRowView) {
   if (row.status === "pending") return <span className={styles.pending}>Por validar</span>;

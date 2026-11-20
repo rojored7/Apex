@@ -145,3 +145,33 @@ async def test_las_medidas_de_b_no_aparecen_en_la_lista_de_a(
     r = await app_http.get("/api/v1/me/metrics", headers=cabeceras(dos_socios.a.usuario))
     assert r.status_code == 200 and r.json()["total"] == 0
     assert "99123" not in r.text and "Beto" not in r.text
+
+
+async def test_los_resultados_de_b_no_aparecen_en_la_lista_de_a_y_su_envio_es_de_a(
+    app_http: AsyncClient, cabeceras: Cabeceras, dos_socios: DosSocios, session: AsyncSession
+) -> None:
+    """S10-C1: `GET /me/results` trae solo lo del socio de la sesión (la marca 555 de B no sale) y
+    un `POST /me/results` con el `member_id` de B en el cuerpo o la cabecera se rechaza (422) o se
+    ignora: el envío queda siempre a nombre de A."""
+    from sqlalchemy import select
+
+    from app.modules.results.models import WodResult
+
+    cab = cabeceras(dos_socios.a.usuario)
+    lista = await app_http.get("/api/v1/me/results", headers=cab)
+    assert lista.status_code == 200 and lista.json()["total"] == 0 and "555" not in lista.text
+    ajeno = {"wod_id": str(dos_socios.wod_id), "level": "rx", "seconds": 200}
+    con_socio = await app_http.post(
+        "/api/v1/me/results",
+        json={**ajeno, "member_id": str(dos_socios.b.member_id)},
+        headers=cab,
+    )
+    assert con_socio.status_code == 422
+    con_cabecera = await app_http.post(
+        "/api/v1/me/results",
+        json=ajeno,
+        headers={**cab, "X-Member-Id": str(dos_socios.b.member_id)},
+    )
+    assert con_cabecera.status_code == 201
+    filas = (await session.scalars(select(WodResult).where(WodResult.seconds == 200))).all()
+    assert [f.member_id for f in filas] == [dos_socios.a.member_id]

@@ -48,7 +48,7 @@ export interface ResultFixture {
   scaled_movement_ids: string[];
   is_current: boolean;
   status: "validated" | "pending" | "voided";
-  source: "desk" | "kiosk";
+  source: "desk" | "kiosk" | "portal";
   recorded_by: string;
   supersedes_id: string | null;
   validated_by: string | null;
@@ -142,7 +142,7 @@ export interface MemberResultRowFixture {
   load_g: number | null;
   capped: boolean;
   status: "validated" | "pending" | "voided";
-  source: "desk" | "kiosk";
+  source: "desk" | "kiosk" | "portal";
   session_id: string | null;
   created_at: string;
 }

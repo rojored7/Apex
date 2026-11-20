@@ -225,3 +225,26 @@ class MeMetricCreatedOut(BaseModel):
     has_weight: bool
     has_notes: bool
     recorded_by_me: bool
+
+
+# Resultados del socio (S10-C1; US-189; S10-D32) --------------------------------------------
+
+MeResultStatus = Literal["pending", "validated"]
+
+
+class MeResultRow(BaseModel):
+    """Un resultado propio vigente. `pending` se muestra «Por validar». Sin quién lo registró ni
+    validó, sin sesión ni origen."""
+
+    id: UUID
+    wod_id: UUID
+    wod_title: str
+    wod_date: date
+    score_type: str
+    level: MeLevel
+    seconds: int | None
+    rounds: int | None
+    reps: int | None
+    load_g: int | None
+    capped: bool
+    status: MeResultStatus

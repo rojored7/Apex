@@ -15,7 +15,7 @@ S10-P11). Rojo B4.
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -123,7 +123,14 @@ async def test_deja_una_fila_decrypt_con_count_y_una_reveal_por_peticion_sin_val
         "fields": ["weight_g", "height_cm", "body_fat_pct", "notes"],
         "ip": IP,
     }
-    volcado = str(auditoria) + str(fila)
+    # Solo los valores de datos: las marcas de tiempo y los UUID traen dígitos al azar (por ejemplo
+    # microsegundos «165647») que harían fallar la búsqueda de «165» sin que haya fuga.
+    volcado = " ".join(
+        str(valor)
+        for registro in (auditoria, fila)
+        for valor in registro.values()
+        if not isinstance(valor, (datetime, UUID))
+    )
     for claro in ("62500", "165", "Primera", "apx1."):
         assert claro not in volcado, claro
 

@@ -22,7 +22,13 @@ LoginFailureReason = Literal["bad_password", "locked", "inactive", "pending"]
 
 
 RevokeReason = Literal[
-    "admin", "lock", "delete", "refresh_reuse", "password_changed", "password_reset"
+    "admin",
+    "lock",
+    "delete",
+    "refresh_reuse",
+    "password_changed",
+    "password_reset",
+    "member_deleted",
 ]
 
 

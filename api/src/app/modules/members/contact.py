@@ -27,6 +27,7 @@ from sqlalchemy.orm import load_only
 from app.core import audit
 from app.core.crypto.errors import CryptoError
 from app.core.pagination import any_uuids
+from app.modules.auth.service import MemberLogin
 from app.modules.members.detail import MEMBERS_TABLE, _decrypt_fields
 from app.modules.members.exceptions import (
     InvalidField,
@@ -192,3 +193,18 @@ async def whatsapp_ready(session: AsyncSession, ids: Collection[UUID]) -> dict[U
     )
     listos = set((await session.scalars(consulta)).all())
     return {i: i in listos for i in pedidos}
+
+
+async def account_login_email(session: AsyncSession, member_id: UUID) -> MemberLogin:
+    """Correo de acceso del socio para `auth` (S10-A1, S10-D25): puerto `MemberPort.login_email`.
+
+    Llama a `contact_for_notification(session, member_id, "auth_link", fields={"email"})`: una
+    fila `decrypt` de `member.email` y una `reveal` con propósito `auth_link`; nunca el teléfono.
+    Un socio inexistente o dado de baja (`MemberNotContactable`) es `exists = False`, sin descifrar.
+    Sin correo guardado, `exists = True` y `email = None`. Cualquier otro error sube tal cual.
+    """
+    try:
+        contacto = await contact_for_notification(session, member_id, "auth_link", fields={"email"})
+    except MemberNotContactable:
+        return MemberLogin(exists=False, email=None)
+    return MemberLogin(exists=True, email=contacto.email)

@@ -312,3 +312,77 @@ def test_en_un_proceso_limpio_el_puerto_de_records_lo_registra_la_carga_de_modul
         check=False,
     )
     assert resultado.returncode == 0, resultado.stderr[-2000:]
+
+
+# S10-A1 (S10-D25): `auth` no importa `members`; el puerto `MemberPort` lo registra `members` -----
+
+
+def test_tras_create_app_el_puerto_de_socios_de_auth_es_el_de_members(
+    settings_prueba: Settings,
+) -> None:
+    """`auth.service.current_member_port()` es el puerto de `members` tras `create_app`; sin
+    puerto, `member_port()` falla cerrado con `MemberPortNotRegistered` (un `RuntimeError`)."""
+    from app.modules.auth import service as auth_service
+    from app.modules.members import service as members_service
+
+    create_app(settings_prueba, run_migrations_on_startup=False)
+    anterior = auth_service.current_member_port()
+    assert anterior is members_service.member_port_impl
+    assert auth_service.member_port() is anterior
+    auth_service.set_member_port(None)
+    try:
+        with pytest.raises(auth_service.MemberPortNotRegistered):
+            auth_service.member_port()
+    finally:
+        auth_service.set_member_port(anterior)
+    assert issubclass(auth_service.MemberPortNotRegistered, RuntimeError)
+
+
+def test_tras_cargar_los_services_del_cli_el_puerto_de_socios_es_el_de_members() -> None:
+    from app.modules.auth import service as auth_service
+    from app.modules.members import service as members_service
+
+    _load_module_services()
+    assert auth_service.current_member_port() is members_service.member_port_impl
+
+
+_SOLO_AUTH = chr(10).join(
+    [
+        "from app.modules.auth import service as a",
+        "assert a.current_member_port() is None, 'auth no registra puerto solo'",
+    ]
+)
+_PUERTO_MEMBERS = chr(10).join(
+    [
+        "from app.modules.members import service as m",
+        "assert a.current_member_port() is m.member_port_impl",
+    ]
+)
+_SOCIOS_CON_MAIN = chr(10).join(
+    [_SOLO_AUTH, "from app import main", "main.load_module_services()", _PUERTO_MEMBERS]
+)
+_SOCIOS_CON_CLI = chr(10).join(
+    [_SOLO_AUTH, "from app import cli", "cli._load_module_services()", _PUERTO_MEMBERS]
+)
+_SOCIOS_CON_WORKER = chr(10).join(
+    [_SOLO_AUTH, "from app.worker import runtime", "runtime._install_listeners()", _PUERTO_MEMBERS]
+)
+
+
+@pytest.mark.parametrize(
+    "programa",
+    [_SOCIOS_CON_MAIN, _SOCIOS_CON_CLI, _SOCIOS_CON_WORKER],
+    ids=["main", "cli", "worker"],
+)
+def test_en_un_proceso_limpio_el_puerto_de_socios_lo_registra_la_carga_de_modulos(
+    programa: str,
+) -> None:
+    resultado = subprocess.run(  # noqa: S603 - programa fijo de la prueba
+        [sys.executable, "-I", "-c", programa],
+        cwd=API_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert resultado.returncode == 0, resultado.stderr[-2000:]

@@ -107,3 +107,35 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - api: ruff, formato (1.177 archivos) y mypy (0 errores en 296) limpios. pytest en 12 tandas (architecture y raíz; core; crypto; auth; migrations; members; athletes; memberships y settings; cli, worker y dashboard; classes y payments; audit, results y notifications; wods, plans y attachments): 12.399 pasan, 103 omitidas (las mismas de v0.6.0), 0 fallan. Cobertura combinada 96 %.
 - Scripts: `test_check_key_files`, `test_images_pinned`, `test_nightly_workflow`, `test_nginx_conf`, `test_compose_config`, `test_openbao_infra`, `test_deploy_script`, `test_check_release_version` y `test_infra_scripts` con 0 fallas; Caddyfile con 0 fallas.
 - web: lint y tipos limpios; 5.061 pruebas en 279 archivos (líneas 97,68 %); build correcto.
+
+## S10-A1 · Puerto `MemberPort` e índice único por socio (2026-11-20)
+
+### Paso 0 y volcado
+- Bandera `apex-migracion.flag`, `$DC stop api worker`, volcado `docs/scratch/sprint-10-antes-0045.dump` (5.020.197 bytes, ignorado por git). `apex-db-1` en `0044_body_metrics_time_checks`; 0 cuentas `member` vivas.
+
+### Rojo
+- Stubs: `0045` vacío, `auth/member_port.py` y `members.service.member_port_impl` con `NotImplementedError`, `revoke_sessions_for_member` stub.
+- `pytest tests/members/test_account_port.py tests/auth/test_member_port.py tests/auth/test_revoke_for_member.py tests/migrations/test_0045_auth_users_member_unique.py`: 19 failed, 4 passed, 3 errors. Motivos: `NotImplementedError` (puerto, `revoke_sessions_for_member`, `current_member_port`), `repr`/`pickle` de `MemberLogin` mostraban y permitían el correo, índice `uq_users_member_id_alive` ausente (sin 23505, ciclo downgrade/upgrade).
+- Arquitectura (`test_service_import_graph`, `test_gates_registered`, `test_contact_callers`): 7 failed, 141 passed. Arista `(members, auth)` inexistente, puerto sin registrar en main/cli/worker y la llamada `account_login_email` ausente.
+- P-MIG 8: `tests/core/test_migrations.py tests/migrations`: 1472 passed. Ninguna prueba fijaba `0044` como cabeza (la de `0044` ya usaba «está en la cadena»). Nota: el `0045` real se escribió mientras corría esta tanda, así que no es un rojo puro; el resultado de P-MIG 8 no cambia porque el id de cabeza es el mismo.
+
+### Verde
+- `0045_auth_users_member_unique.py` (índice único parcial `uq_users_member_id_alive` ON `auth.users (member_id) WHERE role='member' AND deleted_at IS NULL`; `upgrade` aborta con solo el conteo si hay duplicados) y espejo en `auth/models.py`.
+- `auth/member_port.py` (`MemberLogin` con `repr=False`, `__str__`, `__reduce__`, `eq=False`; `MemberPort` con `login_email`, `is_alive`, `names`; `MemberPortNotRegistered`), reexportado por `auth/service.py`; `auth/sessions.py::revoke_sessions_for_member` (usuario FOR UPDATE, luego `revoke_all`; evento `SessionsRevoked(reason="member_deleted")`, razón nueva en `RevokeReason`).
+- `members/contact.py::account_login_email` (`"auth_link"`, `fields={"email"}`), `members/changes.py::deactivate` llama a la revocación, `members/service.py` (`_MemberPort`, `member_port_impl`, `set_member_port` al importarse; 762 líneas, bajo 800). `_imports.py`: `member_port` en `PRIVATE_HELPERS["auth"]`; `test_no_cross_models` no requirió cambios.
+
+### Revisiones (`security-reviewer`, `database-reviewer`): sin CRITICAL ni HIGH
+- MEDIUM db 1 (orden de candados): comprobado en `_locked_refresh_and_owner`: usuario antes que refresh, igual que `revoke_sessions_for_member`. Sin cambio.
+- MEDIUM db 2 (`pytest.raises` laxo): corregido (`match=r"0045: 1 socio"`).
+- MEDIUM sec 2 (prueba AST evadible): corregido con `test_el_proposito_auth_link_solo_lo_pasa_account_login_email` (recorre `members/` y `auth/`, sin alias).
+- MEDIUM sec 1 (TOCTOU `is_alive` frente a la baja): requisito de A2/A4, no de A1 (hoy `create_user` no admite `member`): la alta de cuenta toma `lock_member` y reconoce `deleted_at` dentro del candado; el login y `refresh` rechazan al socio no vivo (A4).
+- LOW corregido: `eq=False` en `MemberLogin`. LOW aceptados: `asdict`/trazas con locals de `MemberLogin` (el correo vive solo en el llamador, A2 no lo guarda); enumeración por `exists` (A2 responde uniforme); `CREATE INDEX` sin `CONCURRENTLY` y precheck sin candado (tabla pequeña, DDL transaccional); `names` sin tope de lote (llamadores paginados, ≤200).
+
+### Gate
+- `slice-gate.sh members tests/members/test_account_port.py`: 958 passed en 248,31 s, exit 0 (no sellante).
+- `slice-gate.sh auth tests/auth/test_member_port.py tests/auth/test_revoke_for_member.py tests/migrations/test_0045_auth_users_member_unique.py`: 968 passed en 249,13 s, exit 0, sello `auth`.
+- `ruff check src tests`: All checks passed; `ruff format`: sin cambios; `mypy src`: Success, 297 archivos.
+
+### Migración en `apex-db-1`
+- `$DC start api` migra: `alembic current` = `0045_auth_users_member_unique (head)`; ciclo `downgrade -1` y `upgrade head` en verde (sin filas `member`); `\d auth.users`: `"uq_users_member_id_alive" UNIQUE, btree (member_id) WHERE role = 'member'::text AND deleted_at IS NULL`. Worker iniciado, bandera borrada.
+- `/health`: `{"status":"ok","db":"ok","version":"dev","backup":"attention","migrations":"ok","crypto":"ok"}`.

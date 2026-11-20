@@ -103,6 +103,10 @@ ALLOWED_EDGES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("members", "audit"),
         # S6-C2 (S6-D18): la foto y los adjuntos del socio viven en `attachments`.
         ("members", "attachments"),
+        # S10-A1 (S10-D12, S10-D25): `members` registra el puerto `MemberPort` de `auth` (cuenta
+        # del portal) y, al dar de baja un socio, cierra sus sesiones (`revoke_sessions_for_member`,
+        # M-1). Nunca `auth -> members`: cerraría el ciclo `auth -> members -> audit -> auth`.
+        ("members", "auth"),
         # S6-C3 (S6-D46, S6-D60): el alta y la autorizacion tardia leen la politica vigente.
         ("members", "settings"),
         # S7-C2 (S7-D6): memberships se suscribe a `MemberCheckedIn`/`AttendanceRemoved` y registra
@@ -332,7 +336,9 @@ def test_el_par_perezoso_members_memberships_existe_y_esta_permitido() -> None:
     # S7-R2 suma la perezosa `members -> classes` (lista blanca de G-03, US-163).
     assert perezosas["members"] == {"memberships", "classes"}
     # S6-C2 suma attachments; S6-C3 suma settings (lectura de la politica, sin ciclo)
-    assert arriba["members"] == {"audit", "attachments", "settings"}
+    # S10-A1 suma `auth` (el puerto `MemberPort` y el cierre de sesiones de la baja, S10-D25).
+    assert arriba["members"] == {"audit", "attachments", "auth", "settings"}
+    assert "members" not in arriba["auth"], "auth -> members cerraría el ciclo (S10-D12)"
     assert ("members", "settings") in ALLOWED_EDGES
     assert "members" not in arriba["settings"], "settings -> members crearia un ciclo (S6-C3)"
     assert ("members", "audit") in ALLOWED_EDGES

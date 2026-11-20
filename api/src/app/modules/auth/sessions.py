@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import events, ratelimit
 from app.core.clock import current_clock
-from app.core.context import SYSTEM_USER_ID, actor_scope
+from app.core.context import SYSTEM_USER_ID, actor_scope, get_actor
 from app.core.security import (
     Principal,
     TokenInvalid,
@@ -534,3 +534,28 @@ async def logout(session: AsyncSession, token: str | None) -> None:
         await session.flush()
         if con_marca:  # revisión de C4 (L-2): la salida por logout también queda auditada
             await events.emit(KioskExited(user_id=fila.user_id, via="logout"), session)
+
+
+async def revoke_sessions_for_member(session: AsyncSession, member_id: UUID) -> int:
+    """M-1 (S10-A1, S10-D25): cierra las sesiones de la cuenta `member` viva del socio cuando se le
+    da de baja: revoca todos sus refresh, fija `tokens_valid_after` (`revoke_all`) y emite
+    `SessionsRevoked(reason="member_deleted")` atribuido a quien llama (`get_actor()`). Devuelve
+    los refresh revocados; un socio sin cuenta da 0 y no escribe. Candados: usuario y luego sus
+    refresh (el orden de `revoke_sessions`); un índice único deja a lo sumo una cuenta viva."""
+    by = get_actor()
+    cuentas = await session.scalars(
+        select(User.id)
+        .where(User.role == "member", User.member_id == member_id, User.deleted_at.is_(None))
+        .order_by(User.id)
+        .with_for_update()
+    )
+    now = current_clock().now_utc()
+    total = 0
+    for user_id in cuentas.all():
+        revocadas = await tokens.revoke_all(session, user_id, now=now)
+        await events.emit(
+            SessionsRevoked(user_id=user_id, by=by, revoked=revocadas, reason="member_deleted"),
+            session,
+        )
+        total += revocadas
+    return total

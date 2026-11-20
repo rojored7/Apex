@@ -45,6 +45,14 @@ from app.modules.auth.links import (
     resend_link,
     reset,
 )
+from app.modules.auth.member_port import (
+    MemberLogin,
+    MemberPort,
+    MemberPortNotRegistered,
+    current_member_port,
+    member_port,
+    set_member_port,
+)
 from app.modules.auth.rules import is_active_admin, normalize_login_email, user_status
 from app.modules.auth.sessions import (
     ACCOUNT_BUCKET,
@@ -56,6 +64,7 @@ from app.modules.auth.sessions import (
     login,
     logout,
     refresh,
+    revoke_sessions_for_member,
 )
 from app.modules.auth.users import (
     CHANGE_PASSWORD_USER_LIMIT,
@@ -97,6 +106,9 @@ __all__ = [
     "KioskExited",
     "LoginAttempted",
     "LoginResult",
+    "MemberLogin",
+    "MemberPort",
+    "MemberPortNotRegistered",
     "PasswordChanged",
     "RefreshResult",
     "SeedResult",
@@ -108,6 +120,7 @@ __all__ = [
     "change_password",
     "configure_sleeper",
     "create_user",
+    "current_member_port",
     "delete_user",
     "enter_kiosk",
     "exit_kiosk",
@@ -125,15 +138,18 @@ __all__ = [
     "login",
     "logout",
     "me",
+    "member_port",
     "names_for",
     "normalize_login_email",
     "refresh",
     "resend_link",
     "reset",
     "revoke_sessions",
+    "revoke_sessions_for_member",
     "search_user_ids",
     "seed_admin",
     "set_kiosk_session_info",
+    "set_member_port",
     "unlock",
     "update_user",
     "user_names_for",

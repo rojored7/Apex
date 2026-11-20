@@ -217,3 +217,80 @@ def test_la_llamada_de_wa_link_pide_solo_el_telefono_con_proposito_notify() -> N
         # S5-B8: `wa_link` pide solo el teléfono y `_load_email` (envío) solo el correo.
         pedido = ast.unparse(campos[0].value).replace("'", '"')
         assert pedido in ('{"phone"}', '{"email"}'), pedido
+
+
+# S10-A1 (S10-D25): `account_login_email` es un llamador nuevo, dentro de `members` ---------------
+
+
+def _llamadas_a_contacto(fuente: str) -> list[ast.Call]:
+    return [
+        n
+        for n in ast.walk(ast.parse(fuente))
+        if isinstance(n, ast.Call)
+        and (
+            (isinstance(n.func, ast.Attribute) and n.func.attr == NOMBRE)
+            or (isinstance(n.func, ast.Name) and n.func.id == NOMBRE)
+        )
+    ]
+
+
+def test_la_llamada_de_account_login_email_pide_solo_el_correo_con_proposito_auth_link() -> None:
+    """Prueba gemela de la de `wa_link`: dentro de `members/contact.py`, la función
+    `account_login_email` llama a `contact_for_notification` con el literal `"auth_link"` y
+    `fields={"email"}`; ninguna otra función de `contact.py` la llama sin `fields`."""
+    fuente = (APP / "modules/members/contact.py").read_text(encoding="utf-8")
+    arbol = ast.parse(fuente)
+    (funcion,) = [
+        n
+        for n in ast.walk(arbol)
+        if isinstance(n, ast.AsyncFunctionDef) and n.name == "account_login_email"
+    ]
+    llamadas = _llamadas_a_contacto(ast.unparse(funcion))
+    assert len(llamadas) == 1, "account_login_email debe llamar una sola vez a contacto"
+    (llamada,) = llamadas
+    assert any(isinstance(a, ast.Constant) and a.value == "auth_link" for a in llamada.args)
+    campos = [k for k in llamada.keywords if k.arg == "fields"]
+    assert len(campos) == 1, ast.unparse(llamada)
+    assert ast.unparse(campos[0].value).replace("'", '"') == '{"email"}'
+
+
+def test_el_llamador_de_la_cuenta_no_esta_fuera_de_members() -> None:
+    """`CONTACT_CALLERS` no cambia: ni `auth` ni un puerto de `auth` nombran el contacto."""
+    assert CONTACT_CALLERS == frozenset({"modules/notifications/service.py"})
+    auth = {r for r in _con_referencias() if r.startswith("modules/auth/")}
+    assert auth == set()
+
+
+def test_el_proposito_auth_link_solo_lo_pasa_account_login_email() -> None:
+    """Revisión de A1 (`security-reviewer` MEDIUM): en todo `members/` y `auth/`, ninguna llamada
+    al contacto con el propósito `"auth_link"` (literal posicional o `purpose=`) vive fuera de
+    `account_login_email`, y ningún archivo de `auth/` importa el nombre con alias."""
+    permitidas = 0
+    for archivo in sorted(APP.rglob("*.py")):
+        relativo = archivo.relative_to(APP).as_posix()
+        if not relativo.startswith(("modules/members/", "modules/auth/")):
+            continue
+        arbol = ast.parse(archivo.read_text(encoding="utf-8"))
+        if relativo.startswith("modules/auth/"):
+            for nodo in ast.walk(arbol):
+                if isinstance(nodo, ast.ImportFrom):
+                    assert all(a.name != NOMBRE for a in nodo.names), relativo
+        dentro: set[int] = set()
+        for funcion in ast.walk(arbol):
+            if isinstance(funcion, ast.AsyncFunctionDef) and funcion.name == "account_login_email":
+                dentro |= {id(n) for n in ast.walk(funcion)}
+        for llamada in ast.walk(arbol):
+            if not isinstance(llamada, ast.Call):
+                continue
+            literales = [a.value for a in llamada.args if isinstance(a, ast.Constant)]
+            literales += [
+                k.value.value
+                for k in llamada.keywords
+                if k.arg == "purpose" and isinstance(k.value, ast.Constant)
+            ]
+            nombre = getattr(llamada.func, "attr", getattr(llamada.func, "id", ""))
+            if nombre == NOMBRE and "auth_link" in literales:
+                assert relativo == "modules/members/contact.py", relativo
+                assert id(llamada) in dentro, f"{relativo}:{llamada.lineno}"
+                permitidas += 1
+    assert permitidas == 1

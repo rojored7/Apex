@@ -42,6 +42,12 @@ class User(CommonColumnsMixin, SoftDeleteMixin, Base):
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),
+        Index(
+            "uq_users_member_id_alive",
+            "member_id",
+            unique=True,
+            postgresql_where=text("role = 'member' AND deleted_at IS NULL"),
+        ),
         {"schema": "auth"},
     )
     __audited__: ClassVar[bool] = True

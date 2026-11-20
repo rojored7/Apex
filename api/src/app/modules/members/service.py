@@ -57,7 +57,7 @@ from __future__ import annotations
 import builtins
 import logging
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Final
@@ -93,6 +93,10 @@ from app.core.search import sql_fold
 # Arista `members -> audit` de nivel de módulo (S4A-D20): el historial del socio.
 from app.modules.audit import service as audit_service
 from app.modules.audit.schemas import MemberHistoryItem
+
+# Arista `members -> auth` (S10-D25): el puerto `MemberPort` y el cierre de sesiones de la baja.
+from app.modules.auth import service as auth_service
+from app.modules.auth.service import MemberLogin
 from app.modules.members import exports
 from app.modules.members.attachments import (
     attach,
@@ -117,6 +121,7 @@ from app.modules.members.changes import (
 from app.modules.members.channels import channels_for, get_channels, set_channels
 from app.modules.members.contact import (
     Contact,
+    account_login_email,
     contact_for_notification,
     validate_purpose,
     whatsapp_ready,
@@ -213,6 +218,7 @@ __all__ = [
     "list",
     "list_attachments",
     "mask",
+    "member_port_impl",
     "names_for",
     "reactivate",
     "reveal",
@@ -737,3 +743,24 @@ async def export_members(
         max_rows=max_rows,
         estado_de=memberships_service.status_for,
     )
+
+
+class _MemberPort:
+    """`auth.MemberPort` (S10-A1, S10-D25, S10-D74): lo que `auth` pide del socio sin importar
+    `members`. Se registra al importarse este módulo (`set_member_port`)."""
+
+    async def login_email(self, session: AsyncSession, member_id: UUID) -> MemberLogin:
+        return await account_login_email(session, member_id)
+
+    async def is_alive(self, session: AsyncSession, member_id: UUID) -> bool:
+        consulta = select(Member.id).where(Member.id == member_id, Member.deleted_at.is_(None))
+        return await session.scalar(consulta) is not None
+
+    async def names(self, session: AsyncSession, member_ids: Collection[UUID]) -> dict[UUID, str]:
+        """«Nombre Apellido» por lote (los dados de baja incluidos), sin descifrar nada."""
+        nombres = await names_for(session, member_ids)
+        return {i: f"{n.first_name} {n.last_name}" for i, n in nombres.items()}
+
+
+member_port_impl = _MemberPort()
+auth_service.set_member_port(member_port_impl)

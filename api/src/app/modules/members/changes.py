@@ -54,6 +54,7 @@ from app.core.db import violated_constraint
 from app.core.events import DomainEvent
 from app.core.locks import lock_member
 from app.core.security import Role
+from app.modules.auth import service as auth_service
 from app.modules.members.detail import CAMPOS_CIFRADOS, MASK_PURPOSE, _decrypt_fields, get
 from app.modules.members.exceptions import (
     ConsentCannotBeWithdrawn,
@@ -280,13 +281,16 @@ async def update(
 
 async def deactivate(session: AsyncSession, member_id: UUID) -> None:
     """Baja lógica del socio (US-076): `deleted_at` del reloj (UTC) y `status="inactive"`; una
-    fila `update` del hook y `MemberDeactivated`. Sus membresías y pagos no cambian (N-20)."""
+    fila `update` del hook y `MemberDeactivated`; cierra las sesiones de su cuenta de portal (M-1).
+    Sus membresías y pagos no cambian (N-20)."""
     socio = await _bloquear_y_cargar(session, member_id)
     if socio.deleted_at is not None:
         raise MemberAlreadyDeactivated()
     socio.deleted_at = current_clock().now_utc()
     socio.status = STATUS_INACTIVE
     await session.flush()
+    # M-1 (S10-A1): la baja cierra las sesiones de su cuenta de portal, si la tiene.
+    await auth_service.revoke_sessions_for_member(session, member_id)
     await events.emit(MemberDeactivated(member_id=member_id), session)
 
 

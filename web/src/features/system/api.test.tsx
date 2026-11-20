@@ -144,7 +144,12 @@ describe("useSettingsSection", () => {
     });
 
     expect(fresh).toBeUndefined();
-    expect(result.current.isConflict).toBe(true);
+    // React Query avisa a los suscriptores con setTimeout(0): con la máquina cargada el estado del
+    // hook puede llegar después de `act`. Se espera el estado final; si reload() limpiara el
+    // conflicto, isConflict quedaría en false y esto seguiría fallando.
+    await waitFor(() => {
+      expect(result.current.isConflict).toBe(true);
+    });
   });
 
   it("marca isSaving mientras el PATCH está en curso", async () => {

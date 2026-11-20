@@ -3960,3 +3960,8 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - **`notes` de un movimiento del WOD visible para el socio.** Es la indicación pública de la pizarra: la TV ya la muestra (S8) y el WOD no tiene ningún campo interno.
 - **Sin estado de borrador del WOD.** El socio ve el WOD de hoy igual que lo ve la TV. Si algún día se quiere ocultarlo antes de publicarlo, es una funcionalidad nueva («borrador del WOD»), con dueño posterior a v1.0.
 - **Desviación aceptada de B1:** `payments.service.last_for_member` no estaba en el plan. Hace falta para que el Inicio quede en 8 consultas, el tope del plan; con `list_for_member(limit=1)` eran unas 15.
+
+**S10-D81 · Revisión de B4: dos MEDIUM reclasificados como LOW y L-6 asignado (2026-11-20).**
+- **Una medida propia por día.** Lo garantiza el servicio bajo `lock_member`, la única entrada de escritura (`athletes.service.add_metric(own=True)`, 409 `metric_exists_for_day`). Un índice único en la base exigiría una migración más y no cubre ningún camino que hoy exista.
+- **Un 422 de validación del cuerpo no consume cubeta.** Es igual en todas las escrituras del api: la cubeta se aplica a la petición válida.
+- **L-6.** La ayuda del panel del personal («las notas de una medida las ve el socio») es texto del front. Va en el slice F6 (panel), y la guía `docs/operacion/portal.md` ya lo dice.

@@ -3955,3 +3955,8 @@ Toda referencia de los blueprints a `0046` a `0055` se lee con este corrimiento.
 - Tiempo del `reset` de un socio dado de baja: para medirlo hay que tener un token válido, así que no sirve para enumerar cuentas. LOW, sin cambio.
 - `/me/password` rechaza una contraseña pendiente: es así por diseño. Una cuenta con cambio de contraseña obligatorio usa `/auth/me/password`, que la admite (`allow_pending_password`). No es un defecto.
 Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 213 de 200 y `cli_ops/accounts.py` 157 de 150), porque el gate de A2 no incluía esa prueba. Se corrigió moviendo `load_crypto_on_demand` y la búsqueda del socio a `cli_keyring.py` (`member_account_id`), que `cli_base` expone con una función fina. Quedan 192 y 147 líneas.
+
+**S10-D80 · Dos MEDIUM de la revisión de B1 reclasificados como LOW (2026-11-20).**
+- **`notes` de un movimiento del WOD visible para el socio.** Es la indicación pública de la pizarra: la TV ya la muestra (S8) y el WOD no tiene ningún campo interno.
+- **Sin estado de borrador del WOD.** El socio ve el WOD de hoy igual que lo ve la TV. Si algún día se quiere ocultarlo antes de publicarlo, es una funcionalidad nueva («borrador del WOD»), con dueño posterior a v1.0.
+- **Desviación aceptada de B1:** `payments.service.last_for_member` no estaba en el plan. Hace falta para que el Inicio quede en 8 consultas, el tope del plan; con `list_for_member(limit=1)` eran unas 15.

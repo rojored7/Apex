@@ -10,7 +10,8 @@
   sin correo, 422), unicidad del correo contra el personal y contra otros socios con el MISMO
   candado de transacción por correo que `users.id_taken_by` (no hay carrera personal-socio), y el
   alta. El correo viaja cifrado: `auth.users.email` queda nulo (S10-D26).
-- El correo de activación sale directo con texto fijo (N-36). `activation_url` solo viaja si el
+- El correo de activación sale directo con texto fijo (N-36), DESPUÉS de confirmar el alta (sin
+  retener los candados durante el SMTP). `activation_url` solo viaja si el
   correo no salió (S10-D28; L-1) y nunca se registra: los logs llevan ids, nunca el correo ni el
   enlace.
 - `portal_account_status`: `none`, `invited`, `active` o `locked` para la ficha del socio; no
@@ -19,6 +20,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Final, NoReturn
 from uuid import UUID
@@ -119,7 +121,9 @@ async def create_portal_account(
     settings: Settings | None = None,
 ) -> PortalAccountOut:
     """US-185: la cuenta de portal del socio; ver el módulo. Errores: `PortalMemberNotFound`
-    (404), `PortalAccountExists` (409), `PortalEmailMissing` (422) y `EmailTaken` (409)."""
+    (404), `PortalAccountExists` (409), `PortalEmailMissing` (422) y `EmailTaken` (409).
+    Confirma la transacción por su cuenta antes de enviar el correo: no se compone con otras
+    escrituras en la misma transacción."""
     await lock_member(session, member_id)  # primero y antes del primer flush auditado
     correo = await _member_email(session, member_id)
     usuario = await _insert_account(session, member_id, correo, by)
@@ -134,16 +138,23 @@ async def create_portal_account(
         extra={"user_id": str(usuario.id), "member_id": str(member_id)},
     )
     url = rules.activation_url(front_base_url, claro)
-    # Igual que `create_user` (S5-D238): el envío síncrono va dentro de la transacción, con tope
-    # de `AUTH_MAIL_TIMEOUT_S`, porque la respuesta lleva `email_sent`. Retiene los candados del
-    # socio y del correo hasta el commit (deuda aceptada, acotada por el tope).
-    enviado = await users.send_activation_mail(settings, remitente, to=correo, url=url)
+    user_id, expires_at = usuario.id, fila.expires_at  # antes del commit: expira los atributos
+    # El alta (cuenta, token y auditoría) se confirma ANTES del envío: así se sueltan `lock_member`
+    # y el candado por correo y un SMTP lento (tope `AUTH_MAIL_TIMEOUT_S`) no los retiene. La
+    # respuesta sigue llevando `email_sent`; si el envío falla, la cuenta ya existe y el enlace
+    # viaja en `activation_url`. Tras el commit solo se toca la red, nunca la sesión.
+    await session.commit()
+    # `shield`: si el cliente corta la conexión durante el SMTP, el envío termina igual (la cuenta
+    # ya está confirmada y el admin puede usar `resend-link`).
+    enviado = await asyncio.shield(
+        users.send_activation_mail(settings, remitente, to=correo, url=url)
+    )
     return PortalAccountOut(
-        user_id=usuario.id,
+        user_id=user_id,
         status="invited",
         email_sent=enviado,
         activation_url=None if enviado else url,
-        expires_at=fila.expires_at,
+        expires_at=expires_at,
     )
 
 

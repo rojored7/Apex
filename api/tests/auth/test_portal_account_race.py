@@ -15,6 +15,7 @@ import asyncio
 from typing import Any
 from uuid import UUID
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,3 +140,40 @@ async def test_alta_y_baja_concurrentes_nunca_dejan_una_cuenta_nacida_tras_la_ba
     else:
         # El alta ganó: la baja corrió después y revocó la cuenta recién nacida.
         assert len(cuentas) == 1 and cuentas[0]["tokens_valid_after"] is not None
+
+
+async def test_durante_el_envio_del_correo_ya_no_se_retienen_los_candados(
+    dos_sesiones: tuple[AsyncSession, AsyncSession],
+    seguridad: object,
+    bus_confirmado: Keyring,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """El alta confirma la cuenta y el token ANTES del envío: con un envío lento, otra conexión
+    toma el candado del socio y el del correo y da de baja al socio sin esperar (la baja revoca la
+    cuenta ya confirmada). El contrato de la respuesta no cambia."""
+    primera, segunda = dos_sesiones
+    admin = await _admin(primera)
+    socio = await socio_con_correo(primera)
+    vistos: dict[str, Any] = {}
+
+    async def envio_lento(settings: Any, remitente: Any, *, to: str, url: str) -> bool:
+        for nombre, llave in (("socio", str(socio)), ("correo", CORREO)):
+            tomado = await segunda.scalar(
+                text("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": llave}
+            )
+            vistos[nombre] = tomado
+            await segunda.rollback()
+        await segunda.execute(text("SET LOCAL lock_timeout = '1s'"))
+        await _baja(segunda, socio, admin)  # no espera: el candado ya está libre
+        vistos["baja"] = True
+        return False
+
+    monkeypatch.setattr("app.modules.auth.users.send_activation_mail", envio_lento)
+    salida = await _alta(primera, socio, admin)
+    assert vistos == {"socio": True, "correo": True, "baja": True}
+    assert salida.email_sent is False and salida.activation_url is not None
+    revocacion = await primera.scalar(
+        text("SELECT tokens_valid_after IS NOT NULL FROM auth.users WHERE id = :u"),
+        {"u": salida.user_id},
+    )
+    assert revocacion is True

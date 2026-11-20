@@ -3965,3 +3965,5 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - **Una medida propia por día.** Lo garantiza el servicio bajo `lock_member`, la única entrada de escritura (`athletes.service.add_metric(own=True)`, 409 `metric_exists_for_day`). Un índice único en la base exigiría una migración más y no cubre ningún camino que hoy exista.
 - **Un 422 de validación del cuerpo no consume cubeta.** Es igual en todas las escrituras del api: la cubeta se aplica a la petición válida.
 - **L-6.** La ayuda del panel del personal («las notas de una medida las ve el socio») es texto del front. Va en el slice F6 (panel), y la guía `docs/operacion/portal.md` ya lo dice.
+
+**S10-D82 · `wod_not_scored` responde 422 también en el portal (C1, 2026-11-20).** El blueprint del portal decía 409 para `POST /me/results` sobre un WOD sin puntuación. El código de `results/record.py` (Sprint 8) ya responde 422 `wod_not_scored` en el escritorio y en el quiosco, y el portal usa la misma excepción. Se conserva 422 para que el contrato sea uno solo; el blueprint queda corregido por esta decisión.

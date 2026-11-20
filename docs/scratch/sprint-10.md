@@ -364,3 +364,18 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - Carpetas completas: `tests/results` 280 (tras corregir 3 conjuntos de campos de pruebas viejas), `tests/wods` 172, `tests/portal` 110, `tests/athletes` 741, `tests/migrations` 1.510 y `tests/architecture` 977, todas en verde; `tests/tv` y las pruebas del slice, 520 en verde tras las correcciones. `ruff check`, `ruff format --check` y `mypy src` limpios; `tsc --noEmit` limpio y `types.contract.test.ts` verde.
 - P-MIG: `apex-db-1` migrada por el arranque del api a `0048_results_reject (head)` (`up -d --no-build --force-recreate api worker`); `/health` con `migrations ok` y `crypto ok`; las rutas nuevas salen en `/openapi.json`; bandera quitada. Sin `downgrade` ni volcado (no pedidos; no hay descartes).
 - Grants en desarrollo: el api corre como propietario, no hace falta `dbsetup`; el grant se demuestra en `test_api_role_paths` y `test_validate_service` (`apex_roles`).
+
+## S10-C3 · Tablet y quiosco frente a un `pending` del portal (S10-D33; 2026-11-20)
+
+### Rojo
+- `tests/results/test_replace_pending.py` sobre el código de hoy: 4 fallas y 4 guardas ya verdes. Motivos literales: escritorio, `ResultValidationError` «La corrección debe ser de la misma clase que el resultado.» (`field = session_id`); quiosco (3 pruebas), `ForbiddenError` `kiosk_mode` «En modo quiosco solo corriges los resultados que registraste en esta clase.».
+
+### Verde
+- `results/record.py`: `_is_portal_pending` (`status = pending` y `source = portal`) exime solo a ese vigente de `_check_same_class` (403 `kiosk_mode` y misma `session_id`). El reemplazo toma la clase de la tablet, nace `validated` y emite `Superseded`, `Recorded`, `Validated`. Sin migración, sin rutas (quiosco con 12). `_checked_targets` sigue exigiendo clase de hoy o ayer y asistencia.
+- Pruebas (9): escritorio y quiosco reemplazan; orden de eventos; una sola vez (`invalid_supersedes`); sin clase; quiosco sobre `validated` de escritorio, sobre `pending` de quiosco de otra clase y sobre `validated` de origen portal: 403; `pending` de escritorio con otra clase: 422.
+
+### Revisión (`security-reviewer`)
+- Sin CRITICAL ni HIGH. MEDIUM (el quiosco pisa un envío del socio): NO es defecto, es el efecto de S10-D33; acotado por clase de hoy o ayer, asistencia viva y vigente buscado por `wod_id` y `member_id`. LOW (excepción amplia): acotada a `pending` y `portal`; añadida la prueba del `validated` portal que faltaba. Sin carreras (vigente `FOR UPDATE` bajo `lock_member`).
+
+### Gates
+- `slice-gate.sh results` verde (990). Completas: `results`+`tv` 323, `athletes`+`classes` 1.151, `architecture` 977. ruff, formato y mypy limpios.

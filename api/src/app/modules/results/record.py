@@ -128,6 +128,22 @@ async def _checked_targets(
     return clase, wod
 
 
+def _is_portal_pending(vigente: WodResult) -> bool:
+    """S10-D33: un envío del socio sin validar no tiene clase ni dueño de quiosco; quien lo
+    reemplaza (escritorio o tablet) toma la clase propia. Excepción única: ningún otro `pending`."""
+    return vigente.status == "pending" and vigente.source == "portal"
+
+
+def _check_same_class(vigente: WodResult, data: ResultIn, source: str) -> None:
+    if source == "kiosk" and (vigente.source != "kiosk" or vigente.session_id != data.session_id):
+        raise ForbiddenError("kiosk_mode", KIOSK_CORRECTION_MESSAGE)  # S8-D31
+    if data.session_id != vigente.session_id:  # M-3: la corrección conserva su clase
+        raise ResultValidationError(
+            message="La corrección debe ser de la misma clase que el resultado.",
+            field="session_id",
+        )
+
+
 async def _turn_off_previous(session: AsyncSession, data: ResultIn, source: str) -> None:
     """Paso 7 y 8 (primera mitad): el vigente `FOR UPDATE`; sin `supersedes_id` no puede haberlo
     (409 `result_exists`); con él, debe ser ese y se apaga antes del `INSERT`."""
@@ -138,13 +154,8 @@ async def _turn_off_previous(session: AsyncSession, data: ResultIn, source: str)
         return
     if vigente is None or vigente.id != data.supersedes_id:
         raise InvalidSupersedes()
-    if source == "kiosk" and (vigente.source != "kiosk" or vigente.session_id != data.session_id):
-        raise ForbiddenError("kiosk_mode", KIOSK_CORRECTION_MESSAGE)  # S8-D31
-    if data.session_id != vigente.session_id:  # M-3: la corrección conserva su clase
-        raise ResultValidationError(
-            message="La corrección debe ser de la misma clase que el resultado.",
-            field="session_id",
-        )
+    if not _is_portal_pending(vigente):
+        _check_same_class(vigente, data, source)
     vigente.is_current = False
     await session.flush()
 

@@ -308,3 +308,9 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - api, por tandas en primer plano en el worktree `gates`: ruff, formato (1.231 archivos) y mypy (305) limpios. pytest en 12 tandas: 12.707 pasan, 103 omitidas y 0 fallan. Cobertura combinada 96 %. La tanda de audit, results y notifications tardó 9:11; desde la Wave 3b va partida en dos.
 - Scripts de `scripts/ci`, `test_infra_scripts` y Caddyfile: 0 fallas.
 - web: lint, tipos y build correctos. vitest: 5.063 pasan y 1 falla, `useSettingsSection > si la recarga falla, reload no devuelve datos viejos y el conflicto sigue`. Sola pasa 3 de 3 y no se tocaba desde el Sprint 8: es inestable. Causa: React Query avisa a los suscriptores con `setTimeout(0)` y la prueba afirmaba `isConflict` justo después de `act`, sin `waitFor`, cuando las demás pruebas del archivo sí lo usan. Corregida con `waitFor`: si `reload()` limpiara el conflicto, la prueba seguiría fallando. Archivo: 16 de 16, tres veces.
+- P-REBUILD 4: imagen `apex-api:local` con `GIT_SHA=29c0eb6`, api y worker recreados; `/health` con `version 29c0eb6`, `migrations ok` y `crypto ok`.
+- Smoke en 8181 (solo códigos; contraseña leída del archivo y nunca impresa; `Origin` = `FRONT_BASE_URL`; con otro origen el login da 403 `forbidden`):
+  - admin: login 200; `GET /members/{id}/portal-account` 200; `GET /users?role=member` 200;
+  - las siete lecturas `/me/*` (summary, wod-today, payments, records, rms, benchmarks, metrics): admin 403 y anónimo 401;
+  - `POST /me/password` con admin: 403.
+  - La sesión de un socio de verdad se prueba en V5 (E2E de activación y las cinco pestañas).

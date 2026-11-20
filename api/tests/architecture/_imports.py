@@ -41,6 +41,7 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
             "mail_texts",
             "kiosk",
             "member_port",
+            "user_reads",
         }
     ),
     # S3-B1 (D7): `memberships` nace partido tras la fachada `service.py`.

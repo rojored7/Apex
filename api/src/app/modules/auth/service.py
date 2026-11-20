@@ -7,8 +7,8 @@ reexporta lo público de
   `PasswordChanged` (los escucha `audit.service`);
 - `sessions.py`: `login`, `refresh`, `logout`, `load_active_principal`, `configure_sleeper`,
   `LoginResult`, `RefreshResult` y los buckets del límite por cuenta;
-- `users.py`: seed, lecturas para otros módulos (S4A-B4: `user_names_for`, `user_refs_for`,
-  `search_user_ids`), "Mi cuenta" y el ciclo de vida del usuario;
+- `users.py`: seed, "Mi cuenta" y ciclo de vida del usuario; `user_reads.py`: lecturas para otros
+  módulos (S4A-B4: `user_names_for`, `user_refs_for`, `search_user_ids`; S10-D74);
 - `links.py`: `reset`, `forgot`, `issue_link` y `resend_link`;
 - `rules.py`: `normalize_login_email`, `is_active_admin` y `user_status`.
 
@@ -66,6 +66,13 @@ from app.modules.auth.sessions import (
     refresh,
     revoke_sessions_for_member,
 )
+from app.modules.auth.user_reads import (
+    ids_by_email,
+    names_for,
+    search_user_ids,
+    user_names_for,
+    user_refs_for,
+)
 from app.modules.auth.users import (
     CHANGE_PASSWORD_USER_LIMIT,
     SeedResult,
@@ -75,19 +82,14 @@ from app.modules.auth.users import (
     create_user,
     delete_user,
     get_user,
-    ids_by_email,
     is_active_staff,
     list_users,
     lock,
     me,
-    names_for,
     revoke_sessions,
-    search_user_ids,
     seed_admin,
     unlock,
     update_user,
-    user_names_for,
-    user_refs_for,
     validate_password_policy,
     validate_user_role,
 )

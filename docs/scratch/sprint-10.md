@@ -139,3 +139,12 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Migración en `apex-db-1`
 - `$DC start api` migra: `alembic current` = `0045_auth_users_member_unique (head)`; ciclo `downgrade -1` y `upgrade head` en verde (sin filas `member`); `\d auth.users`: `"uq_users_member_id_alive" UNIQUE, btree (member_id) WHERE role = 'member'::text AND deleted_at IS NULL`. Worker iniciado, bandera borrada.
 - `/health`: `{"status":"ok","db":"ok","version":"dev","backup":"attention","migrations":"ok","crypto":"ok"}`.
+
+## S10-A2-0 · `auth/users.py` partido en `auth/user_reads.py` (S10-D74, refactor sin cambio de comportamiento)
+
+- `users.py`: 725 -> 645 líneas. `user_reads.py` nuevo: 104 líneas.
+- Movido sin cambiar firmas: `names_for`, `ids_by_email`, `user_names_for`, `user_refs_for`, `_display_name`, `search_user_ids`, `SYSTEM_DISPLAY_NAME`, `USER_SEARCH_LIMIT`.
+- Consumidores (grep en `api/src` y `api/tests`): todos pasan por `auth.service` (athletes, audit, classes, dashboard, payments, results, `cli_base`, `cli_ops/accounts`); ningún archivo importaba estos nombres de `auth.users` directamente. `users.py` no reexporta (ruff F401 lo quitaría y nadie lo usa): `service.py` importa de `user_reads` y exporta lo mismo.
+- `tests/architecture/_imports.py`: `PRIVATE_HELPERS["auth"]` suma `user_reads`. `test_no_cross_models.py` no fija conjuntos exactos de `auth`: sin cambio.
+- Gate: `slice-gate.sh auth` 1651 passed (451,9 s), sello `auth`; `ruff check src tests` y `mypy src` (298 archivos) en verde.
+- Consumidores: `tests/dashboard tests/audit` 673 passed con `tests/results` hasta que `test_mixed_reads_perf` (marca `perf`, reloj, no gate) dio 573 ms > 300 ms con la máquina cargada; `-m "not perf"` sobre `athletes classes results`: 1325 passed. Un `test_member_marks` (EXPLAIN de plan) falló una vez en una tanda con `-x` tras el perf y pasó solo (21) y en la corrida completa: dependía del orden/estadísticas, ajeno al refactor.

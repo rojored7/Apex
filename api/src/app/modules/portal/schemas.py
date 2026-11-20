@@ -40,6 +40,19 @@ class MeLastPaymentOut(BaseModel):
     paid_at: datetime
 
 
+class MePaymentOut(BaseModel):
+    """Un pago propio en la lista de Pagos (S10-B2, US-188; S10-D13). `voided` marca «Anulado»:
+    el motivo y quién registró o anuló nunca viajan, y un anulado no tiene recibo."""
+
+    id: UUID
+    paid_at: datetime
+    amount_cop: int
+    method: str
+    reference: str | None
+    voided: bool
+    plan_name: str
+
+
 class MePaymentMethodOut(BaseModel):
     code: str
     label: str

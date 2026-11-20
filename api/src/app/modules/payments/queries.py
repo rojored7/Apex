@@ -58,9 +58,11 @@ from app.modules.payments.rules import (
     month_bounds_utc,
     parse_month,
     partial_email,
+    year_bounds_utc,
 )
 from app.modules.payments.schemas import (
     LastPayment,
+    OwnPaymentRow,
     PaymentDetail,
     PaymentListQuery,
     PaymentRow,
@@ -151,6 +153,52 @@ async def list_for_member(
     # Sin ids de socios: `q` solo compara la referencia (D28; nunca `members.search_ids`).
     filtros = PaymentFilters(q=q, voided=voided, member_id=member_id)
     return await _page_of(session, build_filters(filtros), page)
+
+
+async def list_own(
+    session: AsyncSession, member_id: UUID, year: int | None, page: PageParams
+) -> Page[OwnPaymentRow]:
+    """S10-B2 (US-188; S10-D13, S10-D30): los pagos del socio, anulados incluidos (con `voided`,
+    sin motivo), `paid_at DESC, id DESC`. `year` filtra por año civil de Bogotá. No comprueba que
+    el socio exista (lo hace el llamador). Dos consultas propias más las de `refs_for`; nunca
+    descifra ni trae quién registró."""
+    condiciones: builtins.list[ColumnElement[bool]] = [Payment.member_id == member_id]
+    if year is not None:
+        desde, hasta = year_bounds_utc(year)
+        condiciones += [Payment.paid_at >= desde, Payment.paid_at < hasta]
+    consulta = (
+        select(Payment).where(*condiciones).order_by(Payment.paid_at.desc(), Payment.id.desc())
+    )
+    pagos, total = await paginate(session, consulta, page)
+    planes: dict[UUID, str] = {}
+    if pagos:
+        # lazy: G-03 (payments -> memberships)
+        from app.modules.memberships import service as memberships_service
+
+        refs = await memberships_service.refs_for(session, (p.membership_id for p in pagos))
+        planes = {mid: ref.plan_name for mid, ref in refs.items()}
+    filas = [
+        OwnPaymentRow(
+            id=p.id,
+            paid_at=p.paid_at,
+            amount_cop=p.amount_cop,
+            method=p.method,
+            reference=p.reference,
+            voided=p.voided,
+            plan_name=_plan_of(p, planes),
+        )
+        for p in pagos
+    ]
+    return to_page(filas, total, page)
+
+
+def _plan_of(pago: Payment, planes: dict[UUID, str]) -> str:
+    """El plan de la membresía del pago; sin él falla cerrado (integridad, como `_detail`)."""
+    plan = planes.get(pago.membership_id)
+    if plan is None:
+        logger.error("payment without membership reference", extra={"payment_id": str(pago.id)})
+        raise LookupError("payment without membership reference")
+    return plan
 
 
 async def _page_of(

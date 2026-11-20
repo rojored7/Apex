@@ -5,24 +5,34 @@ Toda ruta depende de `OwnerDep` (`require_member`: solo rol `member` con socio v
 cuerpo lo lleva. Todas con `Cache-Control: no-store`.
 - `GET /me/summary`: el inicio (`MeSummaryOut`); cubeta `portal-read`.
 - `GET /me/wod-today`: el WOD de hoy (`MeWodOut`) o `null`; cubeta `portal-read`.
+- `GET /me/payments`: sus pagos paginados con `year` opcional (año civil de Bogotá); `portal-read`.
+- `GET /me/payments/{payment_id}/receipt.pdf`: el recibo de un pago propio; `portal-receipt` y
+  `portal-receipt-day`. Ajeno, anulado o inexistente: 404 `payment_not_found` sin auditar.
 `GET /wods/today` NO se abre al socio.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.core.db import SessionDep
 from app.core.errors import responses_for
-from app.core.http import no_store
+from app.core.http import NO_STORE, no_store
+from app.core.pagination import Page, PageParams
 from app.core.ratelimit import enforce_user_limit
 from app.core.security import OwnerDep
 from app.modules.portal import service
-from app.modules.portal.schemas import MeSummaryOut, MeWodOut
+from app.modules.portal.schemas import MePaymentOut, MeSummaryOut, MeWodOut
 
 router = APIRouter(
     tags=["portal"], dependencies=[Depends(no_store)], responses=responses_for(401, 403, 429)
 )
+
+MIN_YEAR = 2000
+MAX_YEAR = 2100
 
 Session = SessionDep
 
@@ -37,3 +47,40 @@ async def my_summary(request: Request, owner: OwnerDep, session: Session) -> MeS
 async def my_wod_today(request: Request, owner: OwnerDep, session: Session) -> MeWodOut | None:
     await enforce_user_limit(request, "portal-read", owner.user_id)
     return await service.wod_today(session, owner)
+
+
+@router.get("/me/payments", response_model=Page[MePaymentOut], responses=responses_for(422))
+async def my_payments(
+    request: Request,
+    owner: OwnerDep,
+    session: Session,
+    page: Annotated[PageParams, Depends()],
+    year: Annotated[int | None, Query(ge=MIN_YEAR, le=MAX_YEAR)] = None,
+) -> Page[MePaymentOut]:
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.payments_page(session, owner, year, page)
+
+
+@router.get(
+    "/me/payments/{payment_id}/receipt.pdf",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}},
+        **responses_for(404, 422),
+    },
+)
+async def my_payment_receipt(
+    request: Request, payment_id: UUID, owner: OwnerDep, session: Session
+) -> Response:
+    await enforce_user_limit(request, "portal-receipt", owner.user_id)
+    await enforce_user_limit(request, "portal-receipt-day", owner.user_id)
+    pdf = await service.receipt_pdf(session, owner, payment_id)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=recibo-{payment_id.hex[:8]}.pdf",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": NO_STORE,
+        },
+    )

@@ -8,10 +8,13 @@ y sin modelos (`tests/architecture/test_read_modules.py`).
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import current_clock
 from app.core.errors import UnauthorizedError
+from app.core.pagination import Page, PageParams
 from app.core.security import MemberSession
 from app.modules.members import service as members_service
 from app.modules.memberships import service as memberships_service
@@ -20,6 +23,7 @@ from app.modules.payments.schemas import PaymentMethodOut
 from app.modules.portal import summary
 from app.modules.portal.schemas import (
     PAYMENT_METHOD_STATUSES,
+    MePaymentOut,
     MeSummaryOut,
     MeWodMovementOut,
     MeWodOut,
@@ -52,6 +56,39 @@ async def summary_for(session: AsyncSession, owner: MemberSession) -> MeSummaryO
         else []
     )
     return summary.build(nombre.first_name, planes, ultimo, wod, marca, medios)
+
+
+async def payments_page(
+    session: AsyncSession, owner: MemberSession, year: int | None, page: PageParams
+) -> Page[MePaymentOut]:
+    """Los pagos del socio (anulados con `voided`, sin motivo), paginados; `year` es el año civil
+    de Bogotá. El socio sale de la sesión, nunca del cliente."""
+    propios = await payments_service.list_own(session, owner.member_id, year, page)
+    return Page[MePaymentOut](
+        items=[
+            MePaymentOut(
+                id=p.id,
+                paid_at=p.paid_at,
+                amount_cop=p.amount_cop,
+                method=p.method,
+                reference=p.reference,
+                voided=p.voided,
+                plan_name=p.plan_name,
+            )
+            for p in propios.items
+        ],
+        total=propios.total,
+        limit=propios.limit,
+        offset=propios.offset,
+    )
+
+
+async def receipt_pdf(session: AsyncSession, owner: MemberSession, payment_id: UUID) -> bytes:
+    """El recibo PDF de un pago propio: ajeno, anulado o inexistente dan `PaymentNotFound` sin
+    auditar; la descarga propia deja una fila `download` con el usuario socio."""
+    return await payments_service.receipt_pdf_for_member(
+        session, payment_id, owner.member_id, owner.user_id
+    )
 
 
 async def wod_today(session: AsyncSession, owner: MemberSession) -> MeWodOut | None:

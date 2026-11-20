@@ -201,6 +201,14 @@ def month_bounds_utc(month: str) -> tuple[datetime, datetime]:
     return inicio, fin
 
 
+def year_bounds_utc(year: int) -> tuple[datetime, datetime]:
+    """`[inicio, fin)` en UTC del año civil de Bogotá `year` (S10-B2): del 1 de enero 00:00 de
+    Bogotá al 1 de enero del año siguiente, es decir, a las 05:00 UTC."""
+    inicio = datetime(year, 1, 1, tzinfo=BOGOTA).astimezone(UTC)
+    fin = datetime(year + 1, 1, 1, tzinfo=BOGOTA).astimezone(UTC)
+    return inicio, fin
+
+
 def partial_email(email: str) -> str:
     """Primera letra de la parte local, `•••` y `@dominio` tras la última `@` (L-2, S3-D57);
     sin `@`, primera letra y `•••`; vacío, `•••`. Nunca más de una letra de la parte local."""

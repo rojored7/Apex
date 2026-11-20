@@ -99,12 +99,14 @@ from app.modules.payments.queries import (
     last_for_member,
     list,
     list_for_member,
+    list_own,
     sum_not_voided,
     summary,
     sums_not_voided,
 )
 from app.modules.payments.schemas import (
     LastPayment,
+    PaymentDetail,
     PaymentExportQuery,
     PaymentMethodOut,
     PaymentMethodsOut,
@@ -331,7 +333,28 @@ async def methods(session: AsyncSession) -> PaymentMethodsOut:
 async def receipt_pdf(session: AsyncSession, payment_id: UUID, by: UUID) -> bytes:
     """US-137 (S5-D40, S5-D241, S5-D242): el recibo PDF del pago, con una fila `download` por
     descarga. No descifra nada (funciona con el custodio sellado); `PaymentNotFound` no audita."""
-    detalle = await get(session, payment_id)
+    return await _render_and_audit(session, await get(session, payment_id), by)
+
+
+async def receipt_pdf_for_member(
+    session: AsyncSession, payment_id: UUID, member_id: UUID, by: UUID
+) -> bytes:
+    """S10-B2 (US-188; S10-D13, S10-D30; M-4): el recibo de un pago PROPIO del socio. Compara el
+    dueño y el estado ANTES de rendir y de auditar: un pago inexistente, ajeno o anulado da el
+    mismo `PaymentNotFound` (404) sin fila de auditoría ni PDF (el recibo de un anulado imprime
+    el motivo interno). Una fila `download` por descarga, con `by` (el usuario socio)."""
+    fila = (
+        await session.execute(
+            select(Payment.member_id, Payment.voided).where(Payment.id == payment_id)
+        )
+    ).first()
+    if fila is None or fila.member_id != member_id or fila.voided:
+        raise PaymentNotFound()
+    return await _render_and_audit(session, await get(session, payment_id), by)
+
+
+async def _render_and_audit(session: AsyncSession, detalle: PaymentDetail, by: UUID) -> bytes:
+    """Rinde el recibo del pago ya leído y deja la fila `download` (lo usan los dos recibos)."""
     gimnasio = GymView.model_validate((await settings_service.get_section(session, "gym")).value)
     etiquetas = {m.code: m.label for m in (await methods(session)).items}
     contexto = receipt.receipt_context(
@@ -371,9 +394,11 @@ __all__: builtins.list[str] = [
     "last_for_member",
     "list",
     "list_for_member",
+    "list_own",
     "membership_gate",
     "methods",
     "receipt_pdf",
+    "receipt_pdf_for_member",
     "register",
     "set_membership_gate",
     "sum_not_voided",

@@ -253,3 +253,19 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates (carpetas completas, `TEST_DATABASE_URL` de `apex_test`)
 - Primera pasada: memberships 1723, results 1166, payments 1554, portal 1008 passed; en todas fallaron solo `test_error_codes_per_route` y `test_user_limits_catalog` (las dos rutas nuevas faltaban en `CON_LIMITE`): corregido.
 - Segunda pasada (verde): memberships 1725, results 1168, payments 1554+2=1556, portal 1011 passed (cada gate corre su carpeta completa más `tests/architecture`); `ruff check src tests`, `ruff format --check` y `mypy src` (305 archivos) limpios. Sello `portal`.
+
+## S10-B2 · Pagos y recibo del socio (US-188; S10-D13, S10-D30; M-4, M-9; 2026-11-20)
+
+### Rojo
+- `tests/payments/test_list_year.py`: `ImportError: cannot import name 'OwnPaymentRow'`. `test_receipt_for_member.py`: sin `receipt_pdf_for_member` (función inexistente). `tests/portal/test_router_payments.py` e `test_idor.py` (`/me/payments`): 404 de ruta. Arquitectura: `ME_ROUTES` (5), `CON_LIMITE` y catálogo (`portal-receipt*` salen de las claves sin ruta).
+
+### Verde
+- `payments`: `rules.year_bounds_utc` (año civil de Bogotá), `queries.list_own` / `service.list_own` (`OwnPaymentRow`: sin motivo ni registrador ni ids de socio o membresía; plan por `refs_for`), `service.receipt_pdf_for_member` (consulta ligera de dueño y `voided` ANTES de leer el detalle, rendir y auditar; ajeno, anulado e inexistente dan el mismo `PaymentNotFound`) y `_render_and_audit` compartido con `receipt_pdf`.
+- `portal`: `GET /me/payments` (`portal-read`; `year` 2000 a 2100) y `GET /me/payments/{payment_id}/receipt.pdf` (`portal-receipt` y `portal-receipt-day`, ambas ANTES de tocar el service), `MePaymentOut`. `docs/openapi.json` y `types.ts` regenerados (solo altas).
+- Fixture `Socio.pago_id`; `test_idor` sustituye el id con regex y registra el recibo en `IDS_DE_B`.
+
+### Revisión `security-reviewer`: sin CRITICAL, HIGH ni MEDIUM
+- LOW 1 y 2 (el pago ajeno enriquecía antes de comparar: timing y posible 500 con datos corruptos): corregidos con la consulta ligera previa. LOW 3 (rango de `year`): constantes `MIN_YEAR`/`MAX_YEAR` en el router, documentadas.
+
+### Gates
+- `tests/payments` + `tests/portal`: 650 passed tras la corrección; `tests/architecture`: 972 passed (`test_list_routes_use_page_params` y `test_no_store_routes` ajustados: `/me/payments` sin `q`, dos recibos); `ruff check`, `ruff format --check` y `mypy src` limpios.

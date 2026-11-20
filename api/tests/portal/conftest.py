@@ -36,6 +36,7 @@ class Socio:
     nombre: str
     plan: str
     importe: int
+    pago_id: UUID
 
 
 @dataclass(frozen=True)
@@ -67,8 +68,8 @@ async def _socio(
         end=date(2026, 10, 31),
         price=importe,
     )
-    await make_payment(session, membresia, amount=importe, method="cash")
-    return Socio(miembro, miembro.id, usuario, nombre, plan, importe)
+    pago = await make_payment(session, membresia, amount=importe, method="cash")
+    return Socio(miembro, miembro.id, usuario, nombre, plan, importe, pago.id)
 
 
 @pytest.fixture

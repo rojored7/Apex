@@ -62,9 +62,15 @@ def test_el_recibo_pdf_lleva_no_store(settings_prueba: Settings) -> None:
     (Rojo B11)."""
     rutas, _ = effective_routes(create_app(settings_prueba, run_migrations_on_startup=False))
     recibo = [r for r in rutas if r.path.endswith("/payments/{payment_id}/receipt.pdf")]
-    assert len(recibo) == 1
-    assert route_has_role_dependency(recibo[0])
-    assert any(n.call is no_store for n in _nodos(recibo[0].dependant))
+    # S10-B2: la del personal y la del socio (`/me/payments/...`), ambas con rol y `no_store`.
+    assert len(recibo) == 2
+    assert {r.path for r in recibo} == {
+        "/api/v1/payments/{payment_id}/receipt.pdf",
+        "/api/v1/me/payments/{payment_id}/receipt.pdf",
+    }
+    for ruta in recibo:
+        assert route_has_role_dependency(ruta)
+        assert any(n.call is no_store for n in _nodos(ruta.dependant))
 
 
 def test_las_dos_exportaciones_tienen_rol_y_no_store(settings_prueba: Settings) -> None:

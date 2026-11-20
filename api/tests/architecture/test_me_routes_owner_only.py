@@ -36,6 +36,8 @@ ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("POST", f"{API}/me/password"),
         ("GET", f"{API}/me/summary"),
         ("GET", f"{API}/me/wod-today"),
+        ("GET", f"{API}/me/payments"),
+        ("GET", f"{API}/me/payments/{{payment_id}}/receipt.pdf"),
     }
 )
 # Rutas fuera de `/me` que hoy admiten `member`: la sesión propia (S2-B3, allow_pending_password).

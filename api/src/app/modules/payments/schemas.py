@@ -201,6 +201,19 @@ class PaymentsSummary(BaseModel):
     payments_count: int
 
 
+class OwnPaymentRow(BaseModel):
+    """Una fila de la lista de pagos de su dueño (S10-B2, US-188; S10-D13): sin motivo de
+    anulación, sin quién registró o anuló y sin ids de socio ni de membresía."""
+
+    id: UUID
+    paid_at: datetime
+    amount_cop: int
+    method: PaymentMethod
+    reference: str | None
+    voided: bool
+    plan_name: str
+
+
 @dataclass(frozen=True, slots=True)
 class LastPayment:
     """El último pago no anulado de un socio como dato plano (S10-B1, US-187): solo importe,

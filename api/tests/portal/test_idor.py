@@ -8,6 +8,7 @@ con el token de A da 404 sin delatar que existe (cada slice suma sus rutas con i
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from uuid import UUID
 
@@ -24,7 +25,9 @@ RUTAS_GET = sorted(ruta for metodo, ruta in ME_ROUTES if metodo == "GET")
 RUTAS_CON_ID = [ruta for ruta in RUTAS_GET if "{" in ruta]
 
 # Cada slice con rutas que llevan id suma aquí cómo sacar el id ajeno de B (p. ej. el recibo).
-IDS_DE_B: dict[str, Callable[[Socio], UUID]] = {}
+IDS_DE_B: dict[str, Callable[[Socio], UUID]] = {
+    "/api/v1/me/payments/{payment_id}/receipt.pdf": lambda socio: socio.pago_id,
+}
 
 
 def _huellas(socio: Socio) -> list[str]:
@@ -73,7 +76,9 @@ async def test_un_id_de_b_pedido_por_a_da_404(
     assert set(RUTAS_CON_ID) <= set(IDS_DE_B), "ruta con id sin registrar en IDS_DE_B"
     for ruta in RUTAS_CON_ID:
         ajeno = IDS_DE_B[ruta](dos_socios.b)
-        r = await app_http.get(ruta.format(id=ajeno), headers=cabeceras(dos_socios.a.usuario))
+        r = await app_http.get(
+            re.sub(r"\{[^}]+\}", str(ajeno), ruta), headers=cabeceras(dos_socios.a.usuario)
+        )
         assert r.status_code == 404, ruta
 
 

@@ -3979,3 +3979,8 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - **Filas `replaced` de `members.push_subscriptions` sin purga** (MEDIUM del `database-reviewer`). Se reclasifica como LOW. El crecimiento por socio está acotado por las cubetas `portal-write` y `portal-write-day` (200 por día), y las filas reemplazadas guardan suscripciones muertas que el servicio de push ya no acepta. La purga periódica, que exigiría DELETE para el worker o una baja física fuera de la regla de datos 4, queda con dueño «posterior a v1.0».
 - **Para D6.** Volver a validar el anfitrión con `valid_push_endpoint` justo antes de cada envío, y una `requests.Session` con `max_redirects = 0` y `trust_env = False` (M-6). No existe la columna `channel_enabled`: el worker actualiza `disabled_at`, `disabled_reason` y `updated_at`.
 - **Prueba omitida.** `test_audited_tables.py` quedó con la lista de pendientes vacía, porque D2 movió la última, y pytest omitía la prueba parametrizada. Ahora usa una pendiente sintética con `monkeypatch`: 26 pasan y 0 omitidas.
+
+**S10-D86 · Revisión de D3: dos MEDIUM reclasificados como LOW (2026-11-21).**
+- **La segunda consulta de `set_channels` aunque push no cambie.** Va por el índice parcial `ix_push_subscriptions_member_live`, y la respuesta necesita `has_push` siempre.
+- **El personal puede guardar `push = true` para un socio sin suscripción.** No rige sin una suscripción viva (`has_push_target` en `effective_channels`): no se genera ningún envío. Queda documentado en `members/channels.py`.
+- `ConsentRequired` pasa a 409 según S10-D37. El front ya acepta `has_push` y `push` en `channelsOutSchema`.

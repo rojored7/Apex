@@ -683,3 +683,12 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates
 - `slice-gate.sh cli tests/cli/test_backup_signature_cli.py` (primero 2 fallos de arquitectura, corregidos): verde. Completas: `tests/worker` 420 pasan; `tests/cli` 753; `tests/crypto` 491 + 509; `tests/architecture` 1.037. `ruff`, formato y `mypy` (326) limpios.
 - `up -d --no-build --force-recreate worker` y `--run-once backup_check`: `result = stale` (el respaldo del 2026-11-13, sin cambios), `firma_bus = 0`, `firma_verificada = 0` (sin `BACKUP_SIGN_PUBKEY` en desarrollo) y sin alerta del bus (sin llave `backup.signature`).
+
+## Cierre de Wave 3d · P-GATES (2026-11-21, sobre `ced50f2`)
+
+- api por tandas, 19 en total: la máquina va más lenta, así que `tests/architecture`, `tests/crypto` y `tests/members` se partieron en dos mitades, y portal va aparte de core. ruff, formato (1.321) y mypy (326) limpios. Pasan 13.938 y fallan 0. Hay 117 omitidas: 12 más que en la Wave 3c, todas en `crypto` y todas de entorno (OpenBao real, modo POSIX en NTFS, enlaces simbólicos); `-rs` las agrupa por motivo y ninguna oculta una prueba de producto. Cobertura combinada: 96 %.
+- Scripts (con `test_licenses`), `test_infra_scripts` y Caddyfile: 0 fallas. web: lint, tipos y build correctos; 5.076 pruebas.
+- P-REBUILD 2 y 4: imágenes con `GIT_SHA=ced50f2`; `/health` ok.
+- Smoke:
+  - `GET /crypto/cbom?format=json` 200 (`apex-cbom/1`), `format=cyclonedx` 200 (`CycloneDX`) y `format=xml` 422.
+  - `backup_check --run-once`: `stale` con alerta `backup_unhealthy`. El último respaldo de desarrollo es del 13 de noviembre y `/health` ya marcaba `backup: attention` antes del sprint; no lo cambió G3.

@@ -25,6 +25,7 @@ from app.cli_ops import (
     seed_benchmarks,
     seed_notifications,
     sign_audit,
+    vapid_keys,
 )
 
 
@@ -44,3 +45,4 @@ def register_ops(app: typer.Typer) -> None:
     generate_sessions.register(app)  # S7-B1 (S7-D10)
     seed_benchmarks.register(app)  # S8-A2 (US-166, S8-D6)
     derive_records.register(app)  # S9-B6 (S9-D21)
+    vapid_keys.register(app)  # S10-D6 (US-194, M-7)

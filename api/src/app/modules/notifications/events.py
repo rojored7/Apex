@@ -14,7 +14,7 @@ from uuid import UUID
 
 from app.core.events import DomainEvent
 
-ChannelName = Literal["email", "whatsapp_link"]
+ChannelName = Literal["email", "whatsapp_link", "push"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

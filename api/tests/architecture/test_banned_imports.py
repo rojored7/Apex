@@ -130,3 +130,20 @@ def test_s6_b1_router_e_inventario_de_llaves_no_importan_primitivas() -> None:
         assert find_banned_imports(fuente, f"app/modules/_como_fuera_del_bus/{nombre}.py") == [], (
             nombre
         )
+
+
+def test_s10_d6_el_canal_webpush_y_el_envio_push_no_importan_primitivas() -> None:
+    """S10-D6 (M-7): `pywebpush` recibe la llave privada como cadena; ningún archivo del canal ni
+    del envío importa `cryptography`, `hashlib`, `hmac`, `jwt`, `argon2` ni `oqs`. La generación
+    del par VAPID vive en `core/crypto/vapid.py` (dentro del bus)."""
+    for relativo in (
+        "app/modules/notifications/channels/webpush.py",
+        "app/modules/notifications/sending_push.py",
+        "app/cli_ops/vapid_keys.py",
+    ):
+        ruta = SRC / relativo
+        assert ruta.is_file(), relativo
+        assert not is_allowed(relativo), relativo
+        assert find_banned_imports(ruta.read_text(encoding="utf-8"), relativo) == [], relativo
+    vapid = SRC / "app/core/crypto/vapid.py"
+    assert vapid.is_file() and is_allowed("app/core/crypto/vapid.py")

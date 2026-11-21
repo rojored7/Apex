@@ -67,9 +67,9 @@ SKIP_CHANNEL_NOT_CONFIGURED: Final = "canal_no_configurado"
 SKIP_MEMBER_CHANNEL_OFF: Final = "canal_desactivado_socio"
 EXPIRY_TRIGGERS: Final = ("membership_expiring", "membership_expired")
 """Solo estas reglas recorren membresías; la de récord nace de un evento (S10-D8)."""
-GENERABLE_CHANNELS: Final = ("email", "whatsapp_link")
-"""[DECISIÓN DE DISEÑO] Hasta `0052` (D6) el CHECK de `notifications.channel` no admite `push`: una
-regla de vencimiento con canal `push` no genera filas. D6 retira esta guarda."""
+GENERABLE_CHANNELS: Final = ("email", "whatsapp_link", "push")
+"""Canales que admite el CHECK de `notifications.notifications` (`0052`, S10-D6: sumó `push`).
+La guarda de D5 (solo `email` y `whatsapp_link`) cayó; una prueba exige que siga a ese CHECK."""
 GENERATE_LOCK_SQL: Final = "SELECT pg_advisory_xact_lock(hashtext(:k))"
 GENERATE_LOCK_KEY: Final = "apex:generate:notifications"
 INVALID_SUBJECT: Final = "Plantilla inválida"
@@ -239,7 +239,9 @@ async def _existing(session: AsyncSession, membership_ids: Sequence[UUID]) -> se
         consulta = select(
             Notification.rule_id, Notification.membership_id, Notification.target_date
         ).where(Notification.membership_id.in_(trozo))
-        claves.update((f[0], f[1], f[2]) for f in (await session.execute(consulta)).all())
+        claves.update(
+            (f[0], f[1], f[2]) for f in (await session.execute(consulta)).all() if f[1] is not None
+        )
     return claves
 
 

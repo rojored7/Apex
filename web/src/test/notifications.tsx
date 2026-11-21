@@ -14,9 +14,10 @@ export interface NotificationFixture {
   rule_id: string;
   member_id: string;
   member_name: string;
-  membership_id: string;
+  membership_id: string | null;
+  record_id: string | null;
   target_date: string;
-  channel: "email" | "whatsapp_link";
+  channel: "email" | "whatsapp_link" | "push";
   status: "pending" | "sent" | "failed" | "skipped";
   rendered_subject: string;
   rendered_body: string;
@@ -38,6 +39,7 @@ const notification = (n: number, overrides: Partial<NotificationFixture>): Notif
   member_id: `0000000${String(n)}-2222-4222-8222-222222222222`,
   member_name: "Socio de prueba",
   membership_id: `0000000${String(n)}-3333-4333-8333-333333333333`,
+  record_id: null,
   target_date: "2026-10-20",
   channel: "whatsapp_link",
   status: "pending",

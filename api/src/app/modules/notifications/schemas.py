@@ -22,9 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from app.core.validators import SafeMultilineText, SafeText
 
 Trigger = Literal["membership_expiring", "membership_expired", "personal_record_set"]
-Channel = Literal["email", "whatsapp_link"]
+Channel = Literal["email", "whatsapp_link", "push"]
 RuleChannel = Literal["email", "whatsapp_link", "push"]
-"""Canal de una regla (S10-D5): suma `push`; los avisos (`Channel`) lo suman en `0052` (D6)."""
+"""Canal de una regla (S10-D5); desde `0052` (S10-D6) los avisos (`Channel`) admiten los mismos."""
 
 NAME_MAX_LENGTH: Final = 80
 SUBJECT_MAX_LENGTH: Final = 150
@@ -159,7 +159,8 @@ class NotificationOut(BaseModel):
     member_id: UUID
     member_name: str
     can_whatsapp: bool
-    membership_id: UUID
+    membership_id: UUID | None
+    record_id: UUID | None
     target_date: date
     channel: Channel
     status: Status

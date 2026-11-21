@@ -84,6 +84,13 @@ DETAIL_KEYS: Final[frozenset[str]] = frozenset(
         "pendientes",
         "sellado",
         "sin_conexion",
+        # S10-D6 (US-194): el canal `push` de `notify`; todos enteros (`push_sin_credenciales` 0/1).
+        "push_enviados",
+        "push_fallidos",
+        "push_omitidos",
+        "push_pendientes",
+        "push_sin_credenciales",
+        "push_sin_conexion",
         # S7-B1 (S7-D10): `generate_sessions`; enteros.
         "creadas",
         "franjas",

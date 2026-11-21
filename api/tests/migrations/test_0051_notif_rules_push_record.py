@@ -217,6 +217,7 @@ def test_downgrade_con_reglas_de_record_o_push_falla_y_no_cambia_nada(
 ) -> None:
     regla_id, plantilla_id = _sembrar(base, **cambios)
     try:
+        command.downgrade(alembic_config, REVISION)  # desde 0052 (S10-D6): el head ya no es 0051
         with pytest.raises(Exception, match="0051"):
             command.downgrade(alembic_config, PADRE)
         assert _version(base) == REVISION

@@ -416,6 +416,8 @@ async def _finish(
         codigo = result.error_code if result.error_code in ERROR_CODES else UNKNOWN_ERROR
         aviso.status = "failed"
         aviso.last_error = codigo
+        if result.final:  # S10-D6: reintentar no sirve (todas las suscripciones push murieron)
+            aviso.attempts = max(aviso.attempts, max_attempts)
         await session.flush()
         if aviso.attempts >= max_attempts:
             await events.emit(

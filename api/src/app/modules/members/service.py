@@ -162,6 +162,7 @@ from app.modules.members.rules import (
     ensure_can_change,
     ensure_consent_given,
     mask,
+    valid_push_endpoint,
     validate_member_input,
 )
 from app.modules.members.schemas import (
@@ -240,6 +241,7 @@ __all__ = [
     "set_channels",
     "update",
     "update_own",
+    "valid_push_endpoint",
     "validate_member_input",
     "validate_purpose",
     "whatsapp_ready",

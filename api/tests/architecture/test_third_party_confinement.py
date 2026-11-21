@@ -477,3 +477,69 @@ def test_control_el_detector_de_spool_y_multipart_ve_cada_forma(
 def test_control_boto3_fuera_de_s3_py_se_detecta() -> None:
     assert "boto3" in terceros_importados("def f():\n    import boto3\n")
     assert "botocore" in terceros_importados("from botocore.config import Config\n")
+
+
+# S10-D6 (S10-D1, S10-D38; M-6): `pywebpush` y `requests` confinados al canal push -----------------
+
+WEBPUSH_PERMITIDO: Final = frozenset({"modules/notifications/channels/webpush.py"})
+TERCEROS_WEBPUSH: Final = ("pywebpush", "requests", "py_vapid", "http_ece")
+SIN_IMPORTADORES: Final = ("aiohttp",)
+MPL_SIN_MODIFICAR: Final = ("pywebpush", "py-vapid")
+EXCEPCIONES: Final = SRC.parents[2] / "scripts" / "ci" / "licenses-exceptions.txt"
+CLAUDE_MD: Final = SRC.parents[2] / "CLAUDE.md"
+NOTICE: Final = SRC.parents[2] / "NOTICE"
+
+
+@pytest.mark.parametrize("tercero", TERCEROS_WEBPUSH)
+def test_pywebpush_y_requests_solo_en_el_canal_webpush(tercero: str) -> None:
+    assert importadores(tercero) <= WEBPUSH_PERMITIDO, importadores(tercero)
+
+
+def test_el_canal_webpush_si_importa_pywebpush_y_requests() -> None:
+    """Un importador real por cada uno: si el recorrido no lo viera, la regla no probaría nada."""
+    assert importadores("pywebpush") == WEBPUSH_PERMITIDO
+    assert importadores("requests") == WEBPUSH_PERMITIDO
+
+
+@pytest.mark.parametrize("tercero", SIN_IMPORTADORES)
+def test_aiohttp_no_tiene_importadores_en_src(tercero: str) -> None:
+    assert importadores(tercero) == set()
+
+
+@pytest.mark.parametrize(
+    "relativo",
+    ["modules/notifications/service.py", "modules/notifications/sending_push.py", "main.py"],
+)
+@pytest.mark.parametrize("tercero", TERCEROS_WEBPUSH)
+def test_control_pywebpush_o_requests_fuera_del_canal_falla(relativo: str, tercero: str) -> None:
+    assert tercero_fuera_de(relativo, f"import {tercero}\n", tercero, WEBPUSH_PERMITIDO)
+    assert tercero_fuera_de(relativo, f"from {tercero} import x\n", tercero, WEBPUSH_PERMITIDO)
+    assert not tercero_fuera_de(
+        "modules/notifications/channels/webpush.py",
+        f"import {tercero}\n",
+        tercero,
+        WEBPUSH_PERMITIDO,
+    )
+
+
+def test_pywebpush_esta_declarada_con_version_fija_y_py_vapid_llega_transitiva() -> None:
+    datos = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    fijas = [d for d in datos["project"]["dependencies"] if d.lower().startswith("pywebpush")]
+    assert len(fijas) == 1 and re.fullmatch(r"pywebpush==\d+\.\d+\.\d+", fijas[0]), fijas
+    nombres = re.findall(r'^name = "([^"]+)"$', UV_LOCK.read_text(encoding="utf-8"), re.MULTILINE)
+    assert {"pywebpush", "py-vapid"} <= set(nombres)
+
+
+def test_los_dos_paquetes_mpl_estan_en_excepciones_notice_y_claude_md() -> None:
+    lineas = [
+        re.split(r"\s", linea.strip(), maxsplit=1)[0]
+        for linea in EXCEPCIONES.read_text(encoding="utf-8").splitlines()
+        if linea.strip() and not linea.startswith("#")
+    ]
+    claude = CLAUDE_MD.read_text(encoding="utf-8")
+    notice = NOTICE.read_text(encoding="utf-8")
+    for paquete in MPL_SIN_MODIFICAR:
+        assert paquete in lineas, paquete
+        assert paquete in notice, paquete
+        assert paquete in claude, paquete
+    assert not {"requests", "http-ece", "aiohttp"} & set(lineas)  # esas son permisivas

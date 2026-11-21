@@ -3354,7 +3354,8 @@
           "channel": {
             "enum": [
               "email",
-              "whatsapp_link"
+              "whatsapp_link",
+              "push"
             ],
             "title": "Channel",
             "type": "string"
@@ -6196,7 +6197,8 @@
           "channel": {
             "enum": [
               "email",
-              "whatsapp_link"
+              "whatsapp_link",
+              "push"
             ],
             "title": "Channel",
             "type": "string"
@@ -6232,9 +6234,28 @@
             "type": "string"
           },
           "membership_id": {
-            "format": "uuid",
-            "title": "Membership Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membership Id"
+          },
+          "record_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Id"
           },
           "rendered_body": {
             "title": "Rendered Body",
@@ -6312,6 +6333,7 @@
           "member_name",
           "can_whatsapp",
           "membership_id",
+          "record_id",
           "target_date",
           "channel",
           "status",
@@ -26476,7 +26498,8 @@
                 {
                   "enum": [
                     "email",
-                    "whatsapp_link"
+                    "whatsapp_link",
+                    "push"
                   ],
                   "type": "string"
                 },

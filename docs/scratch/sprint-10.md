@@ -500,3 +500,25 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `generate`: solo reglas de vencimiento y [DECISIÓN DE DISEÑO] solo canales `email`/`whatsapp_link` hasta `0052` (el CHECK de `notifications.channel` aún no admite `push`; sin la guarda una regla de vencimiento con `push` rompía la corrida). **D6 debe retirar `GENERABLE_CHANNELS`.** `_enabled_channels` suma `push`.
 - Front (P-API 6): `RULE_TRIGGERS`/`RULE_CHANNELS`/etiquetas/variables, validación del formulario de regla, `channelsValueSchema` con `push` por defecto y el panel de Canales lo conserva (DESIGN-GAP: sin interruptor).
 - `docs/openapi.json` y `types.ts` regenerados.
+
+## S10-D6 · Canal web push (US-194 segunda parte; `0052`; S10-D1, S10-D38, S10-D85; M-6, M-7, M-8, L-3; 2026-11-21)
+
+### Paso 0
+- Bandera `apex-migracion.flag`, `$DC stop api worker` y volcado `docs/scratch/sprint-10-antes-0052.dump` (5.118.385 bytes, ignorado por git). `apex-db-1` en `0051_notif_rules_push_record`.
+
+### Rojo (medido antes del código)
+- `ModuleNotFoundError: app.modules.notifications.channels.webpush` (`test_map_push_status_pure`), `No module named 'requests'` (`test_webpush_channel`), `cannot import name 'sending_push'`, `No module named 'app.core.crypto.vapid'` (worker y CLI), `CommandError: Can't locate revision '0052_notifications_record_target'` (20 pruebas de migración), 3 de confinamiento y 1 de imports prohibidos en rojo (pywebpush sin declarar, archivo ausente) y `test_licenses.sh` con 3 fallas (sin excepciones MPL para `pywebpush` y `py-vapid`; el caso 4 dependía de la dependencia).
+
+### Verde
+- Migración `0052`: `membership_id` nulo, `record_id`, índice único parcial con el nombre `uq_notifications_rule_membership_target`, `uq_notifications_rule_record`, CHECK `ck_notifications_target` (EXACTAMENTE uno de los dos: el blueprint lo pide así; el encargo decía «al menos uno», y exactamente uno lo cumple), canal `push`. `downgrade` toma `LOCK TABLE` y falla con avisos de récord o `push`.
+- `uv add pywebpush==2.5.0`: 13 transitivas nuevas (aiohappyeyeballs, aiohttp, aiosignal, attrs, charset-normalizer, frozenlist, http-ece, multidict, propcache, py-vapid, requests, yarl); solo `pywebpush` y `py-vapid` son MPL-2.0 (excepciones por nombre, `NOTICE` regenerado con `notice.sh`); las demás pasan la lista blanca (`check-licenses-api.sh` en verde con y sin `s3`).
+- `channels/webpush.py` (`WebPushChannel`, `map_push_status`, `make_session`, emisor inyectable), `channels/base.py` (`PushKeys`, `ChannelPayload.keys/url`, `ChannelResult.final`), `sending_push.py` (`PushDelivery`, `PushTargets`), `core/crypto/vapid.py`, `cli_ops/vapid_keys.py`, `service.send_pending_push`, `members.service.valid_push_endpoint` re-exportada, DETAIL_KEYS `push_*`, job `notify` (genera y drena `push`; corre también con el custodio sellado; `ok` suma los fallos del push).
+- `sending.py` 774 a 776 líneas (solo `result.final`). `GENERABLE_CHANNELS` suma `push` (la guarda de D5 cayó; la prueba que la exigía sigue verde).
+- Pruebas que cambian por requisito: `test_0019` (membership nulo, índice parcial, CHECK `target`), `test_0051` (el downgrade parte de 0052), `test_jobs_core` (claves), `CAMPOS_AVISO` (`record_id`), y la de D5 «push no genera filas hasta 0052» pasa a «genera su fila» (3 casos).
+- Front (P-API 6): `schemas.ts` admite `push`, `membership_id` nulo y `record_id`; `docs/openapi.json` y `types.ts` regenerados; vitest `notifications` + contrato: 486 pasan; `tsc` y lint limpios.
+- Grants: sin cambios. El worker ya tiene `INSERT` de tabla (cubre `record_id`) y `UPDATE(status, attempts, last_error, ...)`; prueba con el rol real `apex_worker` en `test_sending_push.py`.
+- pywebpush escribe `logging.debug/info` en el logger RAÍZ (sal, claims con `verbose`); con `verbose=False` solo queda `Salt` en DEBUG (no secreto); el pin de `urllib3` cubre la ruta del endpoint. Anotado como LOW.
+
+### Revisiones
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (hilos sin tope total): corregido, `timeout=(5, 10)` y semáforo de 4 envíos por aviso. MEDIUM 2 («prueba de redirección débil»): NO es defecto; `test_un_302_hacia_los_metadatos_no_se_sigue` corre `pywebpush` real sobre un adaptador en memoria y exige un solo pedido, además del atributo `max_redirects == 0`. LOW 3 a 10 (DNS sin anclaje, root logger, privada no rechazada en el arranque del api —compose no se la pasa y `test_compose_config` lo fija—, ruta de `--out` solo último componente, Windows sin `O_NOFOLLOW`, plantillas sin datos sensibles —L-3 en D5—): aceptados con esa razón.
+- `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (el generador de récords necesitará `_existing` por `(rule_id, record_id)` y `RECORD_KEY`): es de D8 (`notifications/records.py`), anotado. MEDIUM 2 (guía): añadida. LOW 3 (`LOCK TABLE` antes del conteo): corregido. LOW 4 y 5 (bloqueos del upgrade, índice por canal): aceptados, tabla chica y ventana de despliegue.

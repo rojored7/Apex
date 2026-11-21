@@ -8,6 +8,8 @@ import { z } from "zod";
 import { pageSchema } from "../../core/api/page";
 
 export const NOTIFICATION_CHANNELS = ["email", "whatsapp_link"] as const;
+// S10-D6 (0052): un aviso también puede ser `push`; las preferencias del socio siguen en NOTIFICATION_CHANNELS.
+export const NOTIFICATION_ROW_CHANNELS = [...NOTIFICATION_CHANNELS, "push"] as const;
 export const NOTIFICATION_STATUSES = ["pending", "sent", "failed", "skipped"] as const;
 
 export const notificationRowSchema = z
@@ -16,9 +18,11 @@ export const notificationRowSchema = z
     rule_id: z.string().min(1),
     member_id: z.string().min(1),
     member_name: z.string(),
-    membership_id: z.string().min(1),
+    // S10-D6 (0052): un aviso de récord no tiene membresía; uno de membresía no tiene récord.
+    membership_id: z.string().min(1).nullable(),
+    record_id: z.string().min(1).nullable(),
     target_date: z.string().min(1),
-    channel: z.enum(NOTIFICATION_CHANNELS),
+    channel: z.enum(NOTIFICATION_ROW_CHANNELS),
     status: z.enum(NOTIFICATION_STATUSES),
     rendered_subject: z.string(),
     rendered_body: z.string(),

@@ -1,10 +1,22 @@
 """Puerto `NotificationChannel` (S5-D28). `ChannelPayload` lleva lo mínimo para un envío; su
-`repr` no muestra el destinatario ni el cuerpo."""
+`repr` no muestra el destinatario ni el cuerpo.
+
+S10-D6 (S10-D38): el web push usa el mismo payload: `to` es el `endpoint` de la suscripción,
+`keys` sus llaves (`PushKeys`, fuera del `repr`), `subject` el título y `url` la ruta de destino
+(solo de la lista fija de `channels/webpush.py`). Un destino por envío: el puerto no cambia."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Protocol
+
+
+@dataclass(frozen=True, slots=True)
+class PushKeys:
+    """Llaves de una suscripción push (RFC 8291). Secretos: sin `repr`."""
+
+    p256dh: str = field(repr=False)
+    auth: str = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,15 +26,19 @@ class ChannelPayload:
     body: str = field(repr=False)
     reply_to: str | None = field(default=None, repr=False)
     from_name: str | None = None
+    keys: PushKeys | None = field(default=None, repr=False)
+    url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ChannelResult:
     """`error_code` es del conjunto cerrado de S5-D24 (`timeout`, `auth`, `refused`,
-    `invalid_recipient`, `unknown`) o `None` si salió bien."""
+    `invalid_recipient`, `unknown`) o `None` si salió bien. `final` (S10-D6): el fallo no se
+    arregla reintentando (todas las suscripciones push murieron); el motor agota los intentos."""
 
     ok: bool
     error_code: str | None = None
+    final: bool = False
 
 
 class NotificationChannel(Protocol):

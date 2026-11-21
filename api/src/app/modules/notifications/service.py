@@ -36,6 +36,7 @@ from app.modules.members.service import Contact
 from app.modules.notifications import queries, sending
 from app.modules.notifications.channels.base import NotificationChannel
 from app.modules.notifications.channels.email import EmailChannel
+from app.modules.notifications.channels.webpush import WebPushChannel
 from app.modules.notifications.events import (
     NotificationFailed,
     NotificationQueued,
@@ -81,6 +82,7 @@ from app.modules.notifications.schemas import (
 )
 from app.modules.notifications.sending import NOTIFY_MAX_ATTEMPTS
 from app.modules.notifications.sending_email import EmailDelivery
+from app.modules.notifications.sending_push import PushDelivery
 from app.modules.notifications.templates import (
     create_template,
     get_template,
@@ -117,6 +119,7 @@ __all__ = [
     "preview",
     "seed_defaults",
     "send_pending",
+    "send_pending_push",
     "skip",
     "today_count",
     "today_list",
@@ -350,6 +353,26 @@ async def send_pending(
         today,
         delivery=EmailDelivery(_load_email, canal),
         max_attempts=max_attempts,
+    )
+
+
+async def send_pending_push(
+    session_factory: async_sessionmaker[AsyncSession],
+    today: date,
+    *,
+    settings: Settings | None = None,
+    channel: NotificationChannel | None = None,
+    max_attempts: int = NOTIFY_MAX_ATTEMPTS,
+) -> SendResult:
+    """Envía los avisos `push` pendientes por web push (US-194; S10-D6, S10-D38).
+
+    Arma el `PushDelivery` con `channel` (pruebas) o `WebPushChannel(settings or get_settings())`.
+    No descifra nada (a diferencia del correo): funciona con el custodio sellado. El motor es el
+    mismo `sending.send_pending`; los avisos `push` se cierran `sent` si al menos una suscripción
+    aceptó el envío y las que respondieron 404 o 410 se dan de baja (`gone`)."""
+    canal = channel if channel is not None else WebPushChannel(settings or get_settings())
+    return await sending.send_pending(
+        session_factory, today, delivery=PushDelivery(canal), max_attempts=max_attempts
     )
 
 

@@ -49,6 +49,12 @@ SUMMARY_LABELS: Final = (
     ("omitidos", "omitidos"),
     ("pendientes", "pendientes"),
     ("sellado", "sellado"),
+    ("push_enviados", "push enviados"),
+    ("push_fallidos", "push fallidos"),
+    ("push_omitidos", "push omitidos"),
+    ("push_pendientes", "push pendientes"),
+    ("push_sin_credenciales", "push sin credenciales"),
+    ("push_sin_conexion", "push sin conexión"),
 )
 logger = logging.getLogger("app.cli")
 

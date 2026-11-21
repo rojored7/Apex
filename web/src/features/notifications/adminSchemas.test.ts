@@ -10,7 +10,7 @@ import {
   ruleWhenText,
   toOffsetDays,
 } from "./adminSchemas";
-import { NOTIFICATION_CHANNELS } from "./schemas";
+import { NOTIFICATION_CHANNELS, NOTIFICATION_ROW_CHANNELS } from "./schemas";
 
 const ROW = {
   id: "r1",
@@ -29,8 +29,9 @@ describe("reglas con récord y push", () => {
     expect(ruleRowSchema.safeParse(ROW).success).toBe(true);
   });
 
-  it("los avisos siguen sin push hasta D6 y cada canal de una regla tiene su etiqueta", () => {
+  it("las preferencias del socio siguen sin push, los avisos lo admiten y cada canal de una regla tiene su etiqueta", () => {
     expect(NOTIFICATION_CHANNELS).not.toContain("push");
+    expect(NOTIFICATION_ROW_CHANNELS).toContain("push");
     expect(RULE_CHANNELS).toContain("push");
     for (const channel of RULE_CHANNELS) expect(CHANNEL_LABELS[channel]).toBeTruthy();
     expect(RULE_TRIGGERS).toContain("personal_record_set");

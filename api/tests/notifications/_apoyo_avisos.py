@@ -56,6 +56,7 @@ CAMPOS_AVISO: Final = frozenset(
         "member_name",
         "can_whatsapp",
         "membership_id",
+        "record_id",  # S10-D6 (0052)
         "target_date",
         "channel",
         "status",

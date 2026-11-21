@@ -86,5 +86,23 @@ else
   echo "  FALLA runtime con s3 rechazado"; tail -8 "$TMP/runtime-s3.log"; fallas=$((fallas + 1))
 fi
 
+
+echo "test_licenses: 4. pywebpush y py-vapid (MPL-2.0) sin su excepción deben fallar y con ella pasan (S10-D1)"
+sin_mpl="$TMP/excepciones-sin-webpush.txt"
+grep -v -E '^(pywebpush|py-vapid)[[:space:]]' "$ROOT/scripts/ci/licenses-exceptions.txt" > "$sin_mpl" || true
+codigo=0
+salida="$(LICENSES_EXCEPTIONS="$sin_mpl" bash "$CHECK" 2>&1)" || codigo=$?
+if [ "$codigo" -ne 0 ] && grep -qi "pywebpush" <<< "$salida" && grep -qi "MPL" <<< "$salida"; then
+  echo "  ok   sin la excepción, pywebpush (MPL-2.0) se rechaza (código $codigo)"
+else
+  echo "  FALLA pywebpush sin excepción no fue rechazado (código $codigo)"; echo "$salida" | tail -5; fallas=$((fallas + 1))
+fi
+for paquete in pywebpush py-vapid; do
+  if grep -qE "^$paquete[[:space:]]+#.*MPL-2.0 sin modificar" "$ROOT/scripts/ci/licenses-exceptions.txt"; then
+    echo "  ok   $paquete está en licenses-exceptions.txt con su justificación"
+  else
+    echo "  FALLA $paquete no está en licenses-exceptions.txt"; fallas=$((fallas + 1))
+  fi
+done
 echo "test_licenses: $fallas fallas"
 [ "$fallas" -eq 0 ]

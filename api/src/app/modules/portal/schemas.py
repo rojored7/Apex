@@ -378,6 +378,6 @@ class MeNotificationOut(BaseModel):
 
     id: UUID
     target_date: date
-    channel: Literal["email", "whatsapp_link"]
+    channel: Literal["email", "whatsapp_link", "push"]
     sent_at: datetime | None
     body: str

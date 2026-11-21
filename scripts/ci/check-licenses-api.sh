@@ -7,6 +7,7 @@
 # con `uv sync --frozen --no-dev` y revisa lo que de verdad va en la imagen. Con
 # `--extra s3` suma el grupo opcional (boto3, S6-D21) y revisa también sus licencias.
 # Con un intérprete como argumento, revisa ese entorno (lo usan las pruebas de control).
+# `LICENSES_EXCEPTIONS=<archivo>` cambia la lista de excepciones (solo pruebas de control).
 # Con `--from-list <archivo>` revisa una lista ficticia en el formato `plain` de pip-licenses
 # (`Name Version License`, con encabezado), sin entorno ni red (pruebas de control).
 #
@@ -20,7 +21,7 @@ set -euo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 API="$ROOT/api"
-EXCEPCIONES="$ROOT/scripts/ci/licenses-exceptions.txt"
+EXCEPCIONES="${LICENSES_EXCEPTIONS:-$ROOT/scripts/ci/licenses-exceptions.txt}"
 PERMITIDAS="MIT;BSD;Apache;PostgreSQL;ISC;0BSD;PSF;Python Software Foundation"
 PROHIBIDOS_POR_NOMBRE="oqs liboqs-python"
 

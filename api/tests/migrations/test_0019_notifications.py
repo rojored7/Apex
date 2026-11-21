@@ -53,7 +53,8 @@ COLUMNAS: dict[str, tuple[str, str]] = {
     "created_by": ("uuid", "NO"),
     "rule_id": ("uuid", "NO"),
     "member_id": ("uuid", "NO"),
-    "membership_id": ("uuid", "NO"),
+    "membership_id": ("uuid", "YES"),  # 0052: un aviso de récord no tiene membresía
+    "record_id": ("uuid", "YES"),  # 0052
     "target_date": ("date", "NO"),
     "channel": ("text", "NO"),
     "status": ("text", "NO"),
@@ -112,13 +113,14 @@ def test_attempts_vale_cero_por_defecto(alembic_config: Config, migrated_databas
     assert filas[0]["column_default"] == "0"
 
 
-def test_membership_id_es_obligatorio_y_solo_la_regla_tiene_fk(
+def test_sin_destino_viola_el_check_y_solo_la_regla_tiene_fk(
     alembic_config: Config, migrated_database: str
 ) -> None:
-    """N-37: `membership_id NOT NULL`; ni él ni `member_id` apuntan a otro esquema."""
+    """N-37 y 0052: sin `membership_id` ni `record_id` no hay destino (CHECK `target`); ni ellos ni
+    `member_id` apuntan a otro esquema."""
     _revision_existe(alembic_config)
     pasos = _con_regla(aviso(None, membership_id=None))
-    assert resultados(migrated_database, [pasos])[0][0] == NOT_NULL_VIOLATION
+    assert resultados(migrated_database, [pasos])[0] == (CHECK_VIOLATION, "ck_notifications_target")
     filas = consultar(
         migrated_database,
         "SELECT confrelid::regclass::text AS destino FROM pg_constraint "
@@ -155,6 +157,7 @@ def test_los_check_existen_con_su_nombre(alembic_config: Config, migrated_databa
         "ck_notifications_attempts",
         "ck_notifications_skip_reason",
         "ck_notifications_last_error",
+        "ck_notifications_target",  # 0052
     }
 
 
@@ -164,11 +167,10 @@ def test_el_unico_cubre_regla_membresia_y_fecha(
     _revision_existe(alembic_config)
     filas = consultar(
         migrated_database,
-        "SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint "
-        "WHERE conrelid = to_regclass($1) AND conname = $2 AND contype = 'u'",
-        TABLA,
+        "SELECT indexdef AS def FROM pg_indexes WHERE schemaname = 'notifications' "
+        "AND tablename = 'notifications' AND indexname = $1",
         UNICO,
-    )
+    )  # 0052: la restricción pasó a índice único parcial con el MISMO nombre
     assert len(filas) == 1
     assert "(rule_id, membership_id, target_date)" in filas[0]["def"]
 

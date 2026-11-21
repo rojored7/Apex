@@ -21,6 +21,7 @@ from tests.notifications._apoyo_avisos import (
     HOY,
     ajustar_canales,
     avisos,
+    canales,
     con_membresia,
     regla_aislada,
     socio,
@@ -77,19 +78,39 @@ async def test_la_regla_de_record_no_quita_a_las_de_vencimiento(session: AsyncSe
     assert (fila["channel"], fila["status"]) == ("whatsapp_link", "pending")
 
 
-@pytest.mark.parametrize("push_encendido", [False, True])
-async def test_una_regla_de_vencimiento_con_canal_push_no_genera_filas_hasta_0052(
-    session: AsyncSession, push_encendido: bool
+@pytest.mark.parametrize(
+    ("push_encendido", "con_suscripcion", "estado", "motivo"),
+    [
+        (False, True, "skipped", "canal_no_configurado"),
+        (True, False, "skipped", "canal_desactivado_socio"),
+        (True, True, "pending", None),
+    ],
+    ids=["canal_apagado", "socio_sin_suscripcion", "listo"],
+)
+async def test_una_regla_de_vencimiento_con_canal_push_genera_su_fila_desde_0052(
+    session: AsyncSession,
+    push_encendido: bool,
+    con_suscripcion: bool,
+    estado: str,
+    motivo: str | None,
 ) -> None:
+    """S10-D6: la guarda de D5 cayó. La fila nace `push` y su estado sale del canal y del socio."""
+    from tests.factories.members import make_push_subscription
+
     await ajustar_canales(session, whatsapp=True, push=push_encendido)
     await regla_aislada(session, "membership_expiring", 0, channel="push")
     plan = await make_plan(session, name="Mensual")
     lucia = await socio(session)
     await con_membresia(session, lucia, plan, HOY)
+    if con_suscripcion:
+        await make_push_subscription(session, member_id=lucia.id)
+        await canales(session, lucia, push=True)
 
     await _generar(session)
 
-    assert await avisos(session) == []
+    [fila] = await avisos(session)
+    assert (fila["channel"], fila["status"], fila["skip_reason"]) == ("push", estado, motivo)
+    assert fila["membership_id"] is not None and fila["record_id"] is None
 
 
 @pytest.mark.parametrize("push_encendido", [False, True])

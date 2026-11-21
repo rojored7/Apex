@@ -3782,7 +3782,7 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "email" | "whatsapp_link";
+            channel: "email" | "whatsapp_link" | "push";
             /**
              * Id
              * Format: uuid
@@ -4777,7 +4777,7 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "email" | "whatsapp_link";
+            channel: "email" | "whatsapp_link" | "push";
             /**
              * Created At
              * Format: date-time
@@ -4797,11 +4797,10 @@ export interface components {
             member_id: string;
             /** Member Name */
             member_name: string;
-            /**
-             * Membership Id
-             * Format: uuid
-             */
-            membership_id: string;
+            /** Membership Id */
+            membership_id: string | null;
+            /** Record Id */
+            record_id: string | null;
             /** Rendered Body */
             rendered_body: string;
             /** Rendered Subject */
@@ -16615,7 +16614,7 @@ export interface operations {
                 /** @description Búsqueda libre sin caracteres de control; nunca se registra en logs */
                 q?: string | null;
                 status?: ("pending" | "sent" | "failed" | "skipped") | null;
-                channel?: ("email" | "whatsapp_link") | null;
+                channel?: ("email" | "whatsapp_link" | "push") | null;
                 rule_id?: string | null;
                 from?: string | null;
                 to?: string | null;

@@ -37,6 +37,7 @@ RULE_ACTIVE_KEY_INDEX: Final = "uq_notification_rules_active_key"
 STATUSES: Final[tuple[str, ...]] = ("pending", "sent", "failed", "skipped")
 ERROR_CODES: Final[tuple[str, ...]] = ("timeout", "auth", "refused", "invalid_recipient", "unknown")
 NOTIFICATION_KEY: Final = "uq_notifications_rule_membership_target"
+RECORD_KEY: Final = "uq_notifications_rule_record"
 
 
 class NotificationTemplate(CommonColumnsMixin, Base):
@@ -100,7 +101,7 @@ class Notification(CommonColumnsMixin, Base):
 
     __tablename__ = "notifications"
     __table_args__ = (
-        CheckConstraint("channel IN ('email', 'whatsapp_link')", name="channel"),
+        CheckConstraint("channel IN ('email', 'whatsapp_link', 'push')", name="channel"),
         CheckConstraint("status IN ('pending', 'sent', 'failed', 'skipped')", name="status"),
         CheckConstraint("attempts >= 0", name="attempts"),
         CheckConstraint("status <> 'skipped' OR skip_reason IS NOT NULL", name="skip_reason"),
@@ -109,7 +110,22 @@ class Notification(CommonColumnsMixin, Base):
             "('timeout', 'auth', 'refused', 'invalid_recipient', 'unknown')",
             name="last_error",
         ),
-        UniqueConstraint("rule_id", "membership_id", "target_date", name=NOTIFICATION_KEY),
+        CheckConstraint("(membership_id IS NULL) <> (record_id IS NULL)", name="target"),
+        Index(
+            NOTIFICATION_KEY,
+            "rule_id",
+            "membership_id",
+            "target_date",
+            unique=True,
+            postgresql_where=text("membership_id IS NOT NULL"),
+        ),
+        Index(
+            RECORD_KEY,
+            "rule_id",
+            "record_id",
+            unique=True,
+            postgresql_where=text("record_id IS NOT NULL"),
+        ),
         Index("ix_notifications_status_target_date", "status", "target_date"),
         Index("ix_notifications_member_target_date", "member_id", text("target_date DESC")),
         {"schema": "notifications"},
@@ -121,7 +137,8 @@ class Notification(CommonColumnsMixin, Base):
         ForeignKey("notifications.notification_rules.id", ondelete="RESTRICT"), nullable=False
     )
     member_id: Mapped[UUID] = mapped_column(nullable=False)
-    membership_id: Mapped[UUID] = mapped_column(nullable=False)
+    membership_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    record_id: Mapped[UUID | None] = mapped_column(nullable=True)
     target_date: Mapped[date] = mapped_column(Date, nullable=False)
     channel: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)

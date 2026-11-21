@@ -7,10 +7,15 @@
    cargado; si no (custodio sellado o inalcanzable), omite la fase, `details["sellado"] = 1` y
    el job queda `ok` (`recovery` ya emitió `crypto_sealed` al cambiar el estado, sin repetirlo).
    `forbidden` y `unwrap_failed` no se tragan: el job falla (M-4);
-3. `summary`: `alert("notify_summary", ...)` solo con enteros.
-`ok = fallidos == 0 and sin_conexion == 0` (los omitidos no son error; los avisos sin conexión
-sí, S9-D47: el runner alerta `job_failed`). `run_send_only(ctx)`: solo las fases 2 y 3 (CLI
-`notify --send-only`). Solo importa `service` de `notifications` (sin SQL ni privados).
+3. `push` (S10-D6): `notifications.service.send_pending_push` drena los avisos `push` del día; no
+   descifra nada, así que corre también con el custodio sellado (`details` suma `push_enviados`,
+   `push_fallidos`, `push_omitidos` y `push_pendientes` solo si el canal tuvo algo, y
+   `push_sin_credenciales` = 1 si está encendido sin las `VAPID_*`);
+4. `summary`: `alert("notify_summary", ...)` solo con enteros (los conteos del correo).
+`ok = fallidos == 0 and sin_conexion == 0`, sumando también los del push (los omitidos no son
+error; los avisos sin conexión sí, S9-D47: el runner alerta `job_failed`).
+`run_send_only(ctx)`: solo las fases de envío y resumen (CLI `notify --send-only`). Solo importa
+`service` de `notifications` (sin SQL ni privados).
 """
 
 from __future__ import annotations
@@ -19,7 +24,7 @@ import logging
 from typing import Final
 
 from app.core.alerts import alert
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.crypto import recovery
 from app.modules.notifications import service as notifications_service
 from app.worker.registry import get_registry
@@ -50,6 +55,26 @@ async def _generate(ctx: JobContext) -> dict[str, int]:
         "sin_consentimiento": resultado.sin_consentimiento,
         "sin_reglas": int(resultado.sin_reglas),
     }
+
+
+async def _push(ctx: JobContext, settings: Settings) -> tuple[dict[str, int], int, int]:
+    """Fase `push`: `(details, fallidos, sin_conexion)`; vacío si el canal no tuvo nada."""
+    enviado = await notifications_service.send_pending_push(
+        ctx.session_factory, ctx.today, settings=settings
+    )
+    cuentas = {
+        "push_enviados": enviado.enviados,
+        "push_fallidos": enviado.fallidos,
+        "push_omitidos": enviado.omitidos,
+        "push_pendientes": enviado.pendientes,
+    }
+    if not (any(cuentas.values()) or enviado.sin_credenciales or enviado.sin_conexion):
+        return {}, 0, 0
+    if enviado.sin_credenciales:
+        cuentas["push_sin_credenciales"] = 1  # D6: el aviso espera; el panel lo muestra
+    if enviado.sin_conexion:
+        cuentas["push_sin_conexion"] = enviado.sin_conexion
+    return cuentas, enviado.fallidos, enviado.sin_conexion
 
 
 async def _run(ctx: JobContext, *, generate: bool) -> JobResult:
@@ -85,6 +110,8 @@ async def _run(ctx: JobContext, *, generate: bool) -> JobResult:
         )
         details.update(enviados=0, fallidos=0, omitidos=0)
         details[SEALED_KEY] = 1
+    push_details, push_fallidos, push_sin_conexion = await _push(ctx, settings)
+    details.update(push_details)
     alert(
         "notify_summary",
         generados=details.get("generados", 0),
@@ -93,7 +120,8 @@ async def _run(ctx: JobContext, *, generate: bool) -> JobResult:
         fallidos=details["fallidos"],
         omitidos=details["omitidos"],
     )
-    return JobResult(ok=fallidos == 0 and sin_conexion == 0, details=details)
+    ok = fallidos + push_fallidos == 0 and sin_conexion + push_sin_conexion == 0
+    return JobResult(ok=ok, details=details)
 
 
 async def run(ctx: JobContext) -> JobResult:

@@ -164,8 +164,11 @@ def _requeridas_auditadas() -> dict[str, type]:
     return dict.fromkeys(REQUIRED_AUDITED_TABLES_V01, _Auditada)
 
 
-@pytest.mark.parametrize("pendiente", sorted(PENDING_AUDITED))
-def test_una_pendiente_que_ya_existe_sin_audited_falla(pendiente: str) -> None:
+def test_una_pendiente_que_ya_existe_sin_audited_falla(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Desde S10-D2 no quedan pendientes reales: la regla se prueba con una pendiente sintética,
+    en vez de parametrizar sobre una lista vacía (que pytest omite)."""
+    pendiente = "members.pendiente_sintetica"
+    monkeypatch.setitem(PENDING_AUDITED, pendiente, "S10-D2: prueba de la regla")
     tablas = {**_requeridas_auditadas(), pendiente: _SinAuditar}
     assert _incumplidas(tablas) == [f"{pendiente}: sin __audited__ = True"]
 

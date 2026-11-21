@@ -11,6 +11,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 SRC = Path(__file__).resolve().parents[2] / "src" / "app"
 MAX_LINEAS_ARCHIVO = 800
 MAX_LINEAS_FUNCION = 50
@@ -187,3 +189,51 @@ def test_s6_r1_cli_ops_rotate_key_sigue_bajo_260_lineas() -> None:
     ruta = SRC / "cli_ops" / "rotate_key.py"
     assert len(ruta.read_text(encoding="utf-8").splitlines()) < 260
     assert len((SRC / "cli_ops" / "retire_key.py").read_text(encoding="utf-8").splitlines()) <= 200
+
+
+# S10-G0 (S10-D71): lo puro de las llaves vive en `service_rules.py`, que no importa `service.py` --
+
+MAX_LINEAS_SERVICE_RULES = 120
+"""Tope de `core/crypto/service_rules.py` (hoy 56): solo reglas puras, sin base."""
+
+
+def test_s10_g0_service_rules_cabe_y_no_importa_service() -> None:
+    texto = (SRC / "core/crypto/service_rules.py").read_text(encoding="utf-8")
+    assert len(texto.splitlines()) <= MAX_LINEAS_SERVICE_RULES
+    assert _importa_service(texto) == [], _importa_service(texto)
+
+
+def _importa_service(texto: str) -> list[str]:
+    """Toda forma de importar `core/crypto/service.py`: absoluta, `from app.core.crypto import
+    service`, `import app.core.crypto.service` y relativas (`from . import service`,
+    `from .service import x`). Revisión de G0: la primera versión solo veía la primera."""
+    malas: list[str] = []
+    for nodo in ast.walk(ast.parse(texto)):
+        if isinstance(nodo, ast.Import):
+            malas += [a.name for a in nodo.names if a.name == "app.core.crypto.service"]
+        elif isinstance(nodo, ast.ImportFrom):
+            modulo = nodo.module or ""
+            base = "." * nodo.level + modulo
+            if modulo == "app.core.crypto.service" or (nodo.level and modulo == "service"):
+                malas.append(base)
+            elif modulo == "app.core.crypto" or (nodo.level and not modulo):
+                malas += [f"{base}:{a.name}" for a in nodo.names if a.name == "service"]
+    return malas
+
+
+@pytest.mark.parametrize(
+    "fuente",
+    [
+        "from app.core.crypto.service import x\n",
+        "from app.core.crypto import service\n",
+        "import app.core.crypto.service\n",
+        "from . import service\n",
+        "from .service import x\n",
+    ],
+)
+def test_s10_g0_el_detector_ve_cada_forma_de_importar_service(fuente: str) -> None:
+    assert _importa_service(fuente) != []
+
+
+def test_s10_g0_el_detector_no_confunde_service_rules() -> None:
+    assert _importa_service("from app.core.crypto.service_rules import x\nimport json\n") == []

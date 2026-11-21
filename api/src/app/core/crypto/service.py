@@ -25,11 +25,10 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Any, Final, Literal
+from typing import Any, Final
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -58,12 +57,17 @@ from app.core.crypto.discovery import ColumnRef, encrypted_columns
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.keyring import current_keyring
 from app.core.crypto.mac import hmac_sha256_hex
-from app.core.crypto.models import CryptoJob, CryptoKey, CryptoOp, KeyState
+from app.core.crypto.models import CryptoJob, CryptoKey, CryptoOp
 from app.core.crypto.normalize import normalize_for_index
 from app.core.crypto.provider import KeyProvider, current_provider
 from app.core.crypto.reencryptor import get_reencryptor
 from app.core.crypto.registry import get_spec
 from app.core.crypto.service_pending import blob_key, count_where, pending_total, require_rotatable
+from app.core.crypto.service_rules import MAX_REASON_LENGTH as MAX_REASON_LENGTH
+from app.core.crypto.service_rules import InvalidTransition as InvalidTransition
+from app.core.crypto.service_rules import KeyEvent as KeyEvent
+from app.core.crypto.service_rules import next_key_state as next_key_state
+from app.core.crypto.service_rules import validate_reason as validate_reason
 from app.core.crypto.types import BlindIndexed
 from app.core.db import Base, translate_busy
 
@@ -96,7 +100,6 @@ async def lock_class_in_transaction(session: AsyncSession, data_class: str) -> N
 
 
 BATCH_SIZE: Final = 500
-MAX_REASON_LENGTH: Final = 200
 MAX_INDEX_ROWS: Final = 50_000
 MAX_ERROR_LENGTH: Final = 100
 KEK_VERIFY_WINDOW: Final = timedelta(hours=24)
@@ -104,52 +107,9 @@ OPEN_JOB_STATES: Final = ("pending", "running", "failed")
 CUSTODY_JOB_KINDS: Final = ("migrate_provider", "rewrap")
 """Jobs de custodia de la KEK: no conviven con una rotación de llaves de datos (S5-D190)."""
 
-KeyEvent = Literal["rotate", "retire"]
-
-_EMAIL = re.compile(r"\S+@\S+\.\S+")
-_LONG_NUMBER = re.compile(r"\d{6,}")
-
-
-class InvalidTransition(Exception):
-    """Transición de estado de llave no permitida."""
-
 
 class RotationInProgress(Exception):
     """Otra conexión tiene el candado de rotación de la clase."""
-
-
-# Reglas puras --------------------------------------------------------------------------------
-
-
-def next_key_state(current: KeyState, event: KeyEvent, purpose: str) -> KeyState:
-    """Estado siguiente de una llave (pura); `InvalidTransition` si no es legal.
-
-    `rotate`: `active -> decrypt_only`. `retire`: solo `decrypt_only -> retired`; retirar una
-    llave `active` dejaría sin cifrar o sin buscar lo nuevo (el trigger lo
-    admitiría, el servicio no).
-    """
-    if event == "rotate" and current == "active":
-        return "decrypt_only"
-    if event == "retire" and current == "decrypt_only":
-        return "retired"
-    raise InvalidTransition(f"la llave {purpose} en {current} no admite el evento {event}")
-
-
-def validate_reason(reason: str) -> str:
-    """`reason` ≤ 200, sin control, sin correo ni `\\d{6,}`; `ValueError` si no.
-
-    Los mensajes no repiten el texto recibido (podría traer datos personales).
-    """
-    limpio = reason.strip()
-    if not limpio:
-        raise ValueError("el motivo es obligatorio")
-    if len(limpio) > MAX_REASON_LENGTH:
-        raise ValueError(f"el motivo supera {MAX_REASON_LENGTH} caracteres")
-    if not limpio.isprintable():
-        raise ValueError("el motivo no admite saltos de línea ni caracteres de control")
-    if _EMAIL.search(limpio) or _LONG_NUMBER.search(limpio):
-        raise ValueError("el motivo no admite correos ni números de seis o más dígitos")
-    return limpio
 
 
 # Ayudas --------------------------------------------------------------------------------------

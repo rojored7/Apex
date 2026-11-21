@@ -599,3 +599,16 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates
 - `slice-gate.sh cli tests/cli/test_cbom_cli.py`: 1.034 pasan. Sello `crypto` (3 archivos del plan + arquitectura): verde, escrito tras las correcciones. `tests/crypto` completo 927 pasan y 63 omitidas; `tests/cli` completo 715 pasan y 35 omitidas (los omitidos de siempre: OpenBao real y enlaces simbólicos); `tests/architecture` dentro de los dos gates. `ruff`, formato, `mypy` (319) y `test_licenses.sh` limpios.
 - Humo en el api de desarrollo: `GET /crypto/cbom?format=json` 200 (`apex-cbom/1`) y `format=cyclonedx` 200 (`bomFormat` CycloneDX, `application/vnd.cyclonedx+json; version=1.6`). El `docker compose build api` pidió `--allow=network.host`; se negó el permiso y no se repitió; la imagen ya traía el código nuevo (verificado con `grep` dentro del contenedor).
+
+## S10-G0 · reglas puras de llaves fuera de `core/crypto/service.py` (2026-11-21)
+
+- El agente escribió el código y lo revisó (`code-reviewer`: sin CRITICAL, HIGH ni MEDIUM). Su gate en segundo plano lo mató Claude Code por falta de memoria; el orquestador cerró el slice en primer plano.
+- `core/crypto/service_rules.py` (56 líneas) contiene `next_key_state`, `InvalidTransition`, `KeyEvent`, `validate_reason`, `MAX_REASON_LENGTH` y sus dos expresiones regulares. No importa `service.py`.
+- `service.py` las reexporta (`X as X`) y pasa de 589 a 549 líneas: 44 de margen contra el tope `MAX_LINEAS_SERVICE_S6_B1` (593, sin cambio) para G3, K1 a K4 y R1.
+- `recent_kek_verify`, `_SIGNATURES` y `_signatures_reference` se quedan en `service.py` porque consultan la base. S10-D71 pedía moverlas, pero no son puras; moverlas habría dado unas 28 líneas más.
+- LOW de la revisión, corregido: la prueba de «no importa `service`» solo veía `from app.core.crypto.service import`. Ahora `_importa_service` ve las cinco formas (absoluta, `from app.core.crypto import service`, `import app.core.crypto.service`, `from . import service` y `from .service import`), con una prueba por forma y una de que `service_rules` no se confunde.
+- Gates:
+  - `slice-gate.sh crypto` (sello, sin lista): 1.949 pasan y 63 omitidas.
+  - Consumidores (`test_retire_key_cli`, `test_rotate_key_cli`, `attachments/test_reencrypt`, `athletes/test_metric_rotation`) más `tests/cli` entera: 729 pasan y 35 omitidas.
+  - `test_file_and_function_size.py`: 19 pasan.
+  - ruff, formato y mypy (320 archivos) limpios.

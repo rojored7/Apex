@@ -1,13 +1,13 @@
-"""Los ocho ADR existen con nombre fijo y formato fijo (S4B-B4; S4B-D47, US-119; S5-D48; S6).
+"""Los nueve ADR existen con nombre fijo y formato fijo (S4B-B4; S4B-D47, US-119; S5-D48; S6).
 
-- `docs/adr/` tiene exactamente los ocho archivos (los cuatro de S4B-D47, ADR-005 de S5-D48,
-  ADR-006 y ADR-007 del Sprint 6 y ADR-008 de S10-D59);
+- `docs/adr/` tiene exactamente los nueve archivos (los cuatro de S4B-D47, ADR-005 de S5-D48,
+  ADR-006 y ADR-007 del Sprint 6, ADR-008 y ADR-009 de S10-D59);
 - cada uno tiene, en orden, las seis secciones (`## Estado`, `## Contexto`, `## Decisión`,
   `## Alternativas descartadas`, `## Consecuencias`, `## Cómo se verifica`), todas con contenido, y
   la frase de detenerse y preguntar antes de cambiar la decisión;
 - toda ruta `tests/...py` citada en "Cómo se verifica" existe en `api/tests/` y cada ADR cita al
   menos una;
-- `docs/adr/README.md` nombra los ocho archivos y la plantilla de seis secciones.
+- `docs/adr/README.md` nombra los nueve archivos y la plantilla de seis secciones.
 Controles con fuentes falsas al final.
 """
 
@@ -28,6 +28,7 @@ ARCHIVOS: Final = (
     "ADR-006-firma-de-la-cadena-de-auditoria.md",
     "ADR-007-adjuntos-y-foto-sin-auditoria-por-vista.md",
     "ADR-008-firma-de-respaldos-por-el-bus.md",
+    "ADR-009-envoltura-ml-kem-de-las-dek.md",
 )
 SECCIONES: Final = (
     "Estado",
@@ -84,7 +85,7 @@ def rutas_inexistentes(texto: str, raiz: Path) -> list[str]:
     return [r for r in rutas_citadas(texto) if not (raiz / r).is_file()]
 
 
-def test_estan_los_ocho_archivos_con_el_nombre_exacto() -> None:
+def test_estan_los_nueve_archivos_con_el_nombre_exacto() -> None:
     faltan = [n for n in ARCHIVOS if not (ADR_DIR / n).is_file()]
     assert faltan == []
     adr = sorted(p.name for p in ADR_DIR.glob("ADR-*.md"))
@@ -118,7 +119,7 @@ def test_cada_adr_cita_al_menos_una_prueba_y_todas_las_citadas_existen() -> None
     assert inexistentes == {}
 
 
-def test_el_readme_nombra_los_ocho_adr_y_la_plantilla_de_seis_secciones() -> None:
+def test_el_readme_nombra_los_nueve_adr_y_la_plantilla_de_seis_secciones() -> None:
     texto = (ADR_DIR / "README.md").read_text(encoding="utf-8")
     assert [n for n in ARCHIVOS if n not in texto] == []
     assert [s for s in SECCIONES if s not in texto] == []
@@ -180,3 +181,26 @@ def test_adr_006_cita_las_pruebas_del_payload_y_de_la_firma() -> None:
         "tests/audit/test_sign_latest.py",
     }
     assert esperadas <= citadas, sorted(esperadas - citadas)
+
+
+def test_adr_009_documenta_el_formato_apxk1_y_el_sha256_del_vector() -> None:
+    """S10-K0: el ADR lleva el formato byte a byte, el `info`, la etiqueta, la debilidad de
+    S10-D18 y el SHA-256 del archivo del vector."""
+    import hashlib  # noqa: TID251 - SHA-256 del archivo del vector
+
+    texto = (ADR_DIR / "ADR-009-envoltura-ml-kem-de-las-dek.md").read_text(encoding="utf-8")
+    vector = API_ROOT / "tests" / "fixtures" / "crypto" / "kem_wrap_v1.json"
+
+    assert hashlib.sha256(vector.read_bytes()).hexdigest() in texto
+    for pieza in (
+        "apxk1",
+        "1.173",
+        "apx-dek-wrap-kem-v1",
+        "apx-dek-wrap-auth-v1",
+        "HMAC-SHA-256",
+        "HKDF-SHA-256",
+        "CRYPTO_WRAP_ALG",
+        "no se recomienda",
+        "tests/crypto/test_kem.py",
+    ):
+        assert pieza in texto, pieza

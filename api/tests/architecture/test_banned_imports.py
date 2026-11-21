@@ -147,3 +147,49 @@ def test_s10_d6_el_canal_webpush_y_el_envio_push_no_importan_primitivas() -> Non
         assert find_banned_imports(ruta.read_text(encoding="utf-8"), relativo) == [], relativo
     vapid = SRC / "app/core/crypto/vapid.py"
     assert vapid.is_file() and is_allowed("app/core/crypto/vapid.py")
+
+
+# S10-K0 (S10-D48; plan sección 9): `mlkem` y `hpke` confinados a `core/crypto/kem.py` ------------
+
+ARCHIVO_KEM = "app/core/crypto/kem.py"
+PRIMITIVAS_KEM = frozenset({"mlkem", "hpke"})
+
+
+def _importadores_de_kem(raiz: Path, base: Path) -> list[str]:
+    """Archivos que importan `mlkem` o `hpke` (módulo, componente de la ruta o nombre importado)."""
+    import ast
+
+    salida: list[str] = []
+    for path in sorted(raiz.rglob("*.py")):
+        arbol = ast.parse(path.read_text(encoding="utf-8"))
+        for nodo in ast.walk(arbol):
+            nombres: list[str] = []
+            if isinstance(nodo, ast.Import):
+                nombres = [p for a in nodo.names for p in a.name.split(".")]
+            elif isinstance(nodo, ast.ImportFrom):
+                nombres = (nodo.module or "").split(".") + [a.name for a in nodo.names]
+            elif isinstance(nodo, ast.Constant) and isinstance(nodo.value, str):
+                if nodo.value.startswith("cryptography.") and nodo.value.rsplit(".", 1)[-1] in (
+                    PRIMITIVAS_KEM
+                ):
+                    nombres = [nodo.value.rsplit(".", 1)[-1]]
+            if PRIMITIVAS_KEM & set(nombres):
+                salida.append(path.relative_to(base).as_posix())
+                break
+    return salida
+
+
+def test_mlkem_y_hpke_solo_los_importa_kem_py() -> None:
+    assert _importadores_de_kem(APP, SRC) == [ARCHIVO_KEM]
+
+
+def test_control_mlkem_y_hpke_fuera_de_kem_se_detectan(tmp_path: Path) -> None:
+    for nombre, linea in (
+        ("a.py", "from cryptography.hazmat.primitives import hpke\n"),
+        ("b.py", "from cryptography.hazmat.primitives.asymmetric.mlkem import X\n"),
+        ("c.py", "import cryptography.hazmat.primitives.hpke\n"),
+        ("d.py", "import os\n"),
+    ):
+        (tmp_path / nombre).write_text(linea, encoding="utf-8")
+
+    assert _importadores_de_kem(tmp_path, tmp_path) == ["a.py", "b.py", "c.py"]

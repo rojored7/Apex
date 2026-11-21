@@ -12,6 +12,7 @@ Registros de decisiones de arquitectura de APEX. Cada archivo nombra una decisi�
 | `ADR-006-firma-de-la-cadena-de-auditoria.md` | Firma Ed25519 de la cadena de auditoría: payload `apex-audit-sig-v1`, verificación con la clave pública y verificación incremental antes de firmar |
 | `ADR-007-adjuntos-y-foto-sin-auditoria-por-vista.md` | Adjuntos: cifrado por el bus, descarga auditada, foto sin fila por vista, S3 apagado y supresión manual con dueño |
 | `ADR-008-firma-de-respaldos-por-el-bus.md` | Firma de respaldos por el bus: payload `apex-backup-sig-v1`, tabla append-only en la base, convivencia con minisign y respaldo sin firma solo alerta |
+| `ADR-009-envoltura-ml-kem-de-las-dek.md` | Envoltura ML-KEM-768 de las DEK: formato `apxk1` de 1.173 bytes con HPKE y etiqueta HMAC derivada de la semilla, vector de prueba y debilidad escrita; apagada por defecto |
 
 ## Plantilla
 

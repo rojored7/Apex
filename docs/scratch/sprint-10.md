@@ -692,3 +692,12 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - Smoke:
   - `GET /crypto/cbom?format=json` 200 (`apex-cbom/1`), `format=cyclonedx` 200 (`CycloneDX`) y `format=xml` 422.
   - `backup_check --run-once`: `stale` con alerta `backup_unhealthy`. El último respaldo de desarrollo es del 13 de noviembre y `/health` ya marcaba `backup: attention` antes del sprint; no lo cambió G3.
+
+## S10-K0 · formato `apxk1` congelado (US-198; S10-D48, S10-D59; H-1; 2026-11-21) · PUNTO DE PARADA 3
+
+- Vector `api/tests/fixtures/crypto/kem_wrap_v1.json`, SHA-256 del archivo (LF): `24cd48501835ac2f49bbb0b60f3b8b6457a54b7226bf41bb1e7f0392bd415193`. Va al ADR-009 y lo fija `test_kem.py`.
+- Formato: `apxk1 || enc(1088) || ct(48) || tag(32)` = 1.173; `info = apx-dek-wrap-kem-v1\n<key_id>\n<kem_id>`; `K_auth = HKDF-SHA256(semilla, info=apx-dek-wrap-auth-v1)`; etiqueta HMAC-SHA-256 sobre `info||enc||ct`, comprobada antes de desencapsular.
+- `kem.py`: `kem_seal(seed, dek, key_id, kem_id)` (deriva la pública de la semilla) y `kem_open(seed, wrapped, key_id, kem_id)`; ayudas `new_seed`, `public_from_seed`, `kem_info`. Desviación del blueprint: lleva `kem_id` por H-1 (S10-D48).
+- Rojo medido: 21 fallos (15 de `kem_seal`/`kem_open` con `NotImplementedError`, 6 de ADR por archivo ausente).
+- Revisión `security-reviewer` (Fable): 0 CRITICAL/HIGH; ningún hallazgo de bytes. MEDIUM de texto (una semilla para dos usos, vector sin implementación cruzada, HPKE+ML-KEM no está en RFC 9180) escritos en el ADR; LOW corregidos (`kem_info` exige UUID; semilla mala en el sellado no da `unwrap_failed`; prefijo fuera de la etiqueta y `apxk2` con otros `-v1` en el ADR; borrado de memoria de mejor esfuerzo). MEDIUM para K2: la envoltura clásica de la semilla debe atarse a su fila `kem`.
+- Gates: sello `crypto` (1.071 pasan), `tests/architecture` 1.040, ruff, formato y mypy (327) limpios.

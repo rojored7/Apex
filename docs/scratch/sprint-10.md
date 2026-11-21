@@ -379,3 +379,11 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 
 ### Gates
 - `slice-gate.sh results` verde (990). Completas: `results`+`tv` 323, `athletes`+`classes` 1.151, `architecture` 977. ruff, formato y mypy limpios.
+
+## Cierre de Wave 3b · P-GATES (2026-11-20, sobre `dfbf528` y la prueba corregida de `2c5c813`)
+
+- api por tandas (13; audit y notifications separados de results): ruff, formato (1.248) y mypy (307) limpios. 12.859 pasan, 103 omitidas, 0 fallan; cobertura combinada 96 %.
+- Inestable corregida: `test_deja_una_fila_decrypt_con_count_y_una_reveal_por_peticion_sin_valores` (de B4) buscaba «165» en el texto completo de la fila, con marcas de tiempo y UUID incluidos, y falló cuando los microsegundos valieron `165647`. Ahora busca solo en los valores de datos. Si hubiera una fuga en `before` o `after`, la seguiría encontrando (`2c5c813`). La tanda de athletes, repetida: 741 pasan.
+- Scripts, `test_infra_scripts` y Caddyfile: 0 fallas. web: lint, tipos y build correctos; 5.064 pruebas en 280 archivos, líneas al 97,68 %.
+- P-REBUILD 4: imagen del api con `GIT_SHA=2c5c813`; `/health` ok (`migrations ok`, `crypto ok`).
+- Smoke (solo códigos): bandeja `GET /wods/{id}/results?status=pending` como admin 200; `validate` y `reject` de un id inexistente como admin 404; `validate` anónimo 401; `/me/results` admin 403 y anónimo 401.

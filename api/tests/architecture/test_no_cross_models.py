@@ -305,11 +305,11 @@ def test_control_un_privado_ajeno_y_un_models_ajeno_se_detectan() -> None:
 
 def test_los_privados_de_notifications_son_los_de_b7() -> None:
     """S5-B6 (S5-D23), S5-B7 y S9-V7b: `rules`, `templates`, `rules_crud`, `generate`, `queries`,
-    `whatsapp`, `sending`, `sending_queries` y `events` son privados de `notifications` y solo ese
-    módulo los importa; `service.py` es la fachada."""
+    `whatsapp`, `sending`, `sending_email` (S10-D4), `sending_queries` y `events` son privados de
+    `notifications` y solo ese módulo los importa; `service.py` es la fachada."""
     esperados = {"rules", "templates", "rules_crud", "generate", "queries", "whatsapp"}
     assert (
-        frozenset(esperados | {"sending", "sending_queries", "events"})
+        frozenset(esperados | {"sending", "sending_email", "sending_queries", "events"})
         == (PRIVATE_HELPERS["notifications"])
     )
     for archivo in PRIVATE_HELPERS["notifications"]:

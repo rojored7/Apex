@@ -458,3 +458,25 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - Completas (`apex_test`, una a la vez, `-m "not perf"`): `members`+`portal` 1.212 (4 fallas del router de staff por `has_push` corregidas), `notifications`+`migrations` 2.145, `architecture` 981 (+1 corregida: `RUTAS_SIN_Q_S10`), web `tsc`, lint, `types.contract` y 1.288 pruebas de notificaciones y socios. `ruff`, formato y `mypy` limpios.
 - `slice-gate.sh notifications` (984) y `portal` (1.010) verdes; sello `members`: ver abajo.
 - Sello `slice-gate.sh members` verde (1.017). P-MIG: `apex-db-1` migrada a `0050_channel_prefs_push` por el arranque del api (`up -d --no-build --force-recreate api worker`); `/health` con `migrations ok` y `crypto ok`; CHECK con tres canales; bandera quitada. Sin `downgrade` en `apex-db-1`.
+
+## S10-D4 · Partición del envío (refactor sin cambio; S10-D38, S10-D44; 2026-11-21)
+
+### Rojo
+- `tests/notifications/test_delivery_port.py` (6 pruebas, un `Delivery` doble recorre el motor: envío, motivo de `prepare`, canal apagado, sin credenciales, fallo al tercer intento con evento, canal que lanza). Rojo medido: `ImportError: cannot import name 'Delivery' from 'app.modules.notifications.sending'`. Defecto de la prueba corregido: un destino `str` es motivo de omisión, el doble usa una tupla.
+
+### Verde
+- Líneas (`wc -l`): `sending.py` 747 a 774, `sending_email.py` nuevo 116, `sending_queries.py` 73 a 78. `sending.py` crece 27 por el Protocol, `_after` y la compatibilidad; el push irá a `sending_push.py`.
+- `sending.py` es el motor: `Delivery` (Protocol: `channel_name`, `enabled`, `configured`, `prepare`, `deliver`, `after`), `Rejected` (en `channels/base.py`) = no se enviará nunca, `_Prepared.channel`, eventos con el canal del `Delivery`, `_after` tras `deliver`.
+- `sending_email.py`: `EmailDelivery(load_contact, channel)`, `_deliverable_contact` (ahora devuelve `(correo, motivo)`), salto de línea del asunto, armado del `ChannelPayload`.
+- `sending_queries`: `eligible`, `eligible_ids`, `count_eligible` reciben el canal; `lock_eligible(..., channel="email")` (por omisión, lo usa una prueba existente).
+- `service.send_pending` arma `EmailDelivery`. `_imports.py` y `test_no_cross_models.py`: `sending_email` privado.
+- [DECISIÓN DE DISEÑO] `_Prepared.payload` NO se renombró a `target`: dos pruebas existentes lo construyen con `payload=`; D6 decide el nombre. `send_pending` acepta además `load_contact` y `channel` (arma un `EmailDelivery`) porque siete archivos de prueba lo llaman así.
+- Ajustes de prueba sin tocar afirmaciones (tres): dos llamadas a `sending._handle` pasan `EmailDelivery(cargar_correo, CanalFalso())` (la firma cambió de `load_contact, channel` a `delivery`) y un `monkeypatch` de `_deliverable_contact` apunta a `sending_email`.
+
+### Revisión (`code-reviewer`)
+- Sin CRITICAL, HIGH ni MEDIUM; confirma sin cambio de comportamiento del correo (orden de la fase (a), eventos, intentos, candado, `sin_credenciales`).
+- LOW 1 (`payload: object` pierde tipo): aceptado, `EmailDelivery.deliver` valida con `isinstance`. LOW 2 (`after(sf: Any)`): aceptado, solo anotación. LOW 3 (un fallo del custodio en `_after` saltaría el cierre): inalcanzable con correo; push no descifra (S10-D38); lo revisa D6. LOW 4 (docstring): cierto aún, pasa por `EmailDelivery`. LOW 5 (774 líneas): bajo 800, push va aparte.
+
+### Gates
+- `slice-gate.sh worker` verde (1.329 pasan, 4 saltadas por Windows). `slice-gate.sh notifications`: ver abajo. `ruff check`, `ruff format --check`, `mypy src` limpios.
+- `slice-gate.sh notifications` verde (1.563 pasan); sello escrito.

@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.modules.notifications import sending
 from app.modules.notifications.schemas import SendResult
 from app.modules.notifications.sending import send_pending
+from app.modules.notifications.sending_email import EmailDelivery
 from tests.core._apoyo_conexion import conectar_a_puerto_cerrado
 from tests.notifications._apoyo_avisos import HOY
 from tests.notifications._apoyo_envio import (
@@ -213,7 +214,9 @@ async def test_handle_deja_pasar_la_cancelacion(
     monkeypatch.setattr(sending, "_process_one", _cancelada)
     config = await sending._channels_config(fabrica)
     with pytest.raises(asyncio.CancelledError):
-        await sending._handle(fabrica, UUID(int=1), 0, HOY, 3, cargar_correo, CanalFalso(), config)
+        await sending._handle(
+            fabrica, UUID(int=1), 0, HOY, 3, EmailDelivery(cargar_correo, CanalFalso()), config
+        )
 
 
 async def test_handle_deja_pasar_un_fallo_del_custodio(
@@ -228,4 +231,6 @@ async def test_handle_deja_pasar_un_fallo_del_custodio(
     monkeypatch.setattr(sending, "_process_one", _sellado)
     config = await sending._channels_config(fabrica)
     with pytest.raises(Sellado):
-        await sending._handle(fabrica, UUID(int=1), 0, HOY, 3, cargar_correo, CanalFalso(), config)
+        await sending._handle(
+            fabrica, UUID(int=1), 0, HOY, 3, EmailDelivery(cargar_correo, CanalFalso()), config
+        )

@@ -1,13 +1,18 @@
 """Envío de avisos pendientes (S5-B8, US-125; S5-D28, S5-D35, S5-D227, S5-D228, M-6). Privado: solo
 `service.py` lo importa.
 
-`send_pending(session_factory, today, *, load_contact, channel, max_attempts)` recorre los avisos
-`email` elegibles y los manda por `channel`:
+`send_pending(session_factory, today, *, delivery, max_attempts)` es el MOTOR (S10-D4, S10-D38):
+recorre los avisos elegibles del canal de un puerto `Delivery` (`channel_name`, `enabled`,
+`configured`, `prepare`, `deliver`, `after`) y los manda por él. Lo propio del correo (contacto,
+asunto, `ChannelPayload`) vive en `sending_email.py`; el motor no decide nada del correo. Por
+compatibilidad (`service.py` y las pruebas de B8) también acepta `load_contact` y `channel` y arma
+un `EmailDelivery` con ellos. Lo que sigue describe el recorrido del canal `email`:
 
 - elegibles: `pending` de la ventana de 15 días (`today - 15 ... today`, S5-D227) y `failed` de hoy
   y anteriores, ambos con `attempts < max_attempts`; nunca `whatsapp_link`, `sent` ni `skipped`;
-- una transacción por aviso con `FOR UPDATE SKIP LOCKED`: (a) `load_contact` y `attempts += 1`,
-  COMMIT; (b) FUERA de toda transacción, `channel.send`; (c) segunda transacción: `sent`
+- una transacción por aviso con `FOR UPDATE SKIP LOCKED`: (a) `prepare` (contacto) y
+  `attempts += 1`,
+  COMMIT; (b) FUERA de toda transacción, `deliver`; (c) segunda transacción: `sent`
   (`sent_at`, `sent_by = SYSTEM_USER_ID`, `last_error` limpio) o `failed` + `last_error` (código
   cerrado). Todo por ORM, así `__audited__` deja las filas `update` (M-6). Un corte entre (b) y
   (c) deja el aviso con el intento contado: la corrida siguiente lo repite una vez como máximo
@@ -52,12 +57,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
+from typing import Final, Protocol
 from uuid import UUID
 
 from sqlalchemy import func, select, text
@@ -69,21 +74,20 @@ from app.core import events
 from app.core.clock import current_clock
 from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.db import is_connection_error
-from app.modules.members import service as members_service
-from app.modules.members.exceptions import MemberNotContactable
-from app.modules.members.service import Contact
 from app.modules.notifications.channels.base import (
-    ChannelPayload,
     ChannelResult,
     NotificationChannel,
+    Rejected,
 )
 from app.modules.notifications.events import (
+    ChannelName,
     NotificationFailed,
     NotificationSent,
     NotificationSkipped,
 )
 from app.modules.notifications.models import ERROR_CODES, Notification
 from app.modules.notifications.schemas import SendResult
+from app.modules.notifications.sending_email import EmailDelivery, LoadContact
 from app.modules.notifications.sending_queries import (
     SessionFactory,
     count_eligible,
@@ -95,14 +99,38 @@ from app.modules.settings.schemas import ChannelsSettings, SectionKey
 
 logger = logging.getLogger("app.notifications")
 
-LoadContact = Callable[[AsyncSession, UUID], Awaitable[Contact]]
+
+class Delivery(Protocol):
+    """Puerto de un canal de envío que recorre el motor (S10-D38). `prepare` corre en la
+    transacción (a), `deliver` FUERA de toda transacción y `after` justo tras enviar, antes del
+    cierre (c)."""
+
+    channel_name: ChannelName
+
+    def enabled(self, config: ChannelsSettings) -> bool:
+        """El admin lo dejó activo en `settings.channels`; si no, cada aviso sale `skipped`."""
+        ...
+
+    @property
+    def configured(self) -> bool:
+        """Hay con qué enviar (credenciales); si no, el lote espera (S5-D231)."""
+        ...
+
+    async def prepare(
+        self, session: AsyncSession, aviso: Notification, config: ChannelsSettings
+    ) -> object | str | Rejected:
+        """El destino del envío; un `str` es el motivo de omisión; `Rejected`: no se podrá
+        enviar nunca (`failed`/`unknown` con los intentos gastados)."""
+        ...
+
+    async def deliver(self, target: object) -> ChannelResult: ...
+
+    async def after(self, sf: SessionFactory, target: object, result: ChannelResult) -> None: ...
+
 
 NOTIFY_MAX_ATTEMPTS: Final = 3
 """Intentos por aviso `email` (S5-D35): al tercero fallido queda `failed` para siempre."""
 SKIP_NOT_CONFIGURED: Final = "canal_no_configurado"
-SKIP_NO_CONSENT: Final = "sin_consentimiento"
-SKIP_NO_EMAIL: Final = "sin_correo"
-SKIP_MEMBER_CHANNEL_OFF: Final = "canal_desactivado_socio"
 UNKNOWN_ERROR: Final = "unknown"
 
 SENT: Final = "enviado"
@@ -136,11 +164,6 @@ NOTIFY_CLOSE_MARGIN_S: Final = 50
 """Tras el último envío: el cierre (2 x `DB_LOCK_TIMEOUT_MS`) y el conteo final (30 s)."""
 NOTIFY_DRAIN_TIMEOUT_S: Final = 30
 """Cuánto espera una pasada cancelada a que sus unidades en vuelo cierren (S9-D46)."""
-_LINE_BREAKS: Final = ("\r", "\n", chr(0x2028), chr(0x2029), chr(0x85))
-
-
-def _has_line_break(texto: str) -> bool:
-    return any(salto in texto for salto in _LINE_BREAKS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +172,8 @@ class _Prepared:
 
     notification_id: UUID
     member_id: UUID
-    payload: ChannelPayload
+    payload: object
+    channel: ChannelName = "email"
 
 
 def _lock_key(notification_id: UUID) -> int:
@@ -250,7 +274,9 @@ async def _channels_config(sf: SessionFactory) -> ChannelsSettings:
     return valor
 
 
-async def _close_as_skipped(session: AsyncSession, aviso: Notification, reason: str) -> None:
+async def _close_as_skipped(
+    session: AsyncSession, aviso: Notification, reason: str, channel: ChannelName
+) -> None:
     aviso.status = "skipped"
     aviso.skip_reason = reason
     await session.flush()
@@ -258,7 +284,7 @@ async def _close_as_skipped(session: AsyncSession, aviso: Notification, reason: 
         NotificationSkipped(
             notification_id=aviso.id,
             member_id=aviso.member_id,
-            channel="email",
+            channel=channel,
         ),
         session,
     )
@@ -271,53 +297,31 @@ async def _skip(
     reason: str,
     today: date,
     max_attempts: int,
+    channel: ChannelName,
 ) -> str:
     """Omite el aviso sin descifrar nada (canal apagado o sin credenciales)."""
     async with _tx(sf) as session:
         aviso = await lock_eligible(
-            session, notification_id, expected_attempts, today, max_attempts
+            session, notification_id, expected_attempts, today, max_attempts, channel
         )
         if aviso is None:
             return UNTOUCHED
-        await _close_as_skipped(session, aviso, reason)
+        await _close_as_skipped(session, aviso, reason, channel)
     return SKIPPED
 
 
-async def _fail_for_good(session: AsyncSession, aviso: Notification, max_attempts: int) -> None:
+async def _fail_for_good(
+    session: AsyncSession, aviso: Notification, max_attempts: int, channel: ChannelName
+) -> None:
     """Cierra un aviso que nunca se podrá enviar: `failed` con todos los intentos gastados."""
     aviso.attempts = max_attempts
     aviso.status = "failed"
     aviso.last_error = UNKNOWN_ERROR
     await session.flush()
     await events.emit(
-        NotificationFailed(notification_id=aviso.id, member_id=aviso.member_id, channel="email"),
+        NotificationFailed(notification_id=aviso.id, member_id=aviso.member_id, channel=channel),
         session,
     )
-
-
-async def _deliverable_contact(
-    session: AsyncSession, aviso: Notification, load_contact: LoadContact
-) -> str | None:
-    """El correo si el aviso aún se puede enviar; si no (sin autorización, correo apagado por el
-    socio, S5-D31, o sin correo guardado) lo cierra `skipped` y devuelve `None`. Primero la
-    consulta que NO descifra (`channels_for`) y solo si el correo sigue activo se descifra
-    (S9-D46: un socio apagado no deja filas `decrypt`)."""
-    estado = (await members_service.channels_for(session, [aviso.member_id])).get(aviso.member_id)
-    if estado is None or not estado.has_consent:
-        await _close_as_skipped(session, aviso, SKIP_NO_CONSENT)
-        return None
-    if "email" not in estado.channels:
-        await _close_as_skipped(session, aviso, SKIP_MEMBER_CHANNEL_OFF)
-        return None
-    try:
-        contacto = await load_contact(session, aviso.member_id)
-    except MemberNotContactable:
-        await _close_as_skipped(session, aviso, SKIP_NO_CONSENT)
-        return None
-    if not contacto.email:
-        await _close_as_skipped(session, aviso, SKIP_NO_EMAIL)
-        return None
-    return contacto.email
 
 
 async def _prepare(
@@ -326,46 +330,38 @@ async def _prepare(
     expected_attempts: int,
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
+    delivery: Delivery,
     config: ChannelsSettings,
 ) -> _Prepared | str:
-    """Fase (a): candado, contacto y `attempts += 1`, todo confirmado antes de enviar."""
+    """Fase (a): candado, destino y `attempts += 1`, todo confirmado antes de enviar."""
+    canal = delivery.channel_name
     async with _tx(sf) as session:
         aviso = await lock_eligible(
-            session, notification_id, expected_attempts, today, max_attempts
+            session, notification_id, expected_attempts, today, max_attempts, canal
         )
         if aviso is None:
             return UNTOUCHED
-        if _has_line_break(aviso.rendered_subject):
-            # `core.mail` rechaza siempre este asunto: no se gastan reintentos (LOW 6 de B8).
-            logger.warning(
-                "notifications: asunto con salto de línea, no se envía",
-                extra={"notification_id": str(aviso.id)},
-            )
-            await _fail_for_good(session, aviso, max_attempts)
+        destino = await delivery.prepare(session, aviso, config)
+        if isinstance(destino, Rejected):
+            await _fail_for_good(session, aviso, max_attempts, canal)
             return FAILED
-        correo = await _deliverable_contact(session, aviso, load_contact)
-        if correo is None:
+        if isinstance(destino, str):
+            await _close_as_skipped(session, aviso, destino, canal)
             return SKIPPED
         aviso.attempts += 1
         await session.flush()
         return _Prepared(
             notification_id=aviso.id,
             member_id=aviso.member_id,
-            payload=ChannelPayload(
-                to=correo,
-                subject=aviso.rendered_subject,
-                body=aviso.rendered_body,
-                reply_to=config.email.reply_to,
-                from_name=config.email.sender_name,
-            ),
+            payload=destino,
+            channel=canal,
         )
 
 
-async def _deliver(channel: NotificationChannel, prepared: _Prepared) -> ChannelResult:
+async def _deliver(delivery: Delivery, prepared: _Prepared) -> ChannelResult:
     """Fase (b): fuera de toda transacción. Un canal con un bug cuenta como `unknown`."""
     try:
-        return await asyncio.wait_for(channel.send(prepared.payload), NOTIFY_SEND_TIMEOUT_S)
+        return await asyncio.wait_for(delivery.deliver(prepared.payload), NOTIFY_SEND_TIMEOUT_S)
     except TimeoutError:
         logger.warning(
             "notifications: el canal no respondió a tiempo",
@@ -410,7 +406,9 @@ async def _finish(
             await session.flush()
             await events.emit(
                 NotificationSent(
-                    notification_id=aviso.id, member_id=aviso.member_id, channel="email"
+                    notification_id=aviso.id,
+                    member_id=aviso.member_id,
+                    channel=prepared.channel,
                 ),
                 session,
             )
@@ -422,7 +420,9 @@ async def _finish(
         if aviso.attempts >= max_attempts:
             await events.emit(
                 NotificationFailed(
-                    notification_id=aviso.id, member_id=aviso.member_id, channel="email"
+                    notification_id=aviso.id,
+                    member_id=aviso.member_id,
+                    channel=prepared.channel,
                 ),
                 session,
             )
@@ -435,13 +435,33 @@ def _is_systemic(error: BaseException) -> bool:
     return getattr(error, "code", None) == SYSTEMIC_CODE
 
 
+async def _after(
+    sf: SessionFactory, delivery: Delivery, prepared: _Prepared, result: ChannelResult
+) -> None:
+    """Lo que el canal haga tras enviar (S10-D38). Un fallo suyo no impide el cierre del aviso
+    (el envío ya salió); solo uno del custodio sube."""
+    try:
+        await delivery.after(sf, prepared.payload, result)
+    except Exception as error:
+        if _is_systemic(error):
+            raise
+        logger.error(
+            "notifications: el canal falló tras enviar un aviso",
+            extra={
+                "notification_id": str(prepared.notification_id),
+                "error_type": type(error).__name__,
+            },
+        )
+
+
 async def _send_and_close(
-    sf: SessionFactory, channel: NotificationChannel, prepared: _Prepared, max_attempts: int
+    sf: SessionFactory, delivery: Delivery, prepared: _Prepared, max_attempts: int
 ) -> str:
     """Fases (b) y (c) como una unidad que sobrevive a la cancelación del job (S5-D229): el correo
     ya salió, así que el cierre se reintenta UNA vez con sesión nueva; si también falla, el aviso
     queda con el intento contado (se repetirá: entrega "al menos una vez") y cuenta `fallido`."""
-    resultado = await _deliver(channel, prepared)
+    resultado = await _deliver(delivery, prepared)
+    await _after(sf, delivery, prepared, resultado)
     for _intento in range(CLOSE_ATTEMPTS):
         try:
             return await _finish(sf, prepared, resultado, max_attempts)
@@ -464,8 +484,7 @@ async def _process_one(
     expected_attempts: int,
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
-    channel: NotificationChannel,
+    delivery: Delivery,
     config: ChannelsSettings,
 ) -> str:
     # Candado, escritura previa, envío y cierre son UNA unidad bajo `shield` (S9-D45): si el job
@@ -477,8 +496,7 @@ async def _process_one(
             expected_attempts,
             today,
             max_attempts,
-            load_contact,
-            channel,
+            delivery,
             config,
         )
     )
@@ -520,16 +538,22 @@ async def _prepare_or_skip(
     expected_attempts: int,
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
+    delivery: Delivery,
     config: ChannelsSettings,
 ) -> _Prepared | str:
     """Canal apagado por el admin: `skipped` sin descifrar; si no, la fase (a)."""
-    if not config.email.enabled:
+    if not delivery.enabled(config):
         return await _skip(
-            sf, notification_id, expected_attempts, SKIP_NOT_CONFIGURED, today, max_attempts
+            sf,
+            notification_id,
+            expected_attempts,
+            SKIP_NOT_CONFIGURED,
+            today,
+            max_attempts,
+            delivery.channel_name,
         )
     return await _prepare(
-        sf, notification_id, expected_attempts, today, max_attempts, load_contact, config
+        sf, notification_id, expected_attempts, today, max_attempts, delivery, config
     )
 
 
@@ -539,7 +563,7 @@ async def _guarded_prepare(
     expected_attempts: int,
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
+    delivery: Delivery,
     config: ChannelsSettings,
 ) -> _Prepared | str:
     """Lo previo al envío, con el candado de aviso tomado. Un fallo del custodio sube
@@ -549,7 +573,7 @@ async def _guarded_prepare(
     intento contado (S5-D230)."""
     try:
         return await _prepare_or_skip(
-            sf, notification_id, expected_attempts, today, max_attempts, load_contact, config
+            sf, notification_id, expected_attempts, today, max_attempts, delivery, config
         )
     except Exception as error:
         if _is_systemic(error):
@@ -567,7 +591,9 @@ async def _guarded_prepare(
             "notifications: un aviso falló al prepararse",
             extra={"notification_id": str(notification_id), "error_type": type(error).__name__},
         )
-        return await _mark_failed(sf, notification_id, expected_attempts, today, max_attempts)
+        return await _mark_failed(
+            sf, notification_id, expected_attempts, today, max_attempts, delivery.channel_name
+        )
 
 
 async def _locked_unit(
@@ -576,19 +602,18 @@ async def _locked_unit(
     expected_attempts: int,
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
-    channel: NotificationChannel,
+    delivery: Delivery,
     config: ChannelsSettings,
 ) -> str:
     async with _in_flight(sf, notification_id) as cerrado:
         if cerrado is not None:
             return cerrado  # otra pasada lo tiene en vuelo, o no se pudo tomar (S9-D44, S9-D47)
         preparado = await _guarded_prepare(
-            sf, notification_id, expected_attempts, today, max_attempts, load_contact, config
+            sf, notification_id, expected_attempts, today, max_attempts, delivery, config
         )
         if isinstance(preparado, str):
             return preparado
-        return await _send_and_close(sf, channel, preparado, max_attempts)
+        return await _send_and_close(sf, delivery, preparado, max_attempts)
 
 
 async def _mark_failed(
@@ -597,13 +622,14 @@ async def _mark_failed(
     expected_attempts: int,
     today: date,
     max_attempts: int,
+    channel: ChannelName,
 ) -> str:
     """Un aviso cuya preparación falló (fila ilegible, bug de un suscriptor): `failed`/`unknown`
     con el intento contado, para que acumule hasta el tope y no bloquee la cola (S5-D230)."""
     try:
         async with _tx(sf) as session:
             aviso = await lock_eligible(
-                session, notification_id, expected_attempts, today, max_attempts
+                session, notification_id, expected_attempts, today, max_attempts, channel
             )
             if aviso is None:
                 return FAILED
@@ -614,7 +640,7 @@ async def _mark_failed(
             if aviso.attempts >= max_attempts:
                 await events.emit(
                     NotificationFailed(
-                        notification_id=aviso.id, member_id=aviso.member_id, channel="email"
+                        notification_id=aviso.id, member_id=aviso.member_id, channel=channel
                     ),
                     session,
                 )
@@ -632,8 +658,7 @@ async def _handle(
     expected_attempts: int,
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
-    channel: NotificationChannel,
+    delivery: Delivery,
     config: ChannelsSettings,
 ) -> str:
     """Un aviso de la pasada: todo ocurre dentro de su unidad bajo el candado de aviso, también la
@@ -648,8 +673,7 @@ async def _handle(
             expected_attempts,
             today,
             max_attempts,
-            load_contact,
-            channel,
+            delivery,
             config,
         )
     except Exception as error:
@@ -667,8 +691,7 @@ async def _run_pass(
     pendientes: list[tuple[UUID, int]],
     today: date,
     max_attempts: int,
-    load_contact: LoadContact,
-    channel: NotificationChannel,
+    delivery: Delivery,
     config: ChannelsSettings,
     soft_deadline_s: float,
     monotonic: Callable[[], float],
@@ -687,8 +710,7 @@ async def _run_pass(
             expected_attempts,
             today,
             max_attempts,
-            load_contact,
-            channel,
+            delivery,
             config,
         )
         conteos[resultado] += 1
@@ -706,18 +728,24 @@ async def send_pending(
     session_factory: SessionFactory,
     today: date,
     *,
-    load_contact: LoadContact,
-    channel: NotificationChannel,
+    delivery: Delivery | None = None,
+    load_contact: LoadContact | None = None,
+    channel: NotificationChannel | None = None,
     max_attempts: int = NOTIFY_MAX_ATTEMPTS,
     max_per_run: int = NOTIFY_MAX_PER_RUN,
     soft_deadline_s: float = NOTIFY_SOFT_DEADLINE_S,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> SendResult:
-    ids = await eligible_ids(session_factory, today, max_attempts)
+    if delivery is None:
+        if load_contact is None or channel is None:
+            raise TypeError("send_pending necesita `delivery` o `load_contact` y `channel`")
+        delivery = EmailDelivery(load_contact, channel)
+    canal = delivery.channel_name
+    ids = await eligible_ids(session_factory, today, max_attempts, canal)
     if not ids:
         return SendResult(enviados=0, fallidos=0, omitidos=0, pendientes=0)
     config = await _channels_config(session_factory)
-    sin_credenciales = config.email.enabled and not channel.configured
+    sin_credenciales = delivery.enabled(config) and not delivery.configured
     propias: set[asyncio.Future[str]] = set()
     token = _PASS_UNITS.set(propias)
     try:
@@ -728,8 +756,7 @@ async def send_pending(
             tomados,
             today,
             max_attempts,
-            load_contact,
-            channel,
+            delivery,
             config,
             soft_deadline_s,
             monotonic,
@@ -741,7 +768,7 @@ async def send_pending(
         enviados=conteos[SENT],
         fallidos=conteos[FAILED],
         omitidos=conteos[SKIPPED],
-        pendientes=await count_eligible(session_factory, today, max_attempts),
+        pendientes=await count_eligible(session_factory, today, max_attempts, canal),
         sin_credenciales=sin_credenciales,
         sin_conexion=conteos[NO_CONNECTION],
     )

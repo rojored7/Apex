@@ -34,3 +34,10 @@ class NotificationChannel(Protocol):
         ...
 
     async def send(self, payload: ChannelPayload) -> ChannelResult: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Rejected:
+    """Lo que un `Delivery.prepare` devuelve cuando el aviso NUNCA se podrá enviar (p. ej. un
+    asunto con salto de línea): el motor lo cierra `failed`/`unknown` con los intentos gastados
+    (S10-D38). Un `str` es, en cambio, un motivo de omisión (`skipped`)."""

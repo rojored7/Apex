@@ -20,7 +20,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.modules.notifications import sending
+from app.modules.notifications import sending, sending_email
 from app.modules.notifications.channels.base import ChannelPayload
 from app.modules.notifications.schemas import SendResult
 from app.modules.notifications.sending import send_pending
@@ -173,7 +173,7 @@ async def test_mark_failed_corre_bajo_el_candado_de_aviso(
         raise RuntimeError("bug de un suscriptor")
 
     monkeypatch.setattr(sending, "_mark_failed", _espiar)
-    monkeypatch.setattr(sending, "_deliverable_contact", _roto)
+    monkeypatch.setattr(sending_email, "_deliverable_contact", _roto)
 
     r = await _pasar(fabrica, CanalFalso())
 

@@ -80,6 +80,7 @@ from app.modules.notifications.schemas import (
     WaLinkOut,
 )
 from app.modules.notifications.sending import NOTIFY_MAX_ATTEMPTS
+from app.modules.notifications.sending_email import EmailDelivery
 from app.modules.notifications.templates import (
     create_template,
     get_template,
@@ -338,16 +339,16 @@ async def send_pending(
 ) -> SendResult:
     """Envía los avisos `email` pendientes (S5-B8, S5-D35).
 
-    Inyecta en `sending.send_pending` el cargador de contacto
+    Arma el `EmailDelivery` (S10-D4) con el cargador de contacto
     (`contact_for_notification(session, member_id, "notify", fields={"email"})`) y el canal:
-    `channel` si se pasa (pruebas), si no `EmailChannel(settings or get_settings())`. Lee la
+    `channel` si se pasa (pruebas), si no `EmailChannel(settings or get_settings())`; el motor
+    `sending.send_pending` lo recorre. Lee la
     sección `channels` de `settings.service` (arista `notifications -> settings`, S5-D212)."""
     canal = channel if channel is not None else EmailChannel(settings or get_settings())
     return await sending.send_pending(
         session_factory,
         today,
-        load_contact=_load_email,
-        channel=canal,
+        delivery=EmailDelivery(_load_email, canal),
         max_attempts=max_attempts,
     )
 

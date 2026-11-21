@@ -76,6 +76,7 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
     "audit": frozenset({"verify", "queries", "diff"}),
     # S5-B6 (S5-D23): `rules`, `templates` y `rules_crud` son privados. S5-B7 suma `generate`,
     # `queries`, `whatsapp`, `sending` y `events`; el paquete `channels/` cuelga de `sending`.
+    # S10-D4 suma `sending_email`.
     "notifications": frozenset(
         {
             "rules",
@@ -85,6 +86,7 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
             "queries",
             "whatsapp",
             "sending",
+            "sending_email",
             "sending_queries",
             "events",
         }

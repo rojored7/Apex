@@ -16,9 +16,10 @@ from app.modules.notifications.queries import PENDING_WINDOW_DAYS
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
-def eligible(today: date, max_attempts: int) -> ColumnElement[bool]:
+def eligible(today: date, max_attempts: int, channel: str) -> ColumnElement[bool]:
+    """Lo elegible de UN canal de envío (S10-D38): el motor recorre un `Delivery` por vez."""
     return and_(
-        Notification.channel == "email",
+        Notification.channel == channel,
         Notification.attempts < max_attempts,
         or_(
             and_(
@@ -32,22 +33,24 @@ def eligible(today: date, max_attempts: int) -> ColumnElement[bool]:
 
 
 async def eligible_ids(
-    sf: SessionFactory, today: date, max_attempts: int
+    sf: SessionFactory, today: date, max_attempts: int, channel: str
 ) -> list[tuple[UUID, int]]:
     """`(id, attempts)` de lo elegible: `attempts` es la versión que `_lock_eligible` exige."""
     async with sf() as session:
         filas = await session.execute(
             select(Notification.id, Notification.attempts)
-            .where(eligible(today, max_attempts))
+            .where(eligible(today, max_attempts, channel))
             .order_by(Notification.target_date, Notification.created_at, Notification.id)
         )
         return [(fila.id, fila.attempts) for fila in filas]
 
 
-async def count_eligible(sf: SessionFactory, today: date, max_attempts: int) -> int:
+async def count_eligible(sf: SessionFactory, today: date, max_attempts: int, channel: str) -> int:
     async with sf() as session:
         total = await session.scalar(
-            select(func.count()).select_from(Notification).where(eligible(today, max_attempts))
+            select(func.count())
+            .select_from(Notification)
+            .where(eligible(today, max_attempts, channel))
         )
     return int(total or 0)
 
@@ -58,15 +61,17 @@ async def lock_eligible(
     expected_attempts: int,
     today: date,
     max_attempts: int,
+    channel: str = "email",
 ) -> Notification | None:
     """La fila, si sigue elegible, nadie más la tiene (`SKIP LOCKED`) y ninguna otra pasada ya
-    contó un intento (`attempts == expected_attempts`, S9-D44); `None` si no."""
+    contó un intento (`attempts == expected_attempts`, S9-D44); `None` si no. `channel` es el del
+    `Delivery` que recorre el motor (por omisión `email`, S10-D38)."""
     return await session.scalar(
         select(Notification)
         .where(
             Notification.id == notification_id,
             Notification.attempts == expected_attempts,
-            eligible(today, max_attempts),
+            eligible(today, max_attempts, channel),
         )
         .with_for_update(skip_locked=True)
         .execution_options(populate_existing=True)

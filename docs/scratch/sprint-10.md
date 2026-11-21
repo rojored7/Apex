@@ -560,3 +560,14 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `security-reviewer`: sin CRITICAL. HIGH (carrera de `_close` con el worker): corregido con `FOR UPDATE SKIP LOCKED` sobre las filas a cerrar (un aviso que el worker envía en ese instante no se pisa; el envío ya revalida `status`; un push ya despachado no se puede recoger: límite documentado). MEDIUM (cerrar fallaba con el mismo código de alerta): código propio `notifications_record_close_failed`. MEDIUM (spam por récords manuales del coach): NO es defecto de D8, el alta manual ya cuenta contra la cubeta `athletes-write` (30/min) y es solo de coach/admin; un tope por socio y día queda fuera de alcance. MEDIUM (consentimiento solo al crear): no es defecto, `PushDelivery.prepare` revalida consentimiento, preferencia y suscripción al enviar. LOW 5 (alerta del intervalo sin `try`): corregido. LOW 6, 7, 8: aceptados (estado por proceso documentado; nombre de pila en `rendered_body` igual que los demás avisos; ids como pseudónimos).
 - `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (`_close` sin índice): corregido filtrando también por `rule_id IN (reglas de récord)`, que usa `uq_notifications_rule_record`; sin migración. MEDIUM 2: el mismo punto de la carrera, ya cubierto. LOW 3 (log de `_skip` para `WodResultSuperseded`): aceptado, solo cambia el texto del log. LOW 4 (alertas duplicadas): aceptado, son capas distintas.
 - Gates tras las correcciones: `athletes` 1.759, `cli` 695 (+35 omitidas), `results` 289, `integration` 9, `notifications` 841+, arquitectura verde; sello `notifications` escrito (1.071 pasan). Api y worker recreados (healthy, `/health` ok); `seed-notifications` dos veces en `apex-db-1`: primera 1 plantilla y 1 regla, segunda 0 y 0.
+
+## Cierre de Wave 3c · P-GATES (2026-11-21, sobre `6d54711`)
+
+- api, en 13 tandas (portal con core y notifications con results, cada una por debajo de 9 minutos): ruff, formato (1.299) y mypy (317) limpios. 13.611 pasan y 0 fallan; 105 omitidas (las 103 de siempre más 2 de `vapid-keys` que piden modo 600 y enlaces simbólicos reales: Linux y CI). Cobertura combinada 96 %.
+- Scripts de `scripts/ci` (incluido `test_licenses`, con `pywebpush` y `py-vapid` en las excepciones MPL), `test_infra_scripts` y Caddyfile: 0 fallas. web: lint, tipos y build correctos; 5.076 pruebas en 281 archivos, líneas 97,68 %.
+- P-REBUILD 2 y 4: imágenes `apex-api:local` y `apex-web:local` con `GIT_SHA=6d54711`; `/health` ok y web 200.
+- Smoke (solo códigos y conteos):
+  - `seed-notifications` dos veces sobre `apex-db-1`: 0 y 0 creadas, porque D8 ya había sembrado la plantilla y la regla de récord. Es idempotente.
+  - `GET /notification-rules`: 6 reglas; disparadores `membership_expiring`, `membership_expired` y `personal_record_set`; canales `whatsapp_link` y `push`.
+  - `settings/channels` con la sección `push`.
+  - `/me/channels`, `/me/notifications` y `/me/push-public-key`: admin 403, anónimo 401.

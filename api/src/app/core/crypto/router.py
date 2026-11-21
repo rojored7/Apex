@@ -9,18 +9,16 @@ US-144), `GET /crypto/cbom` (descarga, S6-B3, US-146) y `POST /crypto/keys/{id}/
 
 from __future__ import annotations
 
-import json
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Annotated, Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.core import db
 from app.core.clock import current_clock
-from app.core.crypto import inventory, rotate_job
-from app.core.crypto.cbom import CBOM_FORMAT, build_cbom
+from app.core.crypto import cbom_cyclonedx, inventory, rotate_job
 from app.core.crypto.models import DATA_CLASS_PATTERN
 from app.core.crypto.schemas import (
     CryptoJobOut,
@@ -135,12 +133,24 @@ async def list_crypto_jobs(
 
 @router.get(
     "/crypto/cbom",
-    responses=responses_for(429)
-    | {200: {"content": {"application/json": {}}, "description": "CBOM apex-cbom/1"}},
+    responses=responses_for(422, 429)
+    | {
+        200: {
+            "content": {"application/json": {}, "application/vnd.cyclonedx+json": {}},
+            "description": "CBOM `apex-cbom/1` (json) o CycloneDX 1.6 (cyclonedx)",
+        }
+    },
 )
-async def export_cbom(request: Request, principal: AdminDep, session: SessionDep) -> Response:
-    """CBOM `apex-cbom/1` como descarga JSON (S6-B3, US-146). Audita `export` por la puerta
-    registrada (S6-D52) en la misma transacción y ANTES del cuerpo; sin puerta, 503 `busy`."""
+async def export_cbom(
+    request: Request,
+    principal: AdminDep,
+    session: SessionDep,
+    formato: Annotated[cbom_cyclonedx.CbomFormat, Query(alias="format")] = "json",
+) -> Response:
+    """CBOM como descarga: `apex-cbom/1` (por omisión, S6-B3, US-146) o CycloneDX 1.6
+    (`?format=cyclonedx`, S10-Q1, US-197). Audita `export` por la puerta registrada (S6-D52) en la
+    misma transacción y ANTES del cuerpo; sin puerta, 503 `busy`. Los dos formatos comparten la
+    cubeta `cbom-export` y no llevan material ni referencias de llaves (S6-D57)."""
     await enforce_user_limit(request, "cbom-export", principal.user_id)
     escritor = _audit_writer
     if escritor is None:
@@ -149,10 +159,12 @@ async def export_cbom(request: Request, principal: AdminDep, session: SessionDep
     reloj = current_clock()
     llaves = await inventory.all_keys(session)
     resumen = await inventory.summary(session)
-    cbom = build_cbom(
+    cbom = cbom_cyclonedx.render_cbom(
+        formato,
         llaves,
         app_version=settings.APP_VERSION,
         generated_at=reloj.now_utc(),
+        serial=uuid4(),
         provider=resumen.provider,
         tls_declared=bool(settings.APEX_DOMAIN),
     )
@@ -162,14 +174,13 @@ async def export_cbom(request: Request, principal: AdminDep, session: SessionDep
         table_name="crypto.crypto_keys",
         record_id=None,
         before=None,
-        after={"count": len(llaves), "format": CBOM_FORMAT},
+        after={"count": len(llaves), "format": cbom.audit_format},
         user_id=principal.user_id,
     )
-    cuerpo = json.dumps(cbom, ensure_ascii=False, indent=2).encode("utf-8")
     return file_download(
-        cuerpo,
-        filename=f"apex-cbom-{reloj.today_bogota().isoformat()}.json",
-        media_type="application/json; charset=utf-8",
+        cbom.body,
+        filename=f"apex-cbom-{reloj.today_bogota().isoformat()}.{cbom.extension}",
+        media_type=cbom.media_type,
     )
 
 

@@ -53,6 +53,16 @@ Descarga JSON `apex-cbom/1` con el inventario criptográfico para auditores y pa
 - `tls = {"declared": bool, "source": "configuration"}`: es una declaración, no una sonda. `declared` es verdadero cuando `APEX_DOMAIN` tiene valor; no prueba que el certificado esté vigente.
 - Cada descarga deja una fila de auditoría `export` sobre `crypto.crypto_keys` con `after = {"count": n, "format": "apex-cbom/1"}`, escrita antes de enviar el cuerpo. Si la auditoría no está disponible responde 503 `busy` y no descarga nada.
 
+### CBOM en CycloneDX 1.6 (Sprint 10, US-197)
+
+`GET /api/v1/crypto/cbom?format=cyclonedx` (`format` es `json`, por omisión, o `cyclonedx`; otro valor da 422 sin gastar la cubeta ni auditar). Mismo rol, misma cubeta `cbom-export` y mismas cabeceras de descarga, con `Content-Type: application/vnd.cyclonedx+json; version=1.6` y el archivo `apex-cbom-AAAA-MM-DD.cdx.json`. La auditoría `export` lleva `after = {"count": n, "format": "CycloneDX/1.6"}`.
+
+- Un componente `cryptographic-asset` de tipo `algorithm` por algoritmo en uso (`bom-ref = alg-<nombre>`) y uno de tipo `related-crypto-material` por llave (`bom-ref` = el UUID de la fila). `encrypt` e `index` son `secret-key`; `sign` y `kem`, `private-key`.
+- Estado: `active` sale `active`; `decrypt_only` y `retired` salen `deactivated` (nunca `destroyed`, las llaves no se borran); el estado real va en la propiedad `apex:state`.
+- Sin material de llave, claves públicas ni referencias del proveedor, igual que el JSON interno. `securedBy.mechanism` dice `unspecified` hasta que la envoltura de llaves (S10-K1) lo llene.
+- Cada descarga es un documento nuevo: `serialNumber` cambia, el resto es determinista.
+- Por consola: `docker compose --profile tools run --rm tools cbom --format cyclonedx --as <correo> --out <archivo>`. Sin `--out` el documento va a la salida estándar; `--out` crea el archivo con modo 0600 y no pisa uno existente. Audita igual que la ruta; en producción exige `--as` de un admin. Si el proceso muere entre la auditoría y la escritura queda un archivo vacío con la fila ya registrada: bórrelo a mano y repita.
+
 ## Rotar desde la pantalla: `POST /api/v1/crypto/keys/{id}/rotate` (US-145)
 
 Solo admin. Cuerpo `{"reason": "...", "confirm": "ROTAR"}`: `confirm` exactamente `ROTAR` y `reason` de 1 a 200 caracteres, sin correos ni números de seis o más dígitos (la misma regla del CLI, `service.validate_reason`). Responde 202 con `job_id`, `new_key_id` y `previous_key_id`. Cubetas `keys-rotate` (3 por minuto) y `keys-rotate-hour` (10 por hora).

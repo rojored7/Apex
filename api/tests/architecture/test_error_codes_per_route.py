@@ -416,14 +416,16 @@ def test_s6_b2_la_bitacora_y_los_trabajos_declaran_sus_codigos_exactos(
 
 def test_s6_b3_el_cbom_declara_sus_codigos_exactos(esquema: dict[str, Any]) -> None:
     """S6-B3 (S6-D17, S6-D52, S6-D57): `GET /crypto/cbom` publica 200 JSON, 401, 403 (solo admin)
-    y 429 (`cbom-export`), sin 404, 409 ni 422 (no recibe parametros); el 503 nombra `busy` (por
-    ejemplo, sin puerta de auditoria) y `crypto_unavailable`. Rojo B3."""
+    y 429 (`cbom-export`), sin 404 ni 409; el 503 nombra `busy` (por ejemplo, sin puerta de
+    auditoria) y `crypto_unavailable`. Rojo B3. S10-Q1 suma el parametro `format` (json |
+    cyclonedx) y con el su 422."""
     operacion = esquema["paths"]["/api/v1/crypto/cbom"]["get"]
-    assert set(operacion["responses"]) == {"200", "401", "403", "429", "500", "503"}
-    assert "application/json" in operacion["responses"]["200"]["content"]
+    assert set(operacion["responses"]) == {"200", "401", "403", "422", "429", "500", "503"}
+    contenido = operacion["responses"]["200"]["content"]
+    assert {"application/json", "application/vnd.cyclonedx+json"} <= set(contenido)
     descripcion = operacion["responses"]["503"]["description"]
     assert "busy" in descripcion and "crypto_unavailable" in descripcion, descripcion
-    assert not operacion.get("parameters")
+    assert [p["name"] for p in operacion["parameters"]] == ["format"]
     assert ("get", "/api/v1/crypto/cbom") in CON_LIMITE
 
 

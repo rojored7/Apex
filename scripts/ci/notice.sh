@@ -91,6 +91,8 @@ EOF
   echo "== dependencias de desarrollo del api (no se distribuyen) =="
   echo
   echo "pypdf · BSD-3-Clause · extrae texto del PDF del recibo en las pruebas (S5-D65)"
+  echo "jsonschema · MIT · valida el CBOM CycloneDX contra el esquema oficial en las pruebas (S10-D57); con sus transitivas referencing, jsonschema-specifications y rpds-py (MIT)"
+  echo "esquemas de CycloneDX 1.6 (bom-1.6.schema.json, spdx.schema.json y jsf-0.82.schema.json) · Apache-2.0 · copias sin cambios en api/tests/fixtures/cyclonedx/, solo pruebas (S10-D57)"
 } | tr -d '\r' > "$SALIDA"
 
 echo "notice.sh: NOTICE regenerado ($(wc -l < "$SALIDA") líneas)"

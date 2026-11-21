@@ -161,3 +161,5 @@ alpine:3.22 · MIT · contenedor cliente de scripts/ci/tls-smoke.sh (openssl s_c
 == dependencias de desarrollo del api (no se distribuyen) ==
 
 pypdf · BSD-3-Clause · extrae texto del PDF del recibo en las pruebas (S5-D65)
+jsonschema · MIT · valida el CBOM CycloneDX contra el esquema oficial en las pruebas (S10-D57); con sus transitivas referencing, jsonschema-specifications y rpds-py (MIT)
+esquemas de CycloneDX 1.6 (bom-1.6.schema.json, spdx.schema.json y jsf-0.82.schema.json) · Apache-2.0 · copias sin cambios en api/tests/fixtures/cyclonedx/, solo pruebas (S10-D57)

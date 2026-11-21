@@ -651,8 +651,10 @@ export interface paths {
         };
         /**
          * Export Cbom
-         * @description CBOM `apex-cbom/1` como descarga JSON (S6-B3, US-146). Audita `export` por la puerta
-         *     registrada (S6-D52) en la misma transacción y ANTES del cuerpo; sin puerta, 503 `busy`.
+         * @description CBOM como descarga: `apex-cbom/1` (por omisión, S6-B3, US-146) o CycloneDX 1.6
+         *     (`?format=cyclonedx`, S10-Q1, US-197). Audita `export` por la puerta registrada (S6-D52) en la
+         *     misma transacción y ANTES del cuerpo; sin puerta, 503 `busy`. Los dos formatos comparten la
+         *     cubeta `cbom-export` y no llevan material ni referencias de llaves (S6-D57).
          */
         get: operations["export_cbom_api_v1_crypto_cbom_get"];
         put?: never;
@@ -10903,20 +10905,23 @@ export interface operations {
     };
     export_cbom_api_v1_crypto_cbom_get: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "json" | "cyclonedx";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description CBOM apex-cbom/1 */
+            /** @description CBOM `apex-cbom/1` (json) o CycloneDX 1.6 (cyclonedx) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
+                    "application/vnd.cyclonedx+json": unknown;
                 };
             };
             /** @description Sin sesión válida */
@@ -10930,6 +10935,15 @@ export interface operations {
             };
             /** @description Sin permiso */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

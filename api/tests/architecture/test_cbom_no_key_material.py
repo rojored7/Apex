@@ -122,3 +122,33 @@ def test_control_un_proveedor_llamado_local_o_openbao_es_valido() -> None:
 def test_control_las_claves_de_material_se_detectan() -> None:
     assert problemas_en_cbom({"wrapped_material": "x"}) == ["$.wrapped_material: clave prohibida"]
     assert problemas_en_cbom({"k": {"public_key": "x"}}) == ["$.k.public_key: clave prohibida"]
+
+
+async def test_el_cbom_cyclonedx_real_con_llaves_local_y_openbao_no_trae_material(
+    session: AsyncSession, bus_listo: object, proveedor_local: object
+) -> None:
+    """S10-Q1 (S10-D57): el segundo formato pasa el mismo recorrido que `apex-cbom/1`."""
+    from uuid import UUID
+
+    from app.core.crypto.cbom_cyclonedx import to_cyclonedx
+
+    await llaves_mixtas(session, proveedor_local)  # type: ignore[arg-type]
+    await sumar_filas_openbao(session)
+    pagina = await inventory.list_keys(session, KeysFilters(), PageParams(limit=200, offset=0))
+
+    bom = to_cyclonedx(
+        pagina.items,
+        app_version="abc1234",
+        generated_at=datetime(2026, 11, 21, 15, 0, tzinfo=UTC),
+        serial=UUID("3e671687-395b-41f5-a30f-a58921a69b79"),
+        provider=ProviderSummary(names=["local", "openbao"], state="ok"),
+        tls_declared=False,
+    )
+
+    materiales = [
+        c
+        for c in bom["components"]
+        if c["cryptoProperties"]["assetType"] == "related-crypto-material"
+    ]
+    assert len(materiales) == len(pagina.items) == 17
+    assert problemas_en_cbom(bom) == []

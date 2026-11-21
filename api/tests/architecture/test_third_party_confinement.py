@@ -543,3 +543,34 @@ def test_los_dos_paquetes_mpl_estan_en_excepciones_notice_y_claude_md() -> None:
         assert paquete in notice, paquete
         assert paquete in claude, paquete
     assert not {"requests", "http-ece", "aiohttp"} & set(lineas)  # esas son permisivas
+
+
+# S10-Q1 (S10-D57; L-9): `jsonschema` y `referencing` solo en pruebas ------------------------------
+
+SOLO_PRUEBAS: Final = ("jsonschema", "referencing", "jsonschema_specifications", "rpds")
+
+
+@pytest.mark.parametrize("tercero", SOLO_PRUEBAS)
+def test_jsonschema_y_su_cadena_no_tienen_importadores_en_src(tercero: str) -> None:
+    assert importadores(tercero) == set()
+
+
+def test_control_jsonschema_en_src_se_detecta() -> None:
+    assert "jsonschema" in terceros_importados("from jsonschema import Draft7Validator\n")
+    assert "referencing" in terceros_importados("import referencing.jsonschema\n")
+
+
+def test_jsonschema_vive_solo_en_el_grupo_de_desarrollo() -> None:
+    datos = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    runtime = [d.lower() for d in datos["project"]["dependencies"]]
+    opcionales = [
+        d.lower() for g in datos["project"].get("optional-dependencies", {}).values() for d in g
+    ]
+    desarrollo = [d.lower() for d in datos["dependency-groups"]["dev"]]
+    assert not [d for d in runtime + opcionales if d.startswith(("jsonschema", "referencing"))]
+    assert any(d.startswith("jsonschema") for d in desarrollo), desarrollo
+
+
+def test_notice_nombra_jsonschema_y_los_esquemas_de_cyclonedx() -> None:
+    texto = NOTICE.read_text(encoding="utf-8")
+    assert "jsonschema" in texto and "CycloneDX" in texto and "bom-1.6.schema.json" in texto

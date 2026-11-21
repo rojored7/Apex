@@ -12,6 +12,7 @@ import typer
 
 from app.cli_ops import (
     attachments_check,
+    cbom,
     derive_records,
     generate_sessions,
     import_members,
@@ -48,3 +49,4 @@ def register_ops(app: typer.Typer) -> None:
     derive_records.register(app)  # S9-B6 (S9-D21)
     vapid_keys.register(app)  # S10-D6 (US-194, M-7)
     push_interval.register(app)  # S10-D7 (US-194, S10-D4)
+    cbom.register(app)  # S10-Q1 (US-197, S10-D57)

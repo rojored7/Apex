@@ -571,3 +571,31 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
   - `GET /notification-rules`: 6 reglas; disparadores `membership_expiring`, `membership_expired` y `personal_record_set`; canales `whatsapp_link` y `push`.
   - `settings/channels` con la sección `push`.
   - `/me/channels`, `/me/notifications` y `/me/push-public-key`: admin 403, anónimo 401.
+
+## S10-Q1 · CBOM en CycloneDX 1.6 (US-197; S10-D57; L-9; 2026-11-21)
+
+### Esquemas (sin red)
+- Fuente única: `https://raw.githubusercontent.com/CycloneDX/specification/1.6/schema/<archivo>`, etiqueta 1.6, descargados una sola vez a `api/tests/fixtures/cyclonedx/` (con `README.md`).
+- SHA-256: `bom-1.6.schema.json` 3e92dddbc30cf7f6a02b80f0942b1a4cfd4fb1c26f1dfc4310afa9d613cafb93; `spdx.schema.json` baa9d3bd1ed57b6751b0887edead6b5063ff53ff7429cf85d476c6c94af0166e; `jsf-0.82.schema.json` 8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae. Una prueba comprueba los tres digests.
+- `uv add --dev jsonschema`: 4.26.0 con referencing 0.37.0, jsonschema-specifications 2025.9.1 y rpds-py 2026.9.1; las cuatro MIT (`pip-licenses`). Solo grupo dev; `NOTICE` (vía `notice.sh`) nombra paquetes y esquemas; `test_licenses.sh` 0 fallas.
+
+### Rojo (medido antes del código)
+- `test_cbom_cyclonedx_pure.py`: error de colección `ModuleNotFoundError: No module named 'app.core.crypto.cbom_cyclonedx'`.
+- `test_router_cbom.py`: 10 fallos, 27 pasan (el parámetro `format` se ignoraba: 200 en vez de 422, sin `.cdx.json`, sin `format` en OpenAPI).
+- `test_cbom_cli.py`: 12 fallos, 6 pasan (`No such command 'cbom'`; los de salida 2 pasan por la razón equivocada hasta el Verde).
+- `test_cbom_no_key_material.py`: 1 fallo, mismo `ModuleNotFoundError`. `test_third_party_confinement.py`: 1 fallo (`NOTICE` sin `jsonschema`). `test_cbom_pure.py`: 17 pasan sin editarse.
+
+### Verde
+- `core/crypto/cbom_cyclonedx.py`: `to_cyclonedx` pura, `render_cbom` (único sitio que une los dos formatos: ruta y CLI no divergen), `RenderedCbom`, constantes. `router.py`: `?format=json|cyclonedx` (alias `format`, `Literal`; 422 antes de gastar la cubeta), mismo rol y cubeta `cbom-export`, auditoría `{count, format: "CycloneDX/1.6"}` antes del cuerpo. `cli_ops/cbom.py` + registro. `cbom.py`, `build_cbom` y `inventory.all_keys` sin tocar.
+- [ASUNCIÓN] `CryptoKeyOut` aún no tiene `wrap_algorithm` (llega con K1): `securedBy.mechanism = "unspecified"` y sin propiedad `apex:wrap_algorithm` hasta entonces (`getattr`).
+- [DECISIÓN DE DISEÑO] CLI: `--out` se abre con `O_EXCL` 0600 ANTES de leer nada; el cuerpo se escribe tras confirmar la auditoría (mejor un archivo vacío con fila que un archivo sin fila).
+- Prueba que cambia por requisito: `test_error_codes_per_route::test_s6_b3_el_cbom_declara_sus_codigos_exactos` (ahora 422 y el parámetro `format`, y el tipo CycloneDX en el 200).
+- `docs/openapi.json` y `web/src/core/api/types.ts` regenerados (contrato `types.contract.test` verde, `tsc` limpio); `CLAUDE.md` (lista de `cli_ops` y «Comandos») y `docs/operacion/llaves.md`.
+- Las pruebas de CLI limpian `crypto_keys` con `limpiar_llaves_con_commit` (el trigger impide el DELETE normal).
+
+### Revisión
+- `security-reviewer`: sin CRITICAL, HIGH ni MEDIUM. LOW 1 (archivo vacío si el proceso muere entre auditoría y escritura): documentado en `llaves.md` y `fsync` añadido. LOW 2 (`unlink` por ruta, no por fd): no se corrige, la carpeta de salida la controla el operador y el riesgo es borrar un archivo que él mismo cambió. LOW 3 (colisión silenciosa de `bom-ref`): corregido, `ValueError`. LOW 4 y 5 (`wrap_algorithm` libre y `unspecified`): se resuelven en K1 (lista cerrada y recorrido de `test_cbom_no_key_material`). LOW 6 (fd si `fdopen` falla): corregido. 7 (commit tras construir el `Response`, preexistente de S6-B3): sin cambio.
+
+### Gates
+- `slice-gate.sh cli tests/cli/test_cbom_cli.py`: 1.034 pasan. Sello `crypto` (3 archivos del plan + arquitectura): verde, escrito tras las correcciones. `tests/crypto` completo 927 pasan y 63 omitidas; `tests/cli` completo 715 pasan y 35 omitidas (los omitidos de siempre: OpenBao real y enlaces simbólicos); `tests/architecture` dentro de los dos gates. `ruff`, formato, `mypy` (319) y `test_licenses.sh` limpios.
+- Humo en el api de desarrollo: `GET /crypto/cbom?format=json` 200 (`apex-cbom/1`) y `format=cyclonedx` 200 (`bomFormat` CycloneDX, `application/vnd.cyclonedx+json; version=1.6`). El `docker compose build api` pidió `--allow=network.host`; se negó el permiso y no se repitió; la imagen ya traía el código nuevo (verificado con `grep` dentro del contenedor).

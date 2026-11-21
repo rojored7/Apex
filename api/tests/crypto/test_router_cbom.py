@@ -340,3 +340,160 @@ def test_el_openapi_declara_la_ruta_y_su_json(api_prueba: FastAPI) -> None:
 
     assert {"200", "401", "403", "429"} <= set(operacion["responses"])
     assert "application/json" in operacion["responses"]["200"]["content"]
+
+
+# CycloneDX 1.6 (S10-Q1, S10-D57; L-9) ------------------------------------------------------------
+
+CDX_MEDIA = "application/vnd.cyclonedx+json; version=1.6"
+
+
+async def test_format_json_explicito_es_el_mismo_cbom_de_siempre(
+    cliente_admin: ClienteAdmin, con_llaves: dict[str, CryptoKey]
+) -> None:
+    r = await cliente_admin.get(CBOM_URL, format="json")
+
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/json; charset=utf-8"
+    assert r.json()["format"] == "apex-cbom/1"
+
+
+@pytest.mark.parametrize("valor", ["xml", "CycloneDX", "cdx", "", "json,cyclonedx"])
+async def test_formato_desconocido_422_sin_auditar_ni_gastar_la_cubeta(
+    cliente_admin: ClienteAdmin,
+    session: AsyncSession,
+    con_llaves: dict[str, CryptoKey],
+    valor: str,
+) -> None:
+    r = await cliente_admin.get(CBOM_URL, format=valor)
+
+    assert r.status_code == 422, r.text
+    assert "content-disposition" not in r.headers
+    assert await filas_export(session) == []
+    for _ in range(LIMITE_POR_MINUTO):
+        assert (await cliente_admin.get(CBOM_URL)).status_code == 200
+
+
+async def test_cyclonedx_200_cabeceras_y_nombre_del_archivo(
+    cliente_admin: ClienteAdmin, con_llaves: dict[str, CryptoKey], reloj: FrozenClock
+) -> None:
+    r = await cliente_admin.get(CBOM_URL, format="cyclonedx")
+
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == CDX_MEDIA
+    assert r.headers["cache-control"] == "no-store"
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"] == CSP
+    assert r.headers["content-disposition"] == "attachment; filename=apex-cbom-2026-10-21.cdx.json"
+
+
+async def test_cyclonedx_el_cuerpo_cumple_el_esquema_y_trae_una_llave_por_fila(
+    cliente_admin: ClienteAdmin, con_llaves: dict[str, CryptoKey]
+) -> None:
+    from tests.crypto._cyclonedx import errores_de_esquema
+
+    bom = (await cliente_admin.get(CBOM_URL, format="cyclonedx")).json()
+
+    assert errores_de_esquema(bom) == []
+    assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
+    materiales = [
+        c
+        for c in bom["components"]
+        if c["cryptoProperties"]["assetType"] == "related-crypto-material"
+    ]
+    assert len(materiales) == 14
+    assert bom["metadata"]["timestamp"].startswith("2026-10-21")
+
+
+async def test_cyclonedx_dos_descargas_son_dos_series_distintas(
+    cliente_admin: ClienteAdmin, con_llaves: dict[str, CryptoKey]
+) -> None:
+    uno = (await cliente_admin.get(CBOM_URL, format="cyclonedx")).json()
+    dos = (await cliente_admin.get(CBOM_URL, format="cyclonedx")).json()
+
+    assert uno["serialNumber"] != dos["serialNumber"]
+
+
+async def test_cyclonedx_no_trae_material_ni_referencias(
+    cliente_admin: ClienteAdmin, con_llaves: dict[str, CryptoKey]
+) -> None:
+    r = await cliente_admin.get(CBOM_URL, format="cyclonedx")
+
+    assert r.status_code == 200, r.text
+    for prohibido in (*PROHIBIDOS_EN_EL_CUERPO, "records_count", "age_days"):
+        assert prohibido not in r.text, prohibido
+
+
+async def test_cyclonedx_audita_export_con_conteo_y_formato(
+    cliente_admin: ClienteAdmin, session: AsyncSession, con_llaves: dict[str, CryptoKey]
+) -> None:
+    r = await cliente_admin.get(CBOM_URL, format="cyclonedx")
+
+    assert r.status_code == 200, r.text
+    (fila,) = await filas_export(session)
+    assert fila["after"] == {"count": 14, "format": "CycloneDX/1.6"}
+    assert fila["record_id"] is None and fila["before"] is None
+    assert fila["user_id"] == cliente_admin.admin.id
+
+
+async def test_cyclonedx_si_la_auditoria_falla_no_se_descarga_nada(
+    cliente_admin: ClienteAdmin,
+    session: AsyncSession,
+    con_llaves: dict[str, CryptoKey],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def falla(sesion: AsyncSession, **kwargs: Any) -> Any:
+        raise DatabaseBusy()
+
+    monkeypatch.setattr(keys_router, "_audit_writer", falla)
+
+    r = await cliente_admin.get(CBOM_URL, format="cyclonedx")
+
+    assert r.status_code == 503, r.text
+    assert "content-disposition" not in r.headers
+    assert "CycloneDX" not in r.text
+    assert await filas_export(session) == []
+
+
+async def test_cyclonedx_sin_puerta_de_auditoria_503_busy(
+    cliente_admin: ClienteAdmin, con_llaves: dict[str, CryptoKey], sin_audit_writer: None
+) -> None:
+    r = await cliente_admin.get(CBOM_URL, format="cyclonedx")
+
+    assert r.status_code == 503, r.text
+    assert r.json()["error"]["code"] == "busy"
+    assert "content-disposition" not in r.headers
+
+
+@pytest.mark.parametrize("rol", ["coach", "member"])
+async def test_cyclonedx_coach_y_socio_403_y_sin_token_401(
+    app_http: Any, session: AsyncSession, usuario_real: CrearUsuario, cabeceras: Cabeceras, rol: str
+) -> None:
+    quien = await usuario_real(rol)
+
+    r = await app_http.get(CBOM_URL, params={"format": "cyclonedx"}, headers=cabeceras(quien))
+    assert r.status_code == 403, r.text
+    r = await app_http.get(CBOM_URL, params={"format": "cyclonedx"})
+    assert r.status_code == 401, r.text
+    assert await filas_export(session) == []
+
+
+async def test_cyclonedx_comparte_la_cubeta_cbom_export_con_el_json(
+    cliente_admin: ClienteAdmin, session: AsyncSession, con_llaves: dict[str, CryptoKey]
+) -> None:
+    assert (await cliente_admin.get(CBOM_URL)).status_code == 200
+    assert (await cliente_admin.get(CBOM_URL, format="cyclonedx")).status_code == 200
+
+    r = await cliente_admin.get(CBOM_URL, format="cyclonedx")
+
+    assert r.status_code == 429, r.text
+    assert len(await filas_export(session)) == LIMITE_POR_MINUTO
+
+
+def test_el_openapi_declara_el_parametro_format_y_el_tipo_cyclonedx(api_prueba: FastAPI) -> None:
+    operacion = api_prueba.openapi()["paths"][CBOM_URL]["get"]
+
+    parametro = next(p for p in operacion["parameters"] if p["name"] == "format")
+    assert parametro["schema"]["enum"] == ["json", "cyclonedx"]
+    assert parametro["schema"]["default"] == "json"
+    assert "application/vnd.cyclonedx+json" in operacion["responses"]["200"]["content"]
+    assert "application/json" in operacion["responses"]["200"]["content"]

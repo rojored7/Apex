@@ -773,6 +773,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Profile
+         * @description Mis datos (US-192; M-3): documento enmascarado, el resto en claro; las dos cubetas de reveal
+         *     se consumen ANTES de descifrar.
+         */
+        get: operations["my_profile_api_v1_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update My Profile
+         * @description Corrige teléfono, correo o contacto de emergencia (US-192, M-2); 204 sin releer (M-9).
+         */
+        patch: operations["update_my_profile_api_v1_me_patch"];
+        trace?: never;
+    };
     "/api/v1/me/benchmarks": {
         parameters: {
             query?: never;
@@ -3502,6 +3527,27 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /**
+         * MeEmergencyContactIn
+         * @description Contacto de emergencia que escribe el socio (S10-D1, US-192).
+         */
+        MeEmergencyContactIn: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string;
+            /** Relationship */
+            relationship?: string | null;
+        };
+        /** MeEmergencyContactOut */
+        MeEmergencyContactOut: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string;
+            /** Relationship */
+            relationship?: string | null;
+        };
         /** MeLastPaymentOut */
         MeLastPaymentOut: {
             /** Amount Cop */
@@ -3681,6 +3727,51 @@ export interface components {
              * @enum {string}
              */
             status: "pending_payment" | "active" | "expiring" | "expired" | "frozen";
+        };
+        /**
+         * MeProfileOut
+         * @description Los datos propios (S10-D1, US-192; M-3). `document` va ENMASCARADO en memoria; en claro solo
+         *     teléfono, correo, contacto de emergencia y `birth_date`. Sin ids ni el correo de acceso (P5).
+         *     Excepción anotada de las salidas sin campos sensibles: la lectura deja una fila `reveal`.
+         */
+        MeProfileOut: {
+            /** Birth Date */
+            birth_date: string | null;
+            /** Data Consent At */
+            data_consent_at: string | null;
+            /** Document */
+            document: string | null;
+            /** Document Type */
+            document_type: string;
+            /** Email */
+            email: string | null;
+            emergency_contact: components["schemas"]["MeEmergencyContactOut"] | null;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /**
+             * Member Since
+             * Format: date-time
+             */
+            member_since: string;
+            /** Phone */
+            phone: string | null;
+            /** Sex */
+            sex: string | null;
+        };
+        /**
+         * MeProfilePatch
+         * @description `PATCH /me` (S10-D1, US-192, Q24; M-2): SOLO `phone`, `email` y `emergency_contact`. Toda
+         *     otra clave (`document`, nombres, `sex`, `birth_date`, `member_id`, `data_consent`...) da 422 con
+         *     su `field`. `model_fields_set` distingue "no enviado" de `null` (borrar el dato).
+         */
+        MeProfilePatch: {
+            /** Email */
+            email?: string | null;
+            emergency_contact?: components["schemas"]["MeEmergencyContactIn"] | null;
+            /** Phone */
+            phone?: string | null;
         };
         /**
          * MeRecordOut
@@ -11111,6 +11202,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    my_profile_api_v1_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeProfileOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_my_profile_api_v1_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeProfilePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -67,6 +67,7 @@ __all__ = [
     "LIKE_ESCAPE",
     "MASK_TAIL",
     "MEMBER_CHIPS",
+    "OWN_EDITABLE_FIELDS",
     "PHONE_DATA_CLASS",
     "PHONE_MIN_DIGITS",
     "PLAN_VACIO",
@@ -305,8 +306,12 @@ def attendance_cutoff(value: str, today: date) -> date | None:
 
 
 ADMIN_ROLE: Final[Role] = "admin"
+MEMBER_ROLE: Final[Role] = "member"
 ADMIN_ONLY_FIELDS: Final[frozenset[str]] = frozenset({"document", "document_type"})
 """Campos de identidad que solo cambia un admin; se deciden por PRESENCIA en el cuerpo (M-3)."""
+OWN_EDITABLE_FIELDS: Final[frozenset[str]] = frozenset({"phone", "email", "emergency_contact"})
+"""Lo que el socio cambia de sí mismo (S10-D1, US-192, Q24; M-2): teléfono, correo y contacto de
+emergencia. Nunca `data_consent`, documento, nombres, `sex` ni `birth_date`."""
 
 
 _NORMALIZADOS: Final[Mapping[str, IndexKind]] = {
@@ -348,8 +353,14 @@ def diff_fields(before: Mapping[str, object], patch: MemberPatch) -> frozenset[s
 
 def ensure_can_change(set_fields: AbstractSet[str], role: Role) -> None:
     """`MemberFieldForbidden` (403 `forbidden_field`) si quien no es admin envía `document` o
-    `document_type`, con cualquier valor (presencia, M-3). Con los dos, nombra `document`."""
+    `document_type`, con cualquier valor (presencia, M-3). Con los dos, nombra `document`. Para el
+    rol `member` (S10-D1, M-2) rechaza TODO lo que no esté en `OWN_EDITABLE_FIELDS`."""
     if role == ADMIN_ROLE:
+        return
+    if role == MEMBER_ROLE:
+        sobran = sorted(set_fields - OWN_EDITABLE_FIELDS)
+        if sobran:
+            raise MemberFieldForbidden(sobran[0])
         return
     for campo in sorted(ADMIN_ONLY_FIELDS):
         if campo in set_fields:

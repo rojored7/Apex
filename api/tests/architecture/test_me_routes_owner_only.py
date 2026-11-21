@@ -34,6 +34,8 @@ ME_PREFIX: Final = f"{API}/me"
 ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
     {
         ("POST", f"{API}/me/password"),
+        ("GET", f"{API}/me"),
+        ("PATCH", f"{API}/me"),
         ("GET", f"{API}/me/summary"),
         ("GET", f"{API}/me/wod-today"),
         ("GET", f"{API}/me/payments"),

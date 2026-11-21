@@ -269,6 +269,35 @@ class MemberPatch(BaseModel):
         return valor
 
 
+class OwnPatch(BaseModel):
+    """Lo que el socio puede cambiar de sí mismo (S10-D1, US-192, Q24; M-2): SOLO teléfono, correo y
+    contacto de emergencia. Cerrado (`extra="forbid"`); `model_fields_set` distingue "no enviado"
+    de `null` (borrar el dato). La lista blanca es `rules.OWN_EDITABLE_FIELDS`."""
+
+    model_config = _ENTRADA
+
+    phone: SafeText | None = Field(default=None, max_length=PHONE_MAX_LENGTH)
+    email: EmailAddress | None = None
+    emergency_contact: EmergencyContactIn | None = None
+
+
+class OwnProfile(BaseModel):
+    """Los datos propios del socio (S10-D1, US-192; M-3): teléfono, correo, contacto de emergencia y
+    fecha de nacimiento en claro; el documento SOLO enmascarado en memoria (nunca el completo)."""
+
+    first_name: str
+    last_name: str
+    sex: str | None
+    document_type: str
+    document: str | None
+    birth_date: date | None
+    phone: str | None
+    email: str | None
+    emergency_contact: EmergencyContactOut | None
+    member_since: datetime
+    data_consent_at: datetime | None
+
+
 # S5-B5 (US-123; S5-D31) ------------------------------------------------------------------------
 
 ChannelName = Literal["email", "whatsapp_link"]

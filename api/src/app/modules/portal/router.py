@@ -38,6 +38,8 @@ from app.modules.portal.schemas import (
     MeMetricIn,
     MeMetricOut,
     MePaymentOut,
+    MeProfileOut,
+    MeProfilePatch,
     MeRecordKind,
     MeRecordOut,
     MeResultRow,
@@ -200,3 +202,24 @@ async def submit_my_result(
     await enforce_user_limit(request, "portal-write", owner.user_id)
     await enforce_user_limit(request, "portal-write-day", owner.user_id)
     return await service.submit_result(session, owner, body)
+
+
+@router.get("/me", response_model=MeProfileOut)
+async def my_profile(request: Request, owner: OwnerDep, session: Session) -> MeProfileOut:
+    """Mis datos (US-192; M-3): documento enmascarado, el resto en claro; las dos cubetas de reveal
+    se consumen ANTES de descifrar."""
+    await enforce_user_limit(request, "portal-reveal", owner.user_id)
+    await enforce_user_limit(request, "portal-reveal-day", owner.user_id)
+    redes: Sequence[IPv4Network | IPv6Network] = getattr(request.app.state, "trusted_proxies", ())
+    return await service.profile(session, owner, client_ip(request, redes))
+
+
+@router.patch("/me", status_code=204, response_class=Response, responses=responses_for(409, 422))
+async def update_my_profile(
+    request: Request, body: MeProfilePatch, owner: OwnerDep, session: Session
+) -> Response:
+    """Corrige teléfono, correo o contacto de emergencia (US-192, M-2); 204 sin releer (M-9)."""
+    await enforce_user_limit(request, "portal-write", owner.user_id)
+    await enforce_user_limit(request, "portal-write-day", owner.user_id)
+    await service.update_profile(session, owner, body)
+    return Response(status_code=204)

@@ -60,7 +60,7 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
     # S5-B12 (D46): `exports` (la exportación CSV) también es privado.
     # S6-C2 (S6-D18): `attachments` (foto y adjuntos del socio) también es privado.
     "members": frozenset(
-        {"rules", "detail", "changes", "contact", "channels", "exports", "attachments"}
+        {"rules", "detail", "changes", "contact", "channels", "exports", "attachments", "own"}
     ),
     # S4A-B3 (S4A-D18): `audit` nace partido; B3 suma `verify` y B4 `queries` y `diff`.
     "audit": frozenset({"verify", "queries", "diff"}),

@@ -137,12 +137,14 @@ from app.modules.members.exceptions import (
     MemberNotFound,
 )
 from app.modules.members.models import Member
+from app.modules.members.own import get_own, update_own
 from app.modules.members.rules import (
     ADMIN_ONLY_FIELDS,
     CONSENT_MISSING_CONDITION,
     EMAIL_DATA_CLASS,
     LIKE_ESCAPE,
     MEMBER_CHIPS,
+    OWN_EDITABLE_FIELDS,
     PHONE_DATA_CLASS,
     MemberChipFilter,
     QueryPlan,
@@ -177,6 +179,7 @@ __all__ = [
     "EMAIL_DATA_CLASS",
     "LIKE_ESCAPE",
     "MEMBER_CHIPS",
+    "OWN_EDITABLE_FIELDS",
     "PHONE_DATA_CLASS",
     "Contact",
     "InvalidField",
@@ -212,6 +215,7 @@ __all__ = [
     "export_members",
     "get",
     "get_channels",
+    "get_own",
     "get_ref",
     "history",
     "id_by_document",
@@ -225,6 +229,7 @@ __all__ = [
     "search_ids",
     "set_channels",
     "update",
+    "update_own",
     "validate_member_input",
     "validate_purpose",
     "whatsapp_ready",

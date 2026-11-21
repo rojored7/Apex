@@ -31,6 +31,9 @@ CON_LIMITE = {
     ("post", "/api/v1/auth/reset"),
     ("post", "/api/v1/auth/me/password"),
     ("post", "/api/v1/me/password"),  # S10-A4: alias para `member`, cubeta `password-change`
+    # S10-D1 (US-192): mis datos, `portal-reveal*` en la lectura y `portal-write*` en el cambio.
+    ("get", "/api/v1/me"),
+    ("patch", "/api/v1/me"),
     # S10-B1 (US-187): el inicio y el WOD de hoy del socio, cubeta `portal-read`.
     ("get", "/api/v1/me/summary"),
     ("get", "/api/v1/me/wod-today"),

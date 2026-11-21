@@ -14,7 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.validators import SafeText
+from app.core.validators import EmailAddress, SafeText
 
 MeStatus = Literal["none", "pending_payment", "active", "expiring", "expired", "frozen"]
 """Estado del socio en el inicio: el de su membresía vigente o `none` si no tiene."""
@@ -251,3 +251,49 @@ class MeResultRow(BaseModel):
     capped: bool
     status: MeResultStatus
     reject_reason: MeRejectReason | None
+
+
+class MeEmergencyContactIn(BaseModel):
+    """Contacto de emergencia que escribe el socio (S10-D1, US-192)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: SafeText = Field(min_length=1, max_length=100)
+    phone: SafeText = Field(min_length=1, max_length=30)
+    relationship: SafeText | None = Field(default=None, max_length=50)
+
+
+class MeProfilePatch(BaseModel):
+    """`PATCH /me` (S10-D1, US-192, Q24; M-2): SOLO `phone`, `email` y `emergency_contact`. Toda
+    otra clave (`document`, nombres, `sex`, `birth_date`, `member_id`, `data_consent`...) da 422 con
+    su `field`. `model_fields_set` distingue "no enviado" de `null` (borrar el dato)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    phone: SafeText | None = Field(default=None, max_length=30)
+    email: EmailAddress | None = None
+    emergency_contact: MeEmergencyContactIn | None = None
+
+
+class MeEmergencyContactOut(BaseModel):
+    name: str
+    phone: str
+    relationship: str | None = None
+
+
+class MeProfileOut(BaseModel):
+    """Los datos propios (S10-D1, US-192; M-3). `document` va ENMASCARADO en memoria; en claro solo
+    teléfono, correo, contacto de emergencia y `birth_date`. Sin ids ni el correo de acceso (P5).
+    Excepción anotada de las salidas sin campos sensibles: la lectura deja una fila `reveal`."""
+
+    first_name: str
+    last_name: str
+    sex: str | None
+    document_type: str
+    document: str | None
+    birth_date: date | None
+    phone: str | None
+    email: str | None
+    emergency_contact: MeEmergencyContactOut | None
+    member_since: datetime
+    data_consent_at: datetime | None

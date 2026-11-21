@@ -19,6 +19,7 @@ from app.core.security import MemberSession
 from app.modules.athletes import service as athletes_service
 from app.modules.athletes.schemas import MetricIn
 from app.modules.members import service as members_service
+from app.modules.members.schemas import OwnPatch
 from app.modules.memberships import service as memberships_service
 from app.modules.payments import service as payments_service
 from app.modules.payments.schemas import PaymentMethodOut
@@ -28,10 +29,13 @@ from app.modules.portal.schemas import (
     MeAttemptOut,
     MeBenchmarkRowOut,
     MeBenchmarkSeriesOut,
+    MeEmergencyContactOut,
     MeMetricCreatedOut,
     MeMetricIn,
     MeMetricOut,
     MePaymentOut,
+    MeProfileOut,
+    MeProfilePatch,
     MeRecordKind,
     MeRecordOut,
     MeResultRow,
@@ -316,4 +320,43 @@ async def submit_result(session: AsyncSession, owner: MemberSession, data: Submi
         capped=creado.capped,
         status=_visible_status(creado.status, None),
         reject_reason=None,
+    )
+
+
+async def profile(session: AsyncSession, owner: MemberSession, ip: str) -> MeProfileOut:
+    """Mis datos (US-192; M-3): el documento enmascarado, el resto en claro; una fila `reveal`."""
+    propio = await members_service.get_own(session, owner.member_id, by=owner.user_id, ip=ip)
+    contacto = propio.emergency_contact
+    return MeProfileOut(
+        first_name=propio.first_name,
+        last_name=propio.last_name,
+        sex=propio.sex,
+        document_type=propio.document_type,
+        document=propio.document,
+        birth_date=propio.birth_date,
+        phone=propio.phone,
+        email=propio.email,
+        emergency_contact=(
+            None
+            if contacto is None
+            else MeEmergencyContactOut(
+                name=contacto.name, phone=contacto.phone, relationship=contacto.relationship
+            )
+        ),
+        member_since=propio.member_since,
+        data_consent_at=propio.data_consent_at,
+    )
+
+
+async def update_profile(session: AsyncSession, owner: MemberSession, data: MeProfilePatch) -> None:
+    """Corrige teléfono, correo o contacto (US-192, M-2): arma el `OwnPatch` campo a campo con lo
+    que el cliente envió; el socio sale de la sesión. Sin respuesta ni relectura (M-9)."""
+    enviados: dict[str, object] = {}
+    for campo in sorted(data.model_fields_set):
+        valor = getattr(data, campo)
+        enviados[campo] = (
+            valor.model_dump(exclude_none=True) if campo == "emergency_contact" and valor else valor
+        )
+    await members_service.update_own(
+        session, owner.member_id, OwnPatch.model_validate(enviados), by=owner.user_id
     )

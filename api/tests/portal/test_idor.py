@@ -175,3 +175,27 @@ async def test_los_resultados_de_b_no_aparecen_en_la_lista_de_a_y_su_envio_es_de
     assert con_cabecera.status_code == 201
     filas = (await session.scalars(select(WodResult).where(WodResult.seconds == 200))).all()
     assert [f.member_id for f in filas] == [dos_socios.a.member_id]
+
+
+async def test_el_cambio_de_mis_datos_con_el_member_id_de_b_se_rechaza_y_b_no_cambia(
+    app_http: AsyncClient, cabeceras: Cabeceras, dos_socios: DosSocios, session: AsyncSession
+) -> None:
+    """S10-D1: `PATCH /me` con `member_id` de B en el cuerpo da 422 y los datos de B no cambian;
+    con el id solo en la cabecera se ignora y el cambio es de A."""
+    from tests.members._apoyo import fila_socio
+
+    antes = await fila_socio(session, dos_socios.b.member_id)
+    cab = cabeceras(dos_socios.a.usuario)
+    en_cuerpo = await app_http.patch(
+        "/api/v1/me",
+        json={"phone": "3105550000", "member_id": str(dos_socios.b.member_id)},
+        headers=cab,
+    )
+    assert en_cuerpo.status_code == 422 and en_cuerpo.json()["error"]["field"] == "member_id"
+    en_cabecera = await app_http.patch(
+        "/api/v1/me",
+        json={"phone": "3105550000"},
+        headers={**cab, "X-Member-Id": str(dos_socios.b.member_id)},
+    )
+    assert en_cabecera.status_code == 204
+    assert await fila_socio(session, dos_socios.b.member_id) == antes

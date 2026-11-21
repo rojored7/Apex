@@ -250,11 +250,11 @@ async def _ganador_del_documento(session: AsyncSession, patch: MemberPatch) -> U
     return None if patch.document is None else await id_by_document(session, patch.document)
 
 
-async def update(
+async def _aplicar(
     session: AsyncSession, member_id: UUID, patch: MemberPatch, *, role: Role
-) -> MemberDetailOut:
-    """Edita el socio (US-075): ningún error deja cambios parciales; sin cambio efectivo no hay
-    `UPDATE`, auditoría ni evento."""
+) -> Member:
+    """El cuerpo de `update` sin la ficha: valida, escribe solo lo que cambia, emite
+    `MemberUpdated` y devuelve el socio. `update_own` lo usa para no releer ni descifrar de más."""
     ensure_can_change(patch.model_fields_set, role)
     if patch.data_consent is False:
         raise ConsentCannotBeWithdrawn()
@@ -265,7 +265,7 @@ async def update(
     await _documento_libre(session, member_id, patch)
     cambios = _cambios(socio, patch)
     if not cambios:
-        return await _ficha(session, socio)
+        return socio
     version = await consent_version(session) if "data_consent_at" in cambios else None
     await _escribir(
         session,
@@ -273,7 +273,22 @@ async def update(
         lambda: _ganador_del_documento(session, patch),
     )
     await events.emit(MemberUpdated(member_id=member_id, changed_fields=tuple(cambios)), session)
-    return await _ficha(session, socio)
+    return socio
+
+
+async def apply_update(
+    session: AsyncSession, member_id: UUID, patch: MemberPatch, *, role: Role
+) -> None:
+    """`update` sin la ficha de respuesta (S10-D1, M-9): mismas reglas, sin releer ni enmascarar."""
+    await _aplicar(session, member_id, patch, role=role)
+
+
+async def update(
+    session: AsyncSession, member_id: UUID, patch: MemberPatch, *, role: Role
+) -> MemberDetailOut:
+    """Edita el socio (US-075): ningún error deja cambios parciales; sin cambio efectivo no hay
+    `UPDATE`, auditoría ni evento."""
+    return await _ficha(session, await _aplicar(session, member_id, patch, role=role))
 
 
 # Baja y reactivación (US-076) ---------------------------------------------------------

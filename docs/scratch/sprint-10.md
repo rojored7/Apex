@@ -387,3 +387,23 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - Scripts, `test_infra_scripts` y Caddyfile: 0 fallas. web: lint, tipos y build correctos; 5.064 pruebas en 280 archivos, líneas al 97,68 %.
 - P-REBUILD 4: imagen del api con `GIT_SHA=2c5c813`; `/health` ok (`migrations ok`, `crypto ok`).
 - Smoke (solo códigos): bandeja `GET /wods/{id}/results?status=pending` como admin 200; `validate` y `reject` de un id inexistente como admin 404; `validate` anónimo 401; `/me/results` admin 403 y anónimo 401.
+
+## S10-D1 · Mis datos del socio (US-192; S10-D35; M-2, M-3, M-9; 2026-11-20)
+
+### Rojo
+- 90 pruebas (pure 25, service 21, router 25, idor +1): 39 fallan, 51 verdes (guardas). Motivos literales: 32 `NotImplementedError` (`get_own`, `update_own`, `profile`, `update_profile`), 2 `AssertionError: assert frozenset({'emergency_contact','email','phone'}) == frozenset()` (lista vacía) y 5 de `ensure_can_change` que no rechazaban a `member` (`DID NOT RAISE MemberFieldForbidden`).
+
+### Verde
+- `members/own.py` (nuevo, privado): `get_own` (documento descifrado SOLO con propósito `mask` y enmascarado en memoria; teléfono, correo, contacto y `birth_date` por `_decrypt_fields` con `reveal`; UNA fila `reveal` `{fields, ip}`) y `update_own` (comprueba `campos <= OWN_EDITABLE_FIELDS`, arma `MemberPatch` campo a campo, `role="member"`).
+- `rules.OWN_EDITABLE_FIELDS` y `ensure_can_change` rechaza para `member` todo lo ajeno; `changes._aplicar`/`apply_update` (sin ficha de respuesta: PATCH sin releer); `schemas.OwnPatch`, `OwnProfile`; fachada `service`.
+- `portal`: `GET /me` (`portal-reveal*`) y `PATCH /me` 204 (`portal-write*`), `MeProfilePatch` (`extra=forbid`). El esquema de salida se llama `MeProfileOut` y no `MeOut` (el blueprint lo nombra `MeOut`): `auth` ya tiene un `MeOut` y la colisión de nombres renombraba el de `GET /auth/me` en el contrato.
+- `audit/diff.py` NO cambia: `history_fields` ya entiende `after.fields` desde B4.
+- Arquitectura: `own` en `PRIVATE_HELPERS["members"]` (`_imports.py`, `test_no_cross_models.py`), `ME_ROUTES` (15), `CON_LIMITE`. Contrato `docs/openapi.json` y `types.ts` regenerados (solo adiciones).
+- DECISIÓN: M-3 pide «sin decrypt de member.document»; enmascarar exige el claro, así que se descifra en memoria con propósito `mask` (una fila, igual que la ficha) y NUNCA `reveal`. La prueba afirma exactamente eso.
+
+### Revisión (`security-reviewer`)
+- Sin CRITICAL ni HIGH. MEDIUM (descifrado `mask` del documento): NO es defecto, inevitable sin columna de últimos cuatro dígitos (cambio de esquema fuera del slice); el claro no llega a logs ni errores. LOW: solo se nombra el primer campo ajeno (aceptado); `relationship` nulo no borra (falso: el contacto se reemplaza entero, el campo omitido se pierde); `phone` y `email` nulos borran el dato (intencional, Q24); `birth_date` en claro lo manda S10-D35.
+
+### Gates
+- Ver abajo (carpetas completas, ruff, formato, mypy).
+- Carpetas completas (`TEST_DATABASE_URL` de `apex_test`, una a la vez): `tests/members` 940 pasan y 1 falla (`test_perf_never_antijoin`, marcada `perf`, no gate: mide con reloj; sola pasa en 13,7 s), `tests/portal` 131, `tests/audit` 477, `tests/architecture` 977. `ruff check`, `ruff format --check` y `mypy src` limpios; `tsc` limpio y `types.contract.test.ts` verde.

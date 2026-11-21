@@ -196,6 +196,7 @@ async def _serve(settings: Settings, *, stop: asyncio.Event) -> int:
     await runtime.wait_for_database(settings)
     async with runtime.worker_runtime(settings, with_crypto=True) as fabrica:
         ciclos = runtime.CycleTasks(fabrica, get_registry)
+        await ciclos.check_startup(settings)  # S10-D7: push encendido exige las VAPID_*
         await ciclos.heartbeat()
         scheduler = runtime.build_scheduler(ciclos)
         scheduler.start()

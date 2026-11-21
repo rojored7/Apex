@@ -11,6 +11,8 @@
   desde hace más de `STALE_FACTOR * timeout_s`. Un `ok` o un `error` del día no se repiten solos.
   Una fila de otro `job_name` (por ejemplo `expirations_sim`) o de otro día cuenta como "sin
   fila" (S4A-D48).
+- `PUSH_TICK_S` y `should_send_push(now, last, interval_s)`: el tic del envío push y su decisión
+  pura sobre un reloj monótono (S10-D7, S10-D40).
 - `is_simulated(job_name)` y `simulated_name(job)`: el sufijo `_sim` de las corridas con reloj
   simulado (S4A-D48).
 """
@@ -28,6 +30,7 @@ DAILY_HOUR: Final = 7
 DAILY_MINUTE: Final = 0
 STALE_FACTOR: Final = 2
 SIMULATED_SUFFIX: Final = "_sim"
+PUSH_TICK_S: Final = 30
 
 
 def next_run(now_utc: datetime, tz: str, hour: int, minute: int) -> datetime:
@@ -70,3 +73,10 @@ def is_simulated(job_name: str) -> bool:
 def simulated_name(job: str) -> str:
     """`expirations` → `expirations_sim`."""
     return f"{job}{SIMULATED_SUFFIX}"
+
+
+def should_send_push(now: float, last: float | None, interval_s: int) -> bool:
+    """¿Toca una pasada de envío push? (S10-D40). `now` y `last` son lecturas de un reloj
+    monótono en segundos; el primer tic tras arrancar (`last is None`) envía y después solo
+    cuando pasó el intervalo entero. La resolución real es la del tic (`PUSH_TICK_S`)."""
+    return last is None or now - last >= interval_s

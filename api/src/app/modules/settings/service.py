@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -39,6 +40,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.alerts import alert
 from app.core.clock import current_clock
 from app.core.config import Settings
 from app.core.db import violated_constraint
@@ -504,5 +506,118 @@ def telegram_enabled_gate(
             encendido = True
         cache[:] = [(encendido, ahora + ttl_s)]
         return encendido
+
+    return puerta
+
+
+# Intervalo del envío push, por consola (S10-D7; S10-D4, S10-D39, S10-P16) ------------------------
+
+PUSH_GATE_TTL_S: Final = 30.0
+PUSH_INTERVAL_INVALID_ALERT: Final = "push_interval_invalid"
+_PUSH_FIELD: Final = "value.push.send_interval_s"
+
+
+@dataclass(frozen=True, slots=True)
+class PushSchedule:
+    """Lo que el tic del worker necesita de `channels.push`: si está encendido y cada cuántos
+    segundos corre una pasada."""
+
+    enabled: bool
+    interval_s: int
+
+
+_PUSH_OFF: Final = PushSchedule(enabled=False, interval_s=PUSH_INTERVAL_DEFAULT)
+
+
+def _read_push(value: Mapping[str, Any] | None) -> tuple[PushSchedule, bool]:
+    """`(horario, inválido)` desde lo guardado, sin validar toda la sección: `enabled` solo es
+    verdadero si es el booleano `True`; un `send_interval_s` fuera de cota o de otro tipo vale el
+    de por defecto y marca `inválido` (edición directa en la base)."""
+    push = value.get("push") if value is not None else None
+    if not isinstance(push, Mapping):
+        return _PUSH_OFF, False
+    enabled = push.get("enabled") is True
+    segundos = push.get("send_interval_s", PUSH_INTERVAL_DEFAULT)
+    if (
+        isinstance(segundos, int)
+        and not isinstance(segundos, bool)
+        and PUSH_INTERVAL_MIN <= segundos <= PUSH_INTERVAL_MAX
+    ):
+        return PushSchedule(enabled, segundos), False
+    return PushSchedule(enabled, PUSH_INTERVAL_DEFAULT), True
+
+
+async def push_schedule(session: AsyncSession) -> PushSchedule:
+    """El horario vigente del push (sin fila: apagado y 300 s); nunca lanza por un valor malo."""
+    fila = await _row(session, SectionKey.channels)
+    return _read_push(fila.value if fila is not None else None)[0]
+
+
+async def set_push_interval(session: AsyncSession, seconds: int, *, by: UUID) -> SectionOut:
+    """Cambia `channels.push.send_interval_s` (60 a 3.600): fila `FOR UPDATE`, sube `version`,
+    conserva `enabled` y el resto de la sección y queda auditado (`__audited__`). Es la ÚNICA vía
+    que cambia el intervalo: `update_section` lo conserva (S10-P16)."""
+    if (
+        isinstance(seconds, bool)
+        or not isinstance(seconds, int)
+        or not PUSH_INTERVAL_MIN <= seconds <= PUSH_INTERVAL_MAX
+    ):
+        raise SettingsValidationError(
+            message=(
+                f"El intervalo debe estar entre {PUSH_INTERVAL_MIN} y {PUSH_INTERVAL_MAX} segundos."
+            ),
+            field=_PUSH_FIELD,
+        )
+    clave = SectionKey.channels
+    fila = await _row(session, clave, lock=True)
+    base = defaults_for(clave) if fila is None else copy.deepcopy(dict(fila.value))
+    previo = base.get("push")
+    base["push"] = {**(previo if isinstance(previo, Mapping) else {}), "send_interval_s": seconds}
+    nuevo = validate_section(clave, base).model_dump(mode="json")
+    if fila is None:
+        fila = await _insert_first(session, clave, nuevo, by)
+    else:
+        fila.value = nuevo  # dict nuevo: el hook ve el cambio (regla transversal 5)
+        fila.version = fila.version + 1
+        fila.updated_by = by
+        await session.flush()
+    logger.info(
+        "settings: intervalo del push cambiado",
+        extra={"settings_key": clave.value, "settings_version": fila.version},
+    )
+    return _out(fila)
+
+
+def push_send_gate(
+    session_factory: async_sessionmaker[AsyncSession], *, ttl_s: float = PUSH_GATE_TTL_S
+) -> Callable[[], Awaitable[PushSchedule]]:
+    """Puerta del tic del worker: lee `channels.push` en una sesión propia y cachea `ttl_s`
+    segundos con `current_clock()`: un cambio por consola rige en menos de un minuto (caché + tic).
+    Ante un fallo de lectura devuelve el último valor leído (apagado si nunca leyó), con el mismo
+    TTL. Un valor guardado fuera de cota vale 300 y alerta UNA vez (`push_interval_invalid`) hasta
+    que vuelva a leerse uno válido."""
+    cache: list[tuple[PushSchedule, float]] = []
+    alertado = [False]
+
+    async def puerta() -> PushSchedule:
+        ahora = current_clock().now_utc().timestamp()
+        if cache and ahora < cache[0][1]:
+            return cache[0][0]
+        try:
+            async with session_factory() as session:
+                fila = await _row(session, SectionKey.channels)
+                horario, invalido = _read_push(fila.value if fila is not None else None)
+        except Exception as error:
+            logger.warning(
+                "settings: puerta del push no leída", extra={"error_type": type(error).__name__}
+            )
+            horario = cache[0][0] if cache else _PUSH_OFF
+        else:
+            if invalido and not alertado[0]:
+                logger.warning("settings: intervalo del push fuera de cota, se usa el de defecto")
+                alert(PUSH_INTERVAL_INVALID_ALERT)
+            alertado[0] = invalido
+        cache[:] = [(horario, ahora + ttl_s)]
+        return horario
 
     return puerta

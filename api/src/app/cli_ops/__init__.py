@@ -18,6 +18,7 @@ from app.cli_ops import (
     kek,
     migrate_provider,
     notify,
+    push_interval,
     retire_key,
     retire_local_kek,
     rotate_kek,
@@ -46,3 +47,4 @@ def register_ops(app: typer.Typer) -> None:
     seed_benchmarks.register(app)  # S8-A2 (US-166, S8-D6)
     derive_records.register(app)  # S9-B6 (S9-D21)
     vapid_keys.register(app)  # S10-D6 (US-194, M-7)
+    push_interval.register(app)  # S10-D7 (US-194, S10-D4)

@@ -17,8 +17,9 @@
 - `simulation_error(settings)`: la parte de la guarda que vale para cualquier `--simulate`, también
   con la fecha de hoy (`ENV=dev` y base de simulación).
 - `CycleTasks` y `build_scheduler`: lo que `main.serve` programa (ciclo de las 07:00 con
-  `coalesce=True` y `max_instances=1`, latido cada `HEARTBEAT_INTERVAL_S`) y la espera acotada a
-  `SHUTDOWN_GRACE_S` de las corridas en curso al parar.
+  `coalesce=True` y `max_instances=1`, latido cada `HEARTBEAT_INTERVAL_S`, tic del envío push cada
+  `PUSH_TICK_S`) y la espera acotada a `SHUTDOWN_GRACE_S` de las corridas en curso al parar.
+- `check_push_startup(settings, gate)`: con el push encendido exige las `VAPID_*` al arrancar.
 
 Ningún mensaje ni log lleva la URL de la base: solo su nombre (que no es secreto) o el tipo del
 error.
@@ -29,11 +30,11 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlsplit
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler  # type: ignore[import-untyped]
@@ -45,14 +46,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core import db
 from app.core.alerts_telegram import set_enabled_gate
 from app.core.clock import current_clock
-from app.core.config import Settings
+from app.core.config import Settings, check_vapid_for_worker
 from app.core.crypto.keyring import configure_keyring
 from app.core.crypto.provider import configure_provider, get_provider_named
 from app.core.crypto.recovery import poll_forever, reset, try_load
 from app.core.jobs import JobRun
 from app.core.logging import configure_logging
+from app.modules.settings.service import push_send_gate
+from app.worker.push import Gate, build_push_tick
 from app.worker.runner import JobOutcome, run_cycle
-from app.worker.schedule import DAILY_HOUR, DAILY_MINUTE, WORKER_TIMEZONE
+from app.worker.schedule import DAILY_HOUR, DAILY_MINUTE, PUSH_TICK_S, WORKER_TIMEZONE
 
 if TYPE_CHECKING:
     from app.worker.registry import JobSpec
@@ -207,11 +210,21 @@ class CycleTasks:
         self,
         session_factory: async_sessionmaker[AsyncSession],
         registry: Callable[[], Sequence[JobSpec]],
+        *,
+        push: Callable[[], Coroutine[Any, Any, str]] | None = None,
+        push_gate: Gate | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._registry = registry
         self._lock = asyncio.Lock()
-        self._running: set[asyncio.Task[list[JobOutcome]]] = set()
+        self._running: set[asyncio.Task[Any]] = set()
+        # S10-D7: el tic del envío push (puerta de `settings`, candado de pasada, sin job_runs)
+        self._push_gate: Gate = (
+            push_gate if push_gate is not None else push_send_gate(session_factory)
+        )
+        self._push = (
+            push if push is not None else build_push_tick(session_factory, gate=self._push_gate)
+        )
 
     async def _locked_cycle(self) -> list[JobOutcome]:
         async with self._lock:
@@ -229,6 +242,22 @@ class CycleTasks:
         except Exception as error:
             logger.error("worker cycle failed", extra={"error_type": type(error).__name__})
 
+    async def check_startup(self, settings: Settings) -> None:
+        """Arranque: con el push encendido exige las `VAPID_*` (`check_push_startup`)."""
+        await check_push_startup(settings, self._push_gate)
+
+    async def push_tick(self) -> None:
+        """Un tic del envío push (S10-D7; cada `PUSH_TICK_S`): corre blindado como el ciclo y la
+        parada lo espera. Un fallo inesperado se registra solo con su tipo y no sube a
+        APScheduler (el tic ya cuenta sus propios fallos y alerta)."""
+        tarea = asyncio.create_task(self._push())
+        self._running.add(tarea)
+        tarea.add_done_callback(self._running.discard)
+        try:
+            await asyncio.shield(tarea)
+        except Exception as error:
+            logger.error("push tick failed", extra={"error_type": type(error).__name__})
+
     async def heartbeat(self) -> None:
         # `HEARTBEAT_PATH` se lee en cada latido (las pruebas lo redirigen).
         await touch_heartbeat_if_db_ok(self._session_factory, HEARTBEAT_PATH)
@@ -245,7 +274,8 @@ class CycleTasks:
 
 
 def build_scheduler(tasks: CycleTasks) -> AsyncIOScheduler:
-    """07:00 de Bogotá y latido cada `HEARTBEAT_INTERVAL_S`, sin solapes ni ráfagas."""
+    """07:00 de Bogotá, latido cada `HEARTBEAT_INTERVAL_S` y el tic del envío push cada
+    `PUSH_TICK_S`, sin solapes ni ráfagas."""
     scheduler = AsyncIOScheduler(timezone=WORKER_TIMEZONE)
     scheduler.add_job(
         tasks.cycle,
@@ -261,7 +291,23 @@ def build_scheduler(tasks: CycleTasks) -> AsyncIOScheduler:
         coalesce=True,
         max_instances=1,
     )
+    scheduler.add_job(
+        tasks.push_tick,
+        IntervalTrigger(seconds=PUSH_TICK_S),
+        id="push_tick",
+        coalesce=True,
+        max_instances=1,
+    )
     return scheduler
+
+
+async def check_push_startup(settings: Settings, gate: Gate) -> None:
+    """Arranque (S10-D38, M-7): con el push encendido en `settings` el worker exige las tres
+    `VAPID_*` (`ConfigError` con solo nombres); apagado no exige ninguna. Una base que no
+    responde no impide arrancar (decisión de diseño: la puerta falla a apagado); si el push estaba
+    encendido y faltan las llaves, el tic lo deja dicho (`sin_credenciales`) al primer envío."""
+    horario = await gate()
+    check_vapid_for_worker(settings, push_enabled=horario.enabled)
 
 
 def _database_name(settings: Settings) -> str:

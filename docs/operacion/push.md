@@ -33,7 +33,7 @@ $DC --profile tools run --rm -v "$PWD/salida:/salida" tools vapid-keys --out /sa
 ## 4. Encender el canal
 
 1. Cargue las tres variables y reinicie: `$DC up -d --force-recreate api worker`.
-2. En Ajustes > Canales, encienda `push` (`push.enabled`). El intervalo del tic se cambia solo por consola (`push-interval`, Sprint 10 D7).
+2. En Ajustes > Canales, encienda `push` (`push.enabled`). El intervalo entre envíos (300 s por defecto, de 60 a 3.600) se cambia solo por consola: `$DC --profile tools run --rm tools push-interval --set 120 --as <correo>` (sin `--set` muestra el valor vigente); el worker lo aplica en menos de un minuto, sin reiniciar. El resumen de las 07:00 no cambia.
 3. Cree las reglas con canal `push` (vencimiento o aviso de récord) o corra `seed-notifications`.
 4. Compruebe con `$DC exec worker python -m app.worker.main --status notify`: el `details` del job suma `push_enviados`, `push_fallidos`, `push_omitidos` y `push_pendientes` cuando el canal tuvo algo, y `push_sin_credenciales = 1` si está encendido sin las `VAPID_*` (los avisos esperan, no se pierden).
 

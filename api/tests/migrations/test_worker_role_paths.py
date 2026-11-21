@@ -376,3 +376,82 @@ def test_apex_worker_lee_destinos_push_y_los_da_de_baja_pero_no_inserta_ni_borra
             "DELETE FROM members.push_subscriptions",
             f"DELETE FROM members.members WHERE id = '{socio}'",  # noqa: S608
         )
+
+
+def test_apex_worker_firma_respaldos_sin_modificarlos_y_el_api_no_los_ve(
+    apex_roles: RolesDb,
+) -> None:
+    """S10-G2 (S10-D56, P-ROL): el worker lee e inserta en `crypto.backup_signatures` (con el
+    modelo real `BackupSignature`); no actualiza, no borra, no vacía; `apex_api` no tiene nada."""
+    import asyncpg
+    from sqlalchemy import func
+
+    from app.core.backup_sign import BackupSignature
+    from tests.conftest import LIMPIAR_BACKUP_SIGNATURES
+    from tests.factories.triggers import disable_user_sql, rearm_always_sql
+    from tests.migrations.test_db_grants import _correr
+
+    llave = str(uuid4())
+    propietario(
+        apex_roles,
+        "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
+        f"provider, version, state, wrapped_material) VALUES ('{llave}', '{SYSTEM}', 'encrypt', "
+        "'test.g_dos_worker', 'A256GCM', 'local', 1, 'active', '\\x00')",
+    )
+
+    async def trabajo(fabrica: async_sessionmaker[AsyncSession]) -> int:
+        async with fabrica() as sesion:
+            sesion.add(
+                BackupSignature(
+                    manifest_name="apex-20261121-020000",
+                    manifest_sha256="ab" * 32,
+                    manifest_created_at=current_clock().now_utc(),
+                    signature="apx1.x.Ed25519.c2ln",
+                    key_id=UUID(llave),
+                    algorithm="Ed25519",
+                    payload_version=1,
+                    signed_at=current_clock().now_utc(),
+                    created_by=SYSTEM_USER_ID,
+                )
+            )
+            await sesion.commit()
+        async with fabrica() as sesion:
+            return int(await sesion.scalar(select(func.count()).select_from(BackupSignature)) or 0)
+
+    async def mutar(c: asyncpg.Connection) -> list[str]:
+        negadas: list[str] = []
+        for sql in (
+            "UPDATE crypto.backup_signatures SET algorithm = 'Ed25519'",
+            "DELETE FROM crypto.backup_signatures",
+            "TRUNCATE crypto.backup_signatures",
+        ):
+            try:
+                await c.execute(sql)
+            except asyncpg.InsufficientPrivilegeError:
+                negadas.append(sql.split()[0])
+        return negadas
+
+    async def como_api(c: asyncpg.Connection) -> list[str]:
+        negadas: list[str] = []
+        for sql in (
+            "SELECT count(*) FROM crypto.backup_signatures",
+            "INSERT INTO crypto.backup_signatures (id) VALUES (gen_random_uuid())",
+        ):
+            try:
+                await c.execute(sql)
+            except asyncpg.InsufficientPrivilegeError:
+                negadas.append(sql.split()[0])
+        return negadas
+
+    try:
+        assert _como_worker(apex_roles, trabajo) == 1
+        assert _correr(apex_roles.dsn("apex_worker"), mutar) == ["UPDATE", "DELETE", "TRUNCATE"]
+        assert _correr(apex_roles.dsn("apex_api"), como_api) == ["SELECT", "INSERT"]
+    finally:
+        propietario(
+            apex_roles,
+            LIMPIAR_BACKUP_SIGNATURES,
+            disable_user_sql("crypto.crypto_keys"),
+            "DELETE FROM crypto.crypto_keys WHERE data_class = 'test.g_dos_worker'",
+            rearm_always_sql("crypto.crypto_keys"),
+        )

@@ -11,6 +11,7 @@ Registros de decisiones de arquitectura de APEX. Cada archivo nombra una decisi�
 | `ADR-005-custodia-openbao.md` | Custodia de la KEK con OpenBao Transit: una llave, tokens por servicio, desello 5/3, custodia 2/2/1 y snapshot firmado |
 | `ADR-006-firma-de-la-cadena-de-auditoria.md` | Firma Ed25519 de la cadena de auditoría: payload `apex-audit-sig-v1`, verificación con la clave pública y verificación incremental antes de firmar |
 | `ADR-007-adjuntos-y-foto-sin-auditoria-por-vista.md` | Adjuntos: cifrado por el bus, descarga auditada, foto sin fila por vista, S3 apagado y supresión manual con dueño |
+| `ADR-008-firma-de-respaldos-por-el-bus.md` | Firma de respaldos por el bus: payload `apex-backup-sig-v1`, tabla append-only en la base, convivencia con minisign y respaldo sin firma solo alerta |
 
 ## Plantilla
 

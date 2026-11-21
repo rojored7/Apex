@@ -94,6 +94,7 @@ def test_notify_esta_entre_expirations_y_sign_audit_a_las_siete() -> None:
         ("generate_sessions", DAILY_HOUR, DAILY_MINUTE, 300),
         ("notify", DAILY_HOUR, DAILY_MINUTE, 600),
         ("sign_audit", DAILY_HOUR, DAILY_MINUTE, 300),
+        ("backup_sign", DAILY_HOUR, DAILY_MINUTE, 300),  # S10-G2: antes de backup_check
         ("backup_check", DAILY_HOUR, DAILY_MINUTE, 600),
     ]
     assert notify.NAME == "notify"

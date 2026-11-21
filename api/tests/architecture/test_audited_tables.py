@@ -44,6 +44,7 @@ from app.modules.audit.queries import (
 
 EXCLUIDAS: dict[str, str] = {
     "audit.audit_log": "es la cadena de auditoría",
+    "crypto.backup_signatures": "auditaría la auditoría; la firma queda en crypto_ops(sign)",
     "crypto.crypto_keys": "bitácora propia en crypto_ops",
     "crypto.crypto_ops": "bitácora propia",
     "crypto.crypto_jobs": "bitácora propia en crypto_ops",
@@ -93,6 +94,7 @@ def _cargar_modelos(modulos: Iterable[str] = MODULES) -> None:
     importlib.import_module("app.core.jobs")  # S4A-B1: `worker.job_runs` (S4A-D3)
     importlib.import_module("app.core.audit_verify")  # S4A-B3: `audit.verifications` (S4A-D12)
     importlib.import_module("app.core.audit_sign")  # S6-A1: `audit.signatures` (S6-D7)
+    importlib.import_module("app.core.backup_sign")  # S10-G2: `crypto.backup_signatures`
     for nombre in modulos:
         ruta = f"app.modules.{nombre}.models"
         if find_spec(ruta) is not None:

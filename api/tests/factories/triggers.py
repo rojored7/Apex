@@ -34,6 +34,11 @@ PERSONAL_RECORDS_TABLE: Final = "athletes.personal_records"
 AUDIT_LOG_TRIGGERS: Final = ("audit_log_forbid_mutation", "audit_log_forbid_truncate")
 VERIFICATIONS_TRIGGERS: Final = ("verifications_forbid_mutation", "verifications_forbid_truncate")
 SIGNATURES_TRIGGERS: Final = ("signatures_forbid_mutation", "signatures_forbid_truncate")
+BACKUP_SIGNATURES_TABLE: Final = "crypto.backup_signatures"
+BACKUP_SIGNATURES_TRIGGERS: Final = (
+    "backup_signatures_forbid_mutation",
+    "backup_signatures_forbid_truncate",
+)
 ATTACHMENTS_TRIGGERS: Final = (
     "attachments_guard_update",
     "attachments_forbid_delete",
@@ -87,6 +92,7 @@ ALWAYS_TRIGGERS: Final[dict[str, tuple[str, ...]]] = {
     AUDIT_LOG_TABLE: AUDIT_LOG_TRIGGERS,
     VERIFICATIONS_TABLE: VERIFICATIONS_TRIGGERS,
     SIGNATURES_TABLE: SIGNATURES_TRIGGERS,  # S6-A1 (0021)
+    BACKUP_SIGNATURES_TABLE: BACKUP_SIGNATURES_TRIGGERS,  # S10-G2 (0053)
     ATTACHMENTS_TABLE: ATTACHMENTS_TRIGGERS,  # S6-C1 (0023)
     CLASS_SLOTS_TABLE: CLASS_SLOTS_TRIGGERS,  # S7-A2 (0026)
     CLASS_SESSIONS_TABLE: CLASS_SESSIONS_TRIGGERS,  # S7-B1 (0027)

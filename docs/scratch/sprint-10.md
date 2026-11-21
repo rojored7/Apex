@@ -641,3 +641,26 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `slice-gate.sh cli tests/cli/test_init_keys_data_class.py tests/cli/test_keys_layout_sign.py` (no sellante): verde (1.079 pasan, antes de la revisión). `slice-gate.sh crypto` con la lista del plan: verde.
 - wave0-gate por partes, corrido por el orquestador: `bash -n` 0 fallas; `test_check_key_files`, `test_images_pinned`, `test_nightly_workflow`, `test_nginx_conf`, `test_compose_config`, `test_openbao_infra` (157 ok), `test_infra_scripts` y Caddyfile en 0 fallas; las 10 combinaciones de `compose config`; `test_api_image` con la imagen del árbol actual en 0 fallas.
 - Tras las correcciones: `tests/cli` 732 pasan y 35 omitidas; `tests/crypto` en dos tandas (572 + 425 pasan, 75 omitidas); `tests/architecture` 1.033 pasan; ruff, formato y mypy (322 archivos) limpios. El gate `wave0-gate.sh G1` completo lo mató la falta de memoria dos veces; no se repitió.
+
+## S10-G2 · tabla, firma y job de las firmas de respaldo (US-196, segunda parte; `0053`; S10-D5, S10-D17, S10-D56, S10-D59, S10-D78; 2026-11-21)
+
+- Paso 0 (P-MIG): bandera `apex-migracion.flag`, `$DC stop api worker` y volcado `docs/scratch/sprint-10-antes-0053.dump` (5.257.874 bytes, `pg_dump -Fc` desde `apex-db-1`, ignorado por git). `apex-db-1` en `0052_notifications_record_target`.
+
+### Rojo (medido antes del código)
+- 53 fallos en core, job y arquitectura: `NotImplementedError` (payload, firma, verificación y `run`), `FileNotFoundError` de `ADR-008-firma-de-respaldos-por-el-bus.md` (test_adr_docs) y `test_audit_sign_callers` (dos).
+- Migraciones: 30 errores `no existe la revisión 0053_crypto_backup_signatures: CommandError`; en `test_db_grants` 15 fallos (`42P01 relation "crypto.backup_signatures" does not exist`), 3 en `test_triggers_siempre_activos` y 1 en `test_worker_role_paths`.
+
+### Verde
+- `0053_crypto_backup_signatures` (calcada de `0021`): `crypto.backup_signatures`, CHECK de nombre y digest, único `uq_backup_signatures_sha256_key (manifest_sha256, key_id)`, índice `signed_at DESC`, triggers `ENABLE ALWAYS` sobre `crypto.forbid_backup_signature_mutation()`. `grants.sql`: worker `SELECT, INSERT`, api nada (34 clasificadas).
+- `core/backup_sign.py` (candado `4_270_007`, payload `apex-backup-sig-v1`, `sign_manifest`, `check_manifest(..., name=)`, `read_verified_manifest`) y `worker/jobs/backup_sign.py` (antes de `backup_check`; `omitida` entra en `DETAIL_KEYS`; no escribe en `backups`). `core/crypto/service.py` no se tocó (549).
+- ADR-008 (seis secciones, documenta S10-D5, S10-D17, S10-D56, S10-D78) y `docs/adr/README.md`; `CLAUDE.md` (archivo de core y job).
+- Pruebas existentes que cambian por requisito: registro de jobs en `test_schedule`/`test_notify_job`/`test_worker_crypto_runtime`/`test_jobs_core` (seis jobs, clase `backup.signature`, `omitida`), importadores del bus (`test_crypto_bus_importers`: el job solo importa `recovery`; la lectura de la firma minisign va por `backup_sign.read_verified_manifest`), `test_audited_tables`, `test_0003_crypto`, `test_0014` (el head suma la tabla) y `test_0052` (el head ya es 0053).
+
+### Revisión
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (`check_manifest` no comparaba el nombre): corregido con `name=` y prueba. MEDIUM 2 (versión de payload): no es defecto, la prueba fija `payload_version == 1` y se firma con la misma constante. MEDIUM 3 (alerta diaria repetida con fila inválida de la misma llave): comportamiento documentado de S10-D56, no se deduplica porque la tabla es append-only. LOW: 5 corregido (`parse_signature`); 4 anotado en ADR-008; 6 y 7 los cubre `backup_check` (G3); 8 (CHECK de coherencia del blob) no se añade: la verifica `_fila_verifica`; 9: `test_db_grants` ya cubre `UPDATE`, `DELETE` y `TRUNCATE`.
+- `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (el api no lee la tabla): anotado en ADR-008. MEDIUM 2 (mismo digest con otro nombre): imposible, el nombre va en los bytes del manifiesto; anotado. LOW: `$` y `char(64)` correctos, índices sin cambio, ORM sin CHECK igual que `audit.signatures`.
+
+### Gates
+- `slice-gate.sh core/backup_sign tests/core/test_backup_sign.py` (no sellante): corrió con 7 fallos medidos (2 de fixtures, 5 de arquitectura), todos corregidos y repasados en verde. Sello `worker` con `test_backup_sign_job`, `test_0053`, `test_db_grants`, `test_worker_role_paths` y `test_triggers_siempre_activos`: 1.504 pasan.
+- Completas: `tests/worker` 403 pasan y 4 omitidas; `tests/crypto` en dos tandas 252 + 746 pasan y 75 omitidas; `tests/migrations` 1.655 + 4 corregidos; `tests/architecture` 1.037 pasan. `ruff`, formato y `mypy` (324) limpios. Tras la revisión se repitieron `test_backup_sign`, `test_backup_sign_job`, `test_adr_docs` y `test_crypto_bus_importers`: 94 pasan.
+- `$DC up -d --no-build --force-recreate api worker`: `alembic current` = `0053_crypto_backup_signatures (head)`; `/health` ok (`migrations: ok`, `crypto: ok`, `backup: attention` de siempre); api y worker `healthy`. El worker corrió `backup_sign` al arrancar: sin `BACKUP_SIGN_PUBKEY` en desarrollo, `omitida`. Bandera quitada.

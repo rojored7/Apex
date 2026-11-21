@@ -147,7 +147,7 @@ import re  # noqa: E402
 from pathlib import Path  # noqa: E402
 from typing import Any  # noqa: E402
 
-CLASES_DEL_WORKER = {"member.phone", "member.email", "audit.signature"}
+CLASES_DEL_WORKER = {"member.phone", "member.email", "audit.signature", "backup.signature"}
 WORKER_SRC = Path(__file__).resolve().parents[2] / "src" / "app" / "worker"
 
 

@@ -278,6 +278,12 @@ PRIVILEGIOS: dict[str, dict[str, tuple[frozenset[str], frozenset[str]]]] = {
         "apex_api": (frozenset({"SELECT"}), frozenset()),
         "apex_worker": (frozenset({"SELECT", "INSERT"}), frozenset()),
     },
+    # S10-G2 (S10-D56, P-ROL): el worker firma el manifiesto (INSERT); el api no tiene nada;
+    # apex_backup lee todo por pg_read_all_data.
+    "crypto.backup_signatures": {
+        "apex_api": (frozenset(), frozenset()),
+        "apex_worker": (frozenset({"SELECT", "INSERT"}), frozenset()),
+    },
     "auth.one_time_tokens": {
         "apex_api": (frozenset({"SELECT", "INSERT"}), frozenset({TODAS})),
         "apex_worker": (frozenset(), frozenset()),
@@ -984,6 +990,11 @@ PROHIBIDAS_API = [
     "UPDATE audit.signatures SET algorithm = 'Ed25519'",  # S6-A1
     "DELETE FROM audit.signatures",  # S6-A1
     "TRUNCATE audit.signatures",  # S6-A1
+    "SELECT count(*) FROM crypto.backup_signatures",  # S10-G2: el api no lee ni firma respaldos
+    "INSERT INTO crypto.backup_signatures (id) VALUES (gen_random_uuid())",  # S10-G2
+    "UPDATE crypto.backup_signatures SET algorithm = 'Ed25519'",  # S10-G2
+    "DELETE FROM crypto.backup_signatures",  # S10-G2
+    "TRUNCATE crypto.backup_signatures",  # S10-G2
     "UPDATE crypto.crypto_keys SET public_key = 'x'",  # S6-D81: inmutable
     "UPDATE crypto.crypto_keys SET provider = 'openbao'",  # S6-R1: solo estado y su rastro
     "UPDATE crypto.crypto_keys SET wrapped_material = '\x02'",  # S6-R1
@@ -1074,6 +1085,9 @@ PROHIBIDAS_WORKER = [
     "UPDATE audit.signatures SET algorithm = 'Ed25519'",  # S6-A1: append-only
     "DELETE FROM audit.signatures",  # S6-A1
     "TRUNCATE audit.signatures",  # S6-A1
+    "UPDATE crypto.backup_signatures SET algorithm = 'Ed25519'",  # S10-G2: append-only
+    "DELETE FROM crypto.backup_signatures",  # S10-G2
+    "TRUNCATE crypto.backup_signatures",  # S10-G2
     "UPDATE crypto.crypto_keys SET public_key = 'x'",  # S6-D81: inmutable
     "UPDATE audit.audit_log SET action = 'x'",
     "CREATE TABLE public.x()",
@@ -1872,10 +1886,11 @@ def test_attachments_apex_api_inserta_y_actualiza_key_id_y_apex_backup_lee(
 # S9-A1 (S9-D18, P-ROL): el esquema `athletes` y sus 32 tablas clasificadas --------------------
 
 
-def test_son_33_las_tablas_clasificadas_y_athletes_esta_entre_ellas() -> None:
+def test_son_34_las_tablas_clasificadas_y_athletes_esta_entre_ellas() -> None:
     """P-ROL 5: 30 antes de `0042`, 31 con `athletes.body_metrics`, 32 con `0043`
     (`athletes.personal_records`), 33 con `0049` (`members.push_subscriptions`)."""
-    assert len(PRIVILEGIOS) == 33
+    assert len(PRIVILEGIOS) == 34  # 34 con `0053` (`crypto.backup_signatures`)
+    assert "crypto.backup_signatures" in PRIVILEGIOS
     assert "members.push_subscriptions" in PRIVILEGIOS
     assert "athletes.body_metrics" in PRIVILEGIOS
     assert "athletes.personal_records" in PRIVILEGIOS

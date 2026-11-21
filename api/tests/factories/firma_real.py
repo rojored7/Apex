@@ -27,7 +27,7 @@ from app.core.crypto.bootstrap import ensure_keys
 from app.core.crypto.keyring import configure_keyring
 from app.core.crypto.local_provider import LocalFileProvider
 from app.core.crypto.models import CryptoOp
-from tests.conftest import LIMPIAR_SIGNATURES
+from tests.conftest import LIMPIAR_BACKUP_SIGNATURES, LIMPIAR_SIGNATURES
 from tests.crypto.conftest import fila_sign, limpiar_llaves_con_commit
 from tests.factories import audit_chain
 from tests.factories.signatures import firmas as _firmas
@@ -40,6 +40,7 @@ CLASE = "audit.signature"
 async def _borrar_ops(engine: AsyncEngine) -> None:
     async with engine.begin() as conexion:
         await conexion.execute(text(LIMPIAR_SIGNATURES))  # firmas antes que llaves (FK)
+        await conexion.execute(text(LIMPIAR_BACKUP_SIGNATURES))  # S10-G2
         await conexion.execute(text(disable_user_sql("crypto.crypto_ops")))
         await conexion.execute(text("DELETE FROM crypto.crypto_ops"))
         await conexion.execute(text(rearm_always_sql("crypto.crypto_ops")))
@@ -52,6 +53,7 @@ async def llaves_de_firma(
     *,
     con_fila_sign: bool = True,
     public_key: str | None = None,
+    data_class: str = CLASE,
 ) -> AsyncIterator[Fabrica]:
     await limpiar_llaves_con_commit(engine)
     configure_keyring(None)
@@ -61,7 +63,7 @@ async def llaves_de_firma(
             with actor_scope(SYSTEM_USER_ID):
                 await ensure_keys(sesion, proveedor, lambda _n: proveedor)
                 if con_fila_sign:
-                    await fila_sign(sesion, proveedor, public_key=public_key)
+                    await fila_sign(sesion, proveedor, data_class, public_key=public_key)
             await sesion.commit()
         configure_keyring(None)
         yield fabrica
@@ -112,9 +114,9 @@ async def candado_libre(engine: AsyncEngine) -> bool:
         return bool(tomado)
 
 
-async def ops_de_firma(fabrica: Fabrica) -> list[tuple[str, str]]:
+async def ops_de_firma(fabrica: Fabrica, data_class: str = CLASE) -> list[tuple[str, str]]:
     async with fabrica() as sesion:
         filas = await sesion.scalars(
-            select(CryptoOp).where(CryptoOp.data_class == CLASE).order_by(CryptoOp.at)
+            select(CryptoOp).where(CryptoOp.data_class == data_class).order_by(CryptoOp.at)
         )
         return [(f.verb, f.result) for f in filas]

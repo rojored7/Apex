@@ -182,7 +182,7 @@ def test_register_rechaza_un_nombre_repetido() -> None:
         register(base, JobSpec(name=base[0].name, run=base[0].run, hour=8, minute=0))
 
 
-def test_el_registro_del_proceso_son_cinco_jobs_en_orden() -> None:
+def test_el_registro_del_proceso_son_seis_jobs_en_orden() -> None:
     """S6-A2 (S6-D8): `sign_audit` va después de `notify` y antes de `backup_check`; S7-B1
     (S7-D10): `generate_sessions` va después de `expirations` y antes de `notify`."""
     assert get_registry() is JOBS
@@ -191,6 +191,7 @@ def test_el_registro_del_proceso_son_cinco_jobs_en_orden() -> None:
         ("generate_sessions", 7, 0, 300),
         ("notify", 7, 0, 600),
         ("sign_audit", 7, 0, 300),
+        ("backup_sign", 7, 0, 300),  # S10-G2: antes de backup_check
         ("backup_check", 7, 0, 600),
     ]
 
@@ -203,6 +204,7 @@ def test_cada_job_declara_sus_clases_de_cifrado() -> None:
         "generate_sessions": frozenset(),
         "notify": frozenset({"member.phone", "member.email"}),
         "sign_audit": frozenset({"audit.signature"}),
+        "backup_sign": frozenset({"backup.signature"}),  # S10-G2
         "backup_check": frozenset(),
     }
 

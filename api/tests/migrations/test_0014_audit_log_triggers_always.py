@@ -74,6 +74,7 @@ ALWAYS_DE_0014 = {
         "results.wod_results",  # S8-B1 (0037)
         "athletes.body_metrics",  # S9-A1 (0042)
         "athletes.personal_records",  # S9-B1 (0043)
+        "crypto.backup_signatures",  # S10-G2 (0053)
     }
 }
 TODOS = tuple(nombre for nombres in ALWAYS_DE_0014.values() for nombre in nombres)

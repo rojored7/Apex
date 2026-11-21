@@ -100,6 +100,8 @@ DETAIL_KEYS: Final[frozenset[str]] = frozenset(
         "reintentos",
         "atrasada",
         "cadena_rota",
+        # S10-G2 (S10-D56): `backup_sign`; `omitida` es 0 o 1 (sin manifiesto avalado por minisign).
+        "omitida",
     }
 )
 """Claves enteras admitidas en `details` (S4A-D55 d); `attempts` y `clock_override` aparte."""

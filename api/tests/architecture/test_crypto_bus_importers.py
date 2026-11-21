@@ -43,6 +43,7 @@ IMPORTADORES_REALES: Final = frozenset(
         "cli_manifest.py",
         "main.py",
         "worker/jobs/backup_check.py",
+        "worker/jobs/backup_sign.py",  # S10-G2: carga su keyring por `recovery`
         "worker/jobs/notify.py",
         "worker/jobs/sign_audit.py",  # S6-A2: error objetivo del Rojo (faltaba en el conjunto)
         "worker/runtime.py",
@@ -69,7 +70,9 @@ SOLO_FIRMA: Final = frozenset({"cli_manifest.py", "worker/jobs/backup_check.py"}
 """S5-B13 (S5-D72): verifican la firma del manifiesto por el bus y nada más; el único nombre
 que pueden importar de `bus` es `verified_manifest_bytes`."""
 PUERTA_DE_FIRMA: Final = "verified_manifest_bytes"
-SOLO_RECOVERY: Final = frozenset({"worker/jobs/notify.py", "worker/jobs/sign_audit.py"})
+SOLO_RECOVERY: Final = frozenset(
+    {"worker/jobs/notify.py", "worker/jobs/sign_audit.py", "worker/jobs/backup_sign.py"}
+)
 """S5-B8 (S5-D16): el job `notify` llama `recovery.try_load` al comienzo; importa el módulo
 `recovery` (las pruebas lo espían por ese nombre) y nada más del bus."""
 PREFIJOS_PERMITIDOS: Final = (
@@ -493,7 +496,7 @@ def test_s5_b8_el_job_notify_importa_recovery_y_nada_mas_del_bus() -> None:
 
 # S6-A1 (S6-D3, S6-D40): la firma de la cadena es un importador real del bus dentro de `core/` -----
 
-IMPORTADORES_DE_CORE: Final = frozenset({"core/audit_sign.py"})
+IMPORTADORES_DE_CORE: Final = frozenset({"core/audit_sign.py", "core/backup_sign.py"})
 """Archivos de `core/` (fuera de `core/crypto/`) que importan el bus, por igualdad: solo
 `audit_sign` (firma con `bus.sign`); `core/audit.py` y `core/audit_verify.py` jamás lo importan."""
 
@@ -512,6 +515,19 @@ def _importadores_de_core() -> dict[str, dict[str, set[str]]]:
 
 def test_los_importadores_del_bus_dentro_de_core_son_exactamente_audit_sign() -> None:
     assert set(_importadores_de_core()) == IMPORTADORES_DE_CORE
+
+
+def test_backup_sign_importa_del_bus_solo_el_bus() -> None:
+    """S10-G2: como `audit_sign`, firma por `bus.sign` y lee el manifiesto por la puerta de firma;
+    ni `types` ni `recovery`."""
+    vistas = _importadores_de_core().get("core/backup_sign.py", {})
+    assert set(vistas) == {f"{PAQUETE}.bus"}, vistas
+    assert vistas[f"{PAQUETE}.bus"] <= {"sign", "digest", PUERTA_DE_FIRMA}
+
+
+def test_s10_g2_el_job_backup_sign_solo_importa_recovery_del_bus() -> None:
+    importadores = _importadores()
+    assert set(importadores["worker/jobs/backup_sign.py"]) == {RECOVERY}
 
 
 def test_audit_sign_importa_del_bus_solo_el_bus() -> None:

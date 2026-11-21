@@ -427,8 +427,31 @@ LIMPIAR_SIGNATURES = (
     "END IF; END $$"
 )
 
+# S10-G2 (S10-D56): las firmas de respaldo que una prueba con commit real o `backup_sign` hayan
+# dejado en `crypto.backup_signatures`; se borran ANTES que las llaves (FK `key_id`). La tabla nace
+# en `0053_crypto_backup_signatures`: sin ella no se toca. Sus triggers rechazan `DELETE`: se apagan
+# con `DISABLE TRIGGER USER`, se borra y se rearman UNO POR UNO con `ENABLE ALWAYS`.
+TRIGGERS_DE_BACKUP_SIGNATURES = (
+    "backup_signatures_forbid_mutation",
+    "backup_signatures_forbid_truncate",
+)
+LIMPIAR_BACKUP_SIGNATURES = (
+    "DO $$ BEGIN IF to_regclass('crypto.backup_signatures') IS NOT NULL THEN "
+    "ALTER TABLE crypto.backup_signatures DISABLE TRIGGER USER; "
+    "DELETE FROM crypto.backup_signatures; "
+    "IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'backup_signatures_forbid_mutation') THEN "
+    "ALTER TABLE crypto.backup_signatures ENABLE ALWAYS TRIGGER "
+    "backup_signatures_forbid_mutation; "
+    "END IF; "
+    "IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'backup_signatures_forbid_truncate') THEN "
+    "ALTER TABLE crypto.backup_signatures ENABLE ALWAYS TRIGGER "
+    "backup_signatures_forbid_truncate; "
+    "END IF; "
+    "END IF; END $$"
+)
+
 # `audit.signatures.key_id` es FK a `crypto_keys` (S6-A1): las firmas van antes que las llaves.
-LIMPIAR_LLAVES = (LIMPIAR_SIGNATURES, *LIMPIAR_LLAVES)
+LIMPIAR_LLAVES = (LIMPIAR_SIGNATURES, LIMPIAR_BACKUP_SIGNATURES, *LIMPIAR_LLAVES)
 
 # S6-C1 (S6-D25): los adjuntos que una prueba con commit real (`dos_sesiones`), la CLI o una corrida
 # cortada hayan dejado en `attachments.attachments`. La tabla nace en `0023_attachments`: mientras

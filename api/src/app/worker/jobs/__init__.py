@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from app.worker.jobs import backup_check, expirations, generate_sessions, notify, sign_audit
+from app.worker.jobs import (
+    backup_check,
+    backup_sign,
+    expirations,
+    generate_sessions,
+    notify,
+    sign_audit,
+)
 from app.worker.registry import JobSpec
 from app.worker.schedule import DAILY_HOUR, DAILY_MINUTE
 
@@ -34,6 +41,16 @@ JOBS: tuple[JobSpec, ...] = (
         minute=DAILY_MINUTE,
         timeout_s=300,
         crypto_classes=sign_audit.CRYPTO_CLASSES,
+    ),
+    # S10-G2 (S10-D56): firma por el bus el manifiesto que minisign ya verificó; antes del chequeo,
+    # en el mismo ciclo de las 07:00. Abre solo `backup.signature`.
+    JobSpec(
+        name=backup_sign.NAME,
+        run=backup_sign.run,
+        hour=DAILY_HOUR,
+        minute=DAILY_MINUTE,
+        timeout_s=300,
+        crypto_classes=backup_sign.CRYPTO_CLASSES,
     ),
     # S4B-B2 (S4B-D25): mismo horario, después de `expirations`; tiempo máximo 600 s (sin `age`).
     JobSpec(

@@ -18,6 +18,10 @@ from typing import Final
 SRC: Final = Path(__file__).resolve().parents[2] / "src" / "app"
 FIRMANTES: Final = frozenset({"worker/jobs/sign_audit.py", "cli_ops/sign_audit.py"})
 DEFINIDOR: Final = "core/audit_sign.py"
+DEFINIDOR_RESPALDO: Final = "core/backup_sign.py"  # S10-G2 (S10-D56): el segundo firmante del bus
+FIRMANTES_DE_RESPALDO: Final = frozenset(
+    {"worker/jobs/backup_sign.py", "cli_ops/backup_signature.py"}
+)
 BUS: Final = "app.core.crypto.bus"
 
 
@@ -76,7 +80,37 @@ def test_solo_audit_sign_importa_el_sign_del_bus_fuera_de_core_crypto() -> None:
         for ruta, fuente in _archivos()
         if not ruta.startswith("core/crypto/") and usa_sign_del_bus(fuente)
     }
-    assert usuarios == {DEFINIDOR}
+    assert usuarios == {DEFINIDOR, DEFINIDOR_RESPALDO}
+
+
+def usa_sign_manifest(fuente: str) -> bool:
+    """Cualquier mención del nombre `sign_manifest` (import, llamada o atributo)."""
+    for nodo in ast.walk(ast.parse(fuente)):
+        if isinstance(nodo, ast.Name) and nodo.id == "sign_manifest":
+            return True
+        if isinstance(nodo, ast.Attribute) and nodo.attr == "sign_manifest":
+            return True
+        if isinstance(nodo, ast.alias) and nodo.name == "sign_manifest":
+            return True
+    return False
+
+
+def test_solo_el_job_y_el_cli_de_respaldo_llaman_sign_manifest() -> None:
+    """S10-G2: el job `backup_sign` firma; `cli_ops/backup_signature.py` llega en G3."""
+    llamadores = {
+        ruta
+        for ruta, fuente in _archivos()
+        if ruta != DEFINIDOR_RESPALDO and usa_sign_manifest(fuente)
+    }
+    assert llamadores <= FIRMANTES_DE_RESPALDO
+    assert "worker/jobs/backup_sign.py" in llamadores
+
+
+def test_el_api_no_importa_backup_sign() -> None:
+    """El api solo lee: ni `core/backup_sign.py` ni su job se importan desde `modules/` o `main`."""
+    for ruta, fuente in _archivos():
+        if ruta.startswith("modules/") or ruta == "main.py":
+            assert "backup_sign" not in fuente, ruta
 
 
 def test_ningun_modulo_ni_router_firma() -> None:
@@ -93,3 +127,5 @@ def test_control_las_fuentes_falsas_se_detectan() -> None:
     assert usa_sign_del_bus("from app.core.crypto import bus\nawait bus.sign('x', b'')\n")
     assert usa_sign_del_bus("import app.core.crypto.bus\n") is False
     assert not usa_sign_latest("from app.core.audit_sign import late_hours\n")
+    assert usa_sign_manifest("from app.core.backup_sign import sign_manifest\n")
+    assert not usa_sign_manifest("from app.core.backup_sign import check_manifest\n")

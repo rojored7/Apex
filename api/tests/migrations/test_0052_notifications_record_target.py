@@ -273,6 +273,7 @@ def test_downgrade_con_avisos_de_record_o_push_falla_y_no_cambia_nada(
 ) -> None:
     ids = _sembrar(base, **cambios)
     try:
+        command.downgrade(alembic_config, REVISION)  # S10-G2: el head ya es 0053
         with pytest.raises(Exception, match="0052"):
             command.downgrade(alembic_config, PADRE)
         assert _version(base) == REVISION

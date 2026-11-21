@@ -1,13 +1,13 @@
-"""Los siete ADR existen con nombre fijo y formato fijo (S4B-B4; S4B-D47, US-119; S5-D48; S6).
+"""Los ocho ADR existen con nombre fijo y formato fijo (S4B-B4; S4B-D47, US-119; S5-D48; S6).
 
-- `docs/adr/` tiene exactamente los siete archivos (los cuatro de S4B-D47, ADR-005 de S5-D48
-  y ADR-006 y ADR-007 del Sprint 6);
+- `docs/adr/` tiene exactamente los ocho archivos (los cuatro de S4B-D47, ADR-005 de S5-D48,
+  ADR-006 y ADR-007 del Sprint 6 y ADR-008 de S10-D59);
 - cada uno tiene, en orden, las seis secciones (`## Estado`, `## Contexto`, `## Decisión`,
   `## Alternativas descartadas`, `## Consecuencias`, `## Cómo se verifica`), todas con contenido, y
   la frase de detenerse y preguntar antes de cambiar la decisión;
 - toda ruta `tests/...py` citada en "Cómo se verifica" existe en `api/tests/` y cada ADR cita al
   menos una;
-- `docs/adr/README.md` nombra los siete archivos y la plantilla de seis secciones.
+- `docs/adr/README.md` nombra los ocho archivos y la plantilla de seis secciones.
 Controles con fuentes falsas al final.
 """
 
@@ -27,6 +27,7 @@ ARCHIVOS: Final = (
     "ADR-005-custodia-openbao.md",
     "ADR-006-firma-de-la-cadena-de-auditoria.md",
     "ADR-007-adjuntos-y-foto-sin-auditoria-por-vista.md",
+    "ADR-008-firma-de-respaldos-por-el-bus.md",
 )
 SECCIONES: Final = (
     "Estado",
@@ -83,7 +84,7 @@ def rutas_inexistentes(texto: str, raiz: Path) -> list[str]:
     return [r for r in rutas_citadas(texto) if not (raiz / r).is_file()]
 
 
-def test_estan_los_siete_archivos_con_el_nombre_exacto() -> None:
+def test_estan_los_ocho_archivos_con_el_nombre_exacto() -> None:
     faltan = [n for n in ARCHIVOS if not (ADR_DIR / n).is_file()]
     assert faltan == []
     adr = sorted(p.name for p in ADR_DIR.glob("ADR-*.md"))
@@ -117,7 +118,7 @@ def test_cada_adr_cita_al_menos_una_prueba_y_todas_las_citadas_existen() -> None
     assert inexistentes == {}
 
 
-def test_el_readme_nombra_los_siete_adr_y_la_plantilla_de_seis_secciones() -> None:
+def test_el_readme_nombra_los_ocho_adr_y_la_plantilla_de_seis_secciones() -> None:
     texto = (ADR_DIR / "README.md").read_text(encoding="utf-8")
     assert [n for n in ARCHIVOS if n not in texto] == []
     assert [s for s in SECCIONES if s not in texto] == []

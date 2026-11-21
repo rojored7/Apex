@@ -27,6 +27,7 @@
 --                                     duration_min, capacity,
 --                                     default_coach_id, name, valid_from,
 --                                     is_active, updated_at)
+--   crypto.backup_signatures        -                                 S I
 --   crypto.crypto_jobs              S I U(done, status, error,        S
 --                                     started_at, finished_at,
 --                                     updated_at)
@@ -86,6 +87,7 @@
 -- clasificada: classes.attendance
 -- clasificada: classes.class_sessions
 -- clasificada: classes.class_slots
+-- clasificada: crypto.backup_signatures
 -- clasificada: crypto.crypto_jobs
 -- clasificada: crypto.crypto_keys
 -- clasificada: crypto.crypto_ops
@@ -241,6 +243,9 @@ GRANT SELECT ON worker.job_runs TO apex_api;
 GRANT SELECT, INSERT ON audit.audit_log, crypto.crypto_ops TO apex_worker;
 -- S6-A1 (S6-D3): el worker firma la cadena (sign_audit); append-only, sin UPDATE ni DELETE.
 GRANT SELECT, INSERT ON audit.signatures TO apex_worker;
+-- S10-G2 (S10-D56): el worker firma el manifiesto de respaldo (backup_sign); append-only; el api no
+-- tiene nada y apex_backup lee por pg_read_all_data.
+GRANT SELECT, INSERT ON crypto.backup_signatures TO apex_worker;
 GRANT SELECT ON auth.users, classes.class_slots, crypto.crypto_jobs, crypto.crypto_keys, memberships.membership_freezes, plans.plans, settings.settings_sections TO apex_worker;
 -- S5-D34, D204: el worker descifra avisos (crypto_keys) y lee del socio solo lo minimo; sin document,
 -- document_idx, birth_date ni emergency_contact. sex entra por names_for (S5-D121).
@@ -271,7 +276,7 @@ DO $$
 DECLARE
     clasificadas constant text[] := ARRAY[
         'athletes.body_metrics', 'athletes.personal_records', 'attachments.attachments', 'audit.audit_log', 'audit.signatures', 'audit.verifications', 'auth.one_time_tokens', 'auth.refresh_tokens',
-        'auth.users', 'classes.attendance', 'classes.class_sessions', 'classes.class_slots', 'crypto.crypto_jobs', 'crypto.crypto_keys',
+        'auth.users', 'classes.attendance', 'classes.class_sessions', 'classes.class_slots', 'crypto.backup_signatures', 'crypto.crypto_jobs', 'crypto.crypto_keys',
         'crypto.crypto_ops',
         'members.member_channel_preferences', 'members.members', 'members.push_subscriptions',
         'memberships.membership_freezes', 'memberships.memberships',

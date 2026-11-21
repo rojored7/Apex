@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.audit import AuditEntry
 from tests.conftest import (
     LIMPIAR_ATHLETES,
+    LIMPIAR_BACKUP_SIGNATURES,
     LIMPIAR_MEMBERS,
     LIMPIAR_MEMBERSHIPS,
     LIMPIAR_PAYMENTS,
@@ -45,6 +46,7 @@ from tests.conftest import (
     LIMPIAR_VERIFICATIONS,
     LIMPIAR_WOD_RESULTS,
     LIMPIEZA_DE_SESION,
+    TRIGGERS_DE_BACKUP_SIGNATURES,
     TRIGGERS_DE_BODY_METRICS,
     TRIGGERS_DE_CONGELACIONES,
     TRIGGERS_DE_MEMBERSHIPS,
@@ -300,6 +302,48 @@ async def test_con_0021_los_dos_triggers_de_firmas_existen_y_siguen_en_always(
 
 def test_always_triggers_incluye_los_dos_de_firmas() -> None:
     assert ALWAYS_TRIGGERS["audit.signatures"] == TRIGGERS_FIRMAS
+
+
+# S10-G2 (S10-D56) · `crypto.backup_signatures` ---------------------------------------------------
+
+TRIGGERS_FIRMAS_RESPALDO = (
+    "backup_signatures_forbid_mutation",
+    "backup_signatures_forbid_truncate",
+)
+
+
+def test_la_limpieza_de_firmas_de_respaldo_enciende_sus_triggers_con_enable_always() -> None:
+    assert tuple(TRIGGERS_DE_BACKUP_SIGNATURES) == TRIGGERS_FIRMAS_RESPALDO
+    assert "to_regclass('crypto.backup_signatures')" in LIMPIAR_BACKUP_SIGNATURES
+    assert "ALTER TABLE crypto.backup_signatures DISABLE TRIGGER USER;" in LIMPIAR_BACKUP_SIGNATURES
+    assert "DELETE FROM crypto.backup_signatures;" in LIMPIAR_BACKUP_SIGNATURES
+    for nombre in TRIGGERS_FIRMAS_RESPALDO:
+        assert f"TRIGGER {nombre};" in LIMPIAR_BACKUP_SIGNATURES, nombre
+        assert f"tgname = '{nombre}'" in LIMPIAR_BACKUP_SIGNATURES, nombre
+    assert "ENABLE TRIGGER USER" not in LIMPIAR_BACKUP_SIGNATURES
+
+
+def test_las_firmas_de_respaldo_se_borran_antes_que_las_llaves() -> None:
+    from tests.conftest import LIMPIAR_LLAVES
+
+    assert LIMPIAR_LLAVES.index(LIMPIAR_BACKUP_SIGNATURES) < LIMPIAR_LLAVES.index(
+        "DELETE FROM crypto.crypto_keys"
+    )
+
+
+async def test_con_0053_los_dos_triggers_de_firmas_de_respaldo_existen_y_siguen_en_always(
+    engine: AsyncEngine,
+) -> None:
+    """Obligatoria (no se salta): existen en `'A'` antes y después de la limpieza."""
+    esperados = dict.fromkeys(TRIGGERS_FIRMAS_RESPALDO, "A")
+    assert await _estados(engine, TRIGGERS_FIRMAS_RESPALDO) == esperados
+    async with engine.begin() as conexion:
+        await conexion.execute(text(LIMPIAR_BACKUP_SIGNATURES))
+    assert await _estados(engine, TRIGGERS_FIRMAS_RESPALDO) == esperados
+
+
+def test_always_triggers_incluye_los_dos_de_firmas_de_respaldo() -> None:
+    assert ALWAYS_TRIGGERS["crypto.backup_signatures"] == TRIGGERS_FIRMAS_RESPALDO
 
 
 # S9-A1 (S9-D18, P-CAT 4) · `athletes.body_metrics` ---------------------------------------------

@@ -346,6 +346,8 @@ async def test_detail_keys_es_el_conjunto_cerrado_del_plan() -> None:
                 "reintentos",
                 "atrasada",
                 "cadena_rota",
+                # S10-G2 (S10-D56): `backup_sign`; `omitida` es 0 o 1
+                "omitida",
                 # S7-B1 (S7-D10): `generate_sessions`; enteros
                 "creadas",
                 "franjas",

@@ -113,6 +113,7 @@ def test_el_worker_existe_y_tiene_archivos_que_revisar() -> None:
         "jobs/backup_check.py",
         "jobs/notify.py",
         "jobs/sign_audit.py",
+        "jobs/backup_sign.py",  # S10-G2
     }
     assert esperados <= nombres, sorted(esperados - nombres)
 

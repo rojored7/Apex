@@ -4001,3 +4001,9 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - **Siembra.** `seed-notifications` crea 3 plantillas y 6 reglas, con la regla de récord ACTIVA por defecto. El push solo sale si el socio tiene autorización de datos, una suscripción viva y el canal `push` encendido, y el push global está apagado hasta que el operador ponga las llaves VAPID.
 - **Tope de `sending.py`.** `test_sending_se_partio_y_queda_por_debajo_de_800_lineas` pedía 760 líneas, en contra de su propio nombre y de la regla general de 800. Quedó en 800; el archivo mide 773.
 - **Prueba de plan dependiente de estadísticas.** `test_plan_de_la_lectura_de_invalidate_usa_uq_result_kind` exigía un índice concreto. Con `enable_seqscan = off` el planificador elige entre `uq_personal_records_result_kind` e `ix_personal_records_member_date` según las estadísticas. Ahora afirma que no hay `Seq Scan` y que usa uno de los dos (ver también la falla de una vez de `test_member_marks` en A2-0).
+
+**S10-D90 · Revisión de G2: tres MEDIUM reclasificados como LOW (2026-11-21).**
+- **La alerta diaria se repite mientras haya una fila inválida de la misma llave.** Es el comportamiento de S10-D56: un problema persistente se sigue avisando cada día. La tabla es append-only, así que no se marca; si hiciera falta deduplicar, se haría en la capa de alertas.
+- **El api no lee `crypto.backup_signatures`.** Es así por diseño: solo el worker y `tools` la usan, y `/health` lee el estado por `backup_check`. Anotado en ADR-008.
+- **El mismo digest con otro nombre.** Es imposible: el nombre va dentro de los bytes firmados del manifiesto (`apex-backup-sig-v1`).
+- Sin `BACKUP_SIGN_PUBKEY` en desarrollo el job deja `omitida = 1`. La llave nace con `init-keys --data-class backup.signature`, y G3 lo prueba.

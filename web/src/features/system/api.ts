@@ -100,6 +100,8 @@ const channelsValueSchema = z.object({
   email: z.object({ enabled: z.boolean(), sender_name: z.string(), reply_to: text }),
   whatsapp: z.object({ enabled: z.boolean(), country_code: z.string() }),
   telegram: z.object({ enabled: z.boolean() }),
+  // S10-D5: una fila guardada antes de v1.0 llega sin `push`; el intervalo solo lo cambia la consola.
+  push: z.object({ enabled: z.boolean(), send_interval_s: integer }).default({ enabled: false, send_interval_s: 300 }),
 });
 
 // S7-F1 (US-154): de 0 a 2 rangos `HH:MM` por día; lista vacía = cerrado. Un día ausente es cerrado.

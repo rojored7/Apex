@@ -116,6 +116,7 @@ def test_los_check_existen_con_su_nombre(alembic_config: Config, migrated_databa
         "ck_notification_rules_trigger",
         "ck_notification_rules_channel",
         "ck_notification_rules_offset_days_sign",
+        "ck_notification_rules_record_channel",  # S10-D5 (0051)
     }
 
 
@@ -201,7 +202,7 @@ def test_un_disparador_fuera_de_la_lista_viola_el_check(
     assert constraint in {"ck_notification_rules_trigger", "ck_notification_rules_offset_days_sign"}
 
 
-@pytest.mark.parametrize("canal", ["sms", "telegram", "push", "EMAIL", ""])
+@pytest.mark.parametrize("canal", ["sms", "telegram", "PUSH", "EMAIL", ""])
 def test_un_canal_fuera_de_la_lista_viola_el_check(
     alembic_config: Config, migrated_database: str, canal: str
 ) -> None:

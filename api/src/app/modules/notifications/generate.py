@@ -1,7 +1,8 @@
 """Generación diaria de avisos (S5-B7, US-124; S5-D26, S5-D71, S5-D218, M-6). Privado: solo
 `service.py` lo importa.
 
-`generate_today(session, today)`: reglas activas; fechas objetivo `today - 15 ... today` (N-35);
+`generate_today(session, today)`: reglas activas de vencimiento (no la de récord ni las de canal
+`push`, S10-D5); fechas objetivo `today - 15 ... today` (N-35);
 candidatos por `memberships.service.notification_candidates`; canales por
 `members.service.channels_for` en lotes de `BATCH_SIZE` socios; una inserción ORM por aviso nuevo
 dentro de `begin_nested()` (un `IntegrityError` es "ya existente"); `NotificationQueued` solo para
@@ -64,6 +65,11 @@ WINDOW_DAYS: Final = 15
 INVALID_TEMPLATE: Final = "plantilla_invalida"
 SKIP_CHANNEL_NOT_CONFIGURED: Final = "canal_no_configurado"
 SKIP_MEMBER_CHANNEL_OFF: Final = "canal_desactivado_socio"
+EXPIRY_TRIGGERS: Final = ("membership_expiring", "membership_expired")
+"""Solo estas reglas recorren membresías; la de récord nace de un evento (S10-D8)."""
+GENERABLE_CHANNELS: Final = ("email", "whatsapp_link")
+"""[DECISIÓN DE DISEÑO] Hasta `0052` (D6) el CHECK de `notifications.channel` no admite `push`: una
+regla de vencimiento con canal `push` no genera filas. D6 retira esta guarda."""
 GENERATE_LOCK_SQL: Final = "SELECT pg_advisory_xact_lock(hashtext(:k))"
 GENERATE_LOCK_KEY: Final = "apex:generate:notifications"
 INVALID_SUBJECT: Final = "Plantilla inválida"
@@ -96,18 +102,27 @@ def vence_text(end_date: date) -> str:
 
 
 async def _enabled_channels(session: AsyncSession) -> dict[str, bool]:
-    """`settings.channels` → `email` y `whatsapp_link` habilitados (S5-D265a; sin fila, apagado)."""
+    """`settings.channels` → `email`, `whatsapp_link` y `push` habilitados (S5-D265a, S10-D41; sin
+    fila, apagado)."""
     valor = await settings_service.get(session, SectionKey.channels)
     if not isinstance(valor, ChannelsSettings):
         raise TypeError("channels")
-    return {"email": valor.email.enabled, "whatsapp_link": valor.whatsapp.enabled}
+    return {
+        "email": valor.email.enabled,
+        "whatsapp_link": valor.whatsapp.enabled,
+        "push": valor.push.enabled,
+    }
 
 
 async def generate_today(session: AsyncSession, today: date) -> GenerateResult:
     activas = list(
         await session.scalars(
             select(NotificationRule)
-            .where(NotificationRule.is_active.is_(True))
+            .where(
+                NotificationRule.is_active.is_(True),
+                NotificationRule.trigger.in_(EXPIRY_TRIGGERS),
+                NotificationRule.channel.in_(GENERABLE_CHANNELS),
+            )
             .order_by(NotificationRule.offset_days, NotificationRule.id)
         )
     )

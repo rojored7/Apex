@@ -4,7 +4,8 @@
 - `create_template`: nombre en NFC y recortado, variables de `subject` y `body` validadas (422 con
   `field`), único por nombre (409 `template_name_taken`; la carrera la decide
   `uq_notification_templates_name` dentro de un savepoint).
-- `update_template`: `FOR UPDATE`, aplica solo lo enviado; sin cambios no hay `flush` ni auditoría.
+- `update_template`: `FOR UPDATE`, aplica solo lo enviado; sin cambios no hay `flush` ni auditoría;
+  las variables nuevas deben valer para el disparador de cada regla que usa la plantilla.
 - `list_templates`: `q` sobre el nombre, sin tildes ni mayúsculas, comodines escapados; orden
   `name, id`.
 - `preview`: renderiza asunto y cuerpo con el contexto de ejemplo; no escribe.
@@ -26,9 +27,23 @@ from app.core.context import get_actor
 from app.core.db import violated_constraint
 from app.core.pagination import Page, PageParams, paginate, to_page
 from app.core.search import LIKE_ESCAPE, clean_query, contains_pattern, sql_fold
-from app.modules.notifications.exceptions import TemplateNameTaken, TemplateNotFound
-from app.modules.notifications.models import TEMPLATE_NAME_UNIQUE, NotificationTemplate
-from app.modules.notifications.rules import render, render_subject, validate_template_vars
+from app.modules.notifications.exceptions import (
+    RuleValidationError,
+    TemplateError,
+    TemplateNameTaken,
+    TemplateNotFound,
+)
+from app.modules.notifications.models import (
+    TEMPLATE_NAME_UNIQUE,
+    NotificationRule,
+    NotificationTemplate,
+)
+from app.modules.notifications.rules import (
+    render,
+    render_subject,
+    validate_template_for_trigger,
+    validate_template_vars,
+)
 from app.modules.notifications.schemas import (
     PreviewOut,
     TemplateCreate,
@@ -43,6 +58,8 @@ PREVIEW_CONTEXT: Final[dict[str, str | int]] = {
     "plan": "Mensual",
     "vence": "20 oct 2026",
     "dias": 3,
+    "movimiento": "Back Squat",
+    "marca": "85 kg",
 }
 """Contexto de ejemplo de la vista previa (S5-D213)."""
 _EDITABLES: Final = ("name", "subject", "body")
@@ -145,6 +162,8 @@ async def update_template(
     for campo in ("subject", "body"):
         if campo in cambios:
             validate_template_vars(cambios[campo], campo)
+    textos: dict[str, str] = {c: cambios[c] for c in ("subject", "body") if c in cambios}
+    await _validate_against_rules(session, template_id, textos)
     if "name" in cambios:
         existente = await _id_by_name(session, cambios["name"], exclude=template_id)
         if existente is not None:
@@ -162,6 +181,31 @@ async def update_template(
         extra={"template_id": str(template_id), "template_fields": sorted(cambios)},
     )
     return TemplateOut.model_validate(plantilla)
+
+
+async def _validate_against_rules(
+    session: AsyncSession, template_id: UUID, cambios: dict[str, str]
+) -> None:
+    """Un texto nuevo solo puede usar variables que valgan para el disparador de CADA regla (activa
+    o no) que usa la plantilla (S10-D41): 422 con `field` = `subject` o `body`. Sin reglas, rige
+    la unión que ya comprobó `validate_template_vars`."""
+    disparadores = await session.scalars(
+        select(NotificationRule.trigger)
+        .where(NotificationRule.template_id == template_id)
+        .distinct()
+        .order_by(NotificationRule.trigger)
+    )
+    for disparador in disparadores:
+        for campo in ("subject", "body"):
+            if campo not in cambios:
+                continue
+            try:
+                validate_template_for_trigger(cambios[campo], disparador, campo)
+            except RuleValidationError:  # disparador desconocido: el CHECK lo impide; defensa
+                raise TemplateError(
+                    message="La plantilla la usa una regla con un disparador no válido.",
+                    field=campo,
+                ) from None
 
 
 def preview(subject: str, body: str) -> PreviewOut:

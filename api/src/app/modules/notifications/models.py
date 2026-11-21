@@ -29,8 +29,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, CommonColumnsMixin
 
-TRIGGERS: Final[tuple[str, ...]] = ("membership_expiring", "membership_expired")
-CHANNELS: Final[tuple[str, ...]] = ("email", "whatsapp_link")
+RECORD_TRIGGER: Final = "personal_record_set"
+TRIGGERS: Final[tuple[str, ...]] = ("membership_expiring", "membership_expired", RECORD_TRIGGER)
+CHANNELS: Final[tuple[str, ...]] = ("email", "whatsapp_link", "push")
 TEMPLATE_NAME_UNIQUE: Final = "uq_notification_templates_name"
 RULE_ACTIVE_KEY_INDEX: Final = "uq_notification_rules_active_key"
 STATUSES: Final[tuple[str, ...]] = ("pending", "sent", "failed", "skipped")
@@ -58,12 +59,19 @@ class NotificationRule(CommonColumnsMixin, Base):
     __tablename__ = "notification_rules"
     __table_args__ = (
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
-        CheckConstraint("trigger IN ('membership_expiring', 'membership_expired')", name="trigger"),
-        CheckConstraint("channel IN ('email', 'whatsapp_link')", name="channel"),
+        CheckConstraint(
+            "trigger IN ('membership_expiring', 'membership_expired', 'personal_record_set')",
+            name="trigger",
+        ),
+        CheckConstraint("channel IN ('email', 'whatsapp_link', 'push')", name="channel"),
         CheckConstraint(
             "(trigger = 'membership_expiring' AND offset_days <= 0) "
-            "OR (trigger = 'membership_expired' AND offset_days >= 1)",
+            "OR (trigger = 'membership_expired' AND offset_days >= 1) "
+            "OR (trigger = 'personal_record_set' AND offset_days = 0)",
             name="offset_days_sign",
+        ),
+        CheckConstraint(
+            "trigger <> 'personal_record_set' OR channel = 'push'", name="record_channel"
         ),
         Index(
             RULE_ACTIVE_KEY_INDEX,

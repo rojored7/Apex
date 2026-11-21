@@ -32,6 +32,7 @@ from app.modules.notifications.schemas import (
     NotificationOut,
     PreviewIn,
     PreviewOut,
+    RuleChannel,
     RuleCreate,
     RuleFilters,
     RuleOut,
@@ -123,7 +124,7 @@ async def list_rules(
     page: Annotated[PageParams, Depends()],
     q: SearchQuery = None,
     is_active: bool | None = None,
-    channel: Channel | None = None,
+    channel: RuleChannel | None = None,
     trigger: Trigger | None = None,
 ) -> Page[RuleOut]:
     await enforce_user_limit(request, "staff-read", principal.user_id)

@@ -480,3 +480,23 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates
 - `slice-gate.sh worker` verde (1.329 pasan, 4 saltadas por Windows). `slice-gate.sh notifications`: ver abajo. `ruff check`, `ruff format --check`, `mypy src` limpios.
 - `slice-gate.sh notifications` verde (1.563 pasan); sello escrito.
+
+## S10-D5 · Reglas, plantillas y canal `push` en la configuración (US-195 CA1; US-194 CA4; `0051`; S10-D41; L-3; 2026-11-21)
+
+### Paso 0
+- Bandera `apex-migracion.flag`, `$DC stop api worker` antes de escribir. Sin volcado (la migración solo ensancha CHECK de una tabla de configuración y su `downgrade` se niega a perder reglas).
+
+### Rojo (migración y front medidos en verde-tras-código: ver desviación)
+- `test_rules_pure.py` (ImportError `VARIABLES_BY_TRIGGER`), `test_rule_template_match.py` ( `ValidationError ... channel` del `RuleCreate`, plantilla incompatible sin 422), `test_generate_triggers.py` ( `_enabled_channels` sin `push`), `settings/test_channels_push.py` ( `'ChannelsSettings' object has no attribute 'push'`), `migrations/test_0051_*.py` (`No such revision or branch '0051_notif_rules_push_record'`).
+- Dos aserciones de pruebas existentes cambian porque el requisito cambió: `"push"` ya no es canal inválido de una regla (`test_rules_pure`, `test_router_templates_rules`, ahora `"PUSH"`) y `CHANNELS_OK` de `tests/settings/_apoyo.py` suma `push`.
+- Desviación honesta: las pruebas del front (`adminSchemas.test.ts`, dos casos de `RulesPage.test.tsx`, ajustes de `system`) se escribieron junto al código, sin rojo medido.
+
+### Verde
+- `0051_notif_rules_push_record`: CHECK `trigger`, `channel` y `offset_days_sign` (tercera rama, récord exige 0) y `record_channel` nuevo. `downgrade` lanza `RuntimeError` si hay reglas de récord o con `push`.
+- `rules.py`: `VARIABLES_BY_TRIGGER` (vencimiento: nombre, plan, vence, dias; récord: nombre, movimiento, marca), `ALLOWED_VARIABLES` = unión, `validate_template_for_trigger`, rama de récord en `validate_rule` (canal antes que desfase).
+- `rules_crud`: la plantilla se valida contra el disparador resultante (422 `template_id`); `templates.update_template` valida contra el disparador de CADA regla que la usa, activa o no (422 `subject`/`body`). `PREVIEW_CONTEXT` suma `movimiento` y `marca`.
+- `schemas`: `Trigger` suma récord; `RuleChannel` (con `push`) aparte de `Channel` (avisos, que suma `push` en `0052`).
+- `settings`: `PushChannel(enabled=False, send_interval_s=300, 60..3600)`; `update_section` de `channels` conserva SIEMPRE el intervalo guardado (300 si no hay uno válido); fila vieja sin `push` valida por defecto. D7 hace el `push-interval`.
+- `generate`: solo reglas de vencimiento y [DECISIÓN DE DISEÑO] solo canales `email`/`whatsapp_link` hasta `0052` (el CHECK de `notifications.channel` aún no admite `push`; sin la guarda una regla de vencimiento con `push` rompía la corrida). **D6 debe retirar `GENERABLE_CHANNELS`.** `_enabled_channels` suma `push`.
+- Front (P-API 6): `RULE_TRIGGERS`/`RULE_CHANNELS`/etiquetas/variables, validación del formulario de regla, `channelsValueSchema` con `push` por defecto y el panel de Canales lo conserva (DESIGN-GAP: sin interruptor).
+- `docs/openapi.json` y `types.ts` regenerados.

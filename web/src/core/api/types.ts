@@ -6070,7 +6070,7 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "email" | "whatsapp_link";
+            channel: "email" | "whatsapp_link" | "push";
             /**
              * Is Active
              * @default true
@@ -6089,7 +6089,7 @@ export interface components {
              * Trigger
              * @enum {string}
              */
-            trigger: "membership_expiring" | "membership_expired";
+            trigger: "membership_expiring" | "membership_expired" | "personal_record_set";
         };
         /** RuleOut */
         RuleOut: {
@@ -6097,7 +6097,7 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "email" | "whatsapp_link";
+            channel: "email" | "whatsapp_link" | "push";
             /**
              * Created At
              * Format: date-time
@@ -6123,7 +6123,7 @@ export interface components {
              * Trigger
              * @enum {string}
              */
-            trigger: "membership_expiring" | "membership_expired";
+            trigger: "membership_expiring" | "membership_expired" | "personal_record_set";
             /**
              * Updated At
              * Format: date-time
@@ -6133,7 +6133,7 @@ export interface components {
         /** RulePatch */
         RulePatch: {
             /** Channel */
-            channel?: ("email" | "whatsapp_link") | null;
+            channel?: ("email" | "whatsapp_link" | "push") | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -6143,7 +6143,7 @@ export interface components {
             /** Template Id */
             template_id?: string | null;
             /** Trigger */
-            trigger?: ("membership_expiring" | "membership_expired") | null;
+            trigger?: ("membership_expiring" | "membership_expired" | "personal_record_set") | null;
         };
         /**
          * ScoreOut
@@ -15836,8 +15836,8 @@ export interface operations {
                 /** @description Búsqueda libre sin caracteres de control; nunca se registra en logs */
                 q?: string | null;
                 is_active?: boolean | null;
-                channel?: ("email" | "whatsapp_link") | null;
-                trigger?: ("membership_expiring" | "membership_expired") | null;
+                channel?: ("email" | "whatsapp_link" | "push") | null;
+                trigger?: ("membership_expiring" | "membership_expired" | "personal_record_set") | null;
                 limit?: number;
                 offset?: number;
             };

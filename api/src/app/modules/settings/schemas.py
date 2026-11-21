@@ -254,6 +254,21 @@ class TelegramChannel(SectionValue):
     enabled: bool = False
 
 
+PUSH_INTERVAL_MIN: Final[int] = 60
+PUSH_INTERVAL_MAX: Final[int] = 3_600
+PUSH_INTERVAL_DEFAULT: Final[int] = 300
+
+
+class PushChannel(SectionValue):
+    """Web push (S10-D5, US-194 CA4; S10-P16): el envío frecuente del worker. `send_interval_s`
+    solo lo cambia la consola (`push-interval`, S10-D7): `update_section` lo conserva."""
+
+    enabled: bool = False
+    send_interval_s: StrictInt = Field(
+        default=PUSH_INTERVAL_DEFAULT, ge=PUSH_INTERVAL_MIN, le=PUSH_INTERVAL_MAX
+    )
+
+
 class ChannelsSettings(SectionValue):
     """Canales de aviso (US-122; S5-D30, S5-D204): sin secretos, todo cerrado (`extra="forbid"`)
     y apagado por defecto. `credentials_present` se calcula al leer; no es un campo."""
@@ -261,6 +276,7 @@ class ChannelsSettings(SectionValue):
     email: EmailChannel = Field(default_factory=EmailChannel)
     whatsapp: WhatsappChannel = Field(default_factory=WhatsappChannel)
     telegram: TelegramChannel = Field(default_factory=TelegramChannel)
+    push: PushChannel = Field(default_factory=PushChannel)
 
 
 class PaymentMethodsSettings(SectionValue):
@@ -374,6 +390,7 @@ SECTION_DEFAULTS: dict[SectionKey, dict[str, Any]] = {
         "email": {"enabled": False, "sender_name": "APEX", "reply_to": None},
         "whatsapp": {"enabled": False, "country_code": "57"},
         "telegram": {"enabled": False},
+        "push": {"enabled": False, "send_interval_s": PUSH_INTERVAL_DEFAULT},
     },
     SectionKey.hours: {
         dia: []

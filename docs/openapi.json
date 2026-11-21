@@ -9700,7 +9700,8 @@
           "channel": {
             "enum": [
               "email",
-              "whatsapp_link"
+              "whatsapp_link",
+              "push"
             ],
             "title": "Channel",
             "type": "string"
@@ -9730,7 +9731,8 @@
           "trigger": {
             "enum": [
               "membership_expiring",
-              "membership_expired"
+              "membership_expired",
+              "personal_record_set"
             ],
             "title": "Trigger",
             "type": "string"
@@ -9752,7 +9754,8 @@
           "channel": {
             "enum": [
               "email",
-              "whatsapp_link"
+              "whatsapp_link",
+              "push"
             ],
             "title": "Channel",
             "type": "string"
@@ -9787,7 +9790,8 @@
           "trigger": {
             "enum": [
               "membership_expiring",
-              "membership_expired"
+              "membership_expired",
+              "personal_record_set"
             ],
             "title": "Trigger",
             "type": "string"
@@ -9820,7 +9824,8 @@
               {
                 "enum": [
                   "email",
-                  "whatsapp_link"
+                  "whatsapp_link",
+                  "push"
                 ],
                 "type": "string"
               },
@@ -9884,7 +9889,8 @@
               {
                 "enum": [
                   "membership_expiring",
-                  "membership_expired"
+                  "membership_expired",
+                  "personal_record_set"
                 ],
                 "type": "string"
               },
@@ -25415,7 +25421,8 @@
                 {
                   "enum": [
                     "email",
-                    "whatsapp_link"
+                    "whatsapp_link",
+                    "push"
                   ],
                   "type": "string"
                 },
@@ -25435,7 +25442,8 @@
                 {
                   "enum": [
                     "membership_expiring",
-                    "membership_expired"
+                    "membership_expired",
+                    "personal_record_set"
                   ],
                   "type": "string"
                 },

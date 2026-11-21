@@ -21,8 +21,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from app.core.validators import SafeMultilineText, SafeText
 
-Trigger = Literal["membership_expiring", "membership_expired"]
+Trigger = Literal["membership_expiring", "membership_expired", "personal_record_set"]
 Channel = Literal["email", "whatsapp_link"]
+RuleChannel = Literal["email", "whatsapp_link", "push"]
+"""Canal de una regla (S10-D5): suma `push`; los avisos (`Channel`) lo suman en `0052` (D6)."""
 
 NAME_MAX_LENGTH: Final = 80
 SUBJECT_MAX_LENGTH: Final = 150
@@ -80,7 +82,7 @@ class RuleCreate(BaseModel):
     name: SafeText = Field(min_length=1, max_length=NAME_MAX_LENGTH)
     trigger: Trigger
     offset_days: StrictInt = Field(ge=OFFSET_MIN, le=OFFSET_MAX)
-    channel: Channel
+    channel: RuleChannel
     template_id: UUID
     is_active: StrictBool = True
 
@@ -91,7 +93,7 @@ class RulePatch(BaseModel):
     name: SafeText | None = Field(default=None, min_length=1, max_length=NAME_MAX_LENGTH)
     trigger: Trigger | None = None
     offset_days: StrictInt | None = Field(default=None, ge=OFFSET_MIN, le=OFFSET_MAX)
-    channel: Channel | None = None
+    channel: RuleChannel | None = None
     template_id: UUID | None = None
     is_active: StrictBool | None = None
 
@@ -103,7 +105,7 @@ class RuleOut(BaseModel):
     name: str
     trigger: Trigger
     offset_days: int
-    channel: Channel
+    channel: RuleChannel
     template_id: UUID
     is_active: bool
     created_at: datetime
@@ -114,7 +116,7 @@ class RuleOut(BaseModel):
 class RuleFilters:
     q: str | None = None
     is_active: bool | None = None
-    channel: Channel | None = None
+    channel: RuleChannel | None = None
     trigger: Trigger | None = None
 
 

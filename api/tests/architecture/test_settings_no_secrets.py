@@ -257,10 +257,10 @@ def test_channels_esta_registrada_con_su_esquema_cerrado_y_sin_campos_de_secreto
     assert sin_extra_forbid(ChannelsSettings) == []
 
 
-def test_channels_declara_exactamente_email_whatsapp_y_telegram_con_sus_campos() -> None:
+def test_channels_declara_exactamente_email_whatsapp_telegram_y_push_con_sus_campos() -> None:
     from app.modules.settings.schemas import ChannelsSettings
 
-    assert set(ChannelsSettings.model_fields) == {"email", "whatsapp", "telegram"}
+    assert set(ChannelsSettings.model_fields) == {"email", "whatsapp", "telegram", "push"}
     campos = {
         nombre: {n for m in _modelos_anidados(info.annotation) for n in m.model_fields}
         for nombre, info in ChannelsSettings.model_fields.items()
@@ -269,6 +269,7 @@ def test_channels_declara_exactamente_email_whatsapp_y_telegram_con_sus_campos()
         "email": {"enabled", "sender_name", "reply_to"},
         "whatsapp": {"enabled", "country_code"},
         "telegram": {"enabled"},
+        "push": {"enabled", "send_interval_s"},  # S10-D5: sin secretos
     }
 
 

@@ -131,6 +131,7 @@ CHANNELS_OK: dict[str, Any] = {
     "email": {"enabled": True, "sender_name": "APEX CrossFit", "reply_to": "hola@gimnasio.test"},
     "whatsapp": {"enabled": True, "country_code": "57"},
     "telegram": {"enabled": False},
+    "push": {"enabled": False, "send_interval_s": 300},  # S10-D5
 }
 
 # S7-A1 (US-154, S7-D8): `hours` (N-18, forma monday..sunday con 0 a 2 rangos) y `classes`.

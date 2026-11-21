@@ -139,6 +139,9 @@ export const channelsSettingsSchema = z.object({
     })
     .strict(),
   telegram: z.object({ enabled: z.boolean() }).strict(),
+  // S10-D5: el panel lo conserva tal cual (sin interruptor todavía); el api ignora `send_interval_s`.
+  // DESIGN-GAP: falta el interruptor «Notificaciones push» en la pestaña Canales.
+  push: z.object({ enabled: z.boolean(), send_interval_s: z.number().int() }).strict(),
 });
 export type ChannelsSettingsForm = z.infer<typeof channelsSettingsSchema>;
 

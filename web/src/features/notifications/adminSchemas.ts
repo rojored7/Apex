@@ -8,19 +8,24 @@ import { pageSchema } from "../../core/api/page";
 import { CUSTOM_ISSUE } from "../../shared/lib/zodIssues";
 import { NOTIFICATION_CHANNELS, NOTIFICATION_STATUSES } from "./schemas";
 
-export const RULE_TRIGGERS = ["membership_expiring", "membership_expired"] as const;
+export const RULE_TRIGGERS = ["membership_expiring", "membership_expired", "personal_record_set"] as const;
+// S10-D5 (US-194 CA4): una regla puede enviar por push; los avisos (NOTIFICATION_CHANNELS) lo suman en D6.
+export const RULE_CHANNELS = [...NOTIFICATION_CHANNELS, "push"] as const;
 export type RuleTrigger = (typeof RULE_TRIGGERS)[number];
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+export type RuleChannel = (typeof RULE_CHANNELS)[number];
 export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 
 export const TRIGGER_LABELS: Readonly<Record<RuleTrigger, string>> = {
   membership_expiring: "Membresía por vencer",
   membership_expired: "Membresía vencida",
+  personal_record_set: "Récord personal nuevo",
 };
 
-export const CHANNEL_LABELS: Readonly<Record<NotificationChannel, string>> = {
+export const CHANNEL_LABELS: Readonly<Record<RuleChannel, string>> = {
   email: "Correo",
   whatsapp_link: "WhatsApp manual",
+  push: "Notificación push",
 };
 
 export const STATUS_LABELS: Readonly<Record<NotificationStatus, string>> = {
@@ -31,7 +36,7 @@ export const STATUS_LABELS: Readonly<Record<NotificationStatus, string>> = {
 };
 
 /** Variables que acepta una plantilla (rules.py, ALLOWED_VARIABLES). */
-export const TEMPLATE_VARIABLES = ["nombre", "plan", "vence", "dias"] as const;
+export const TEMPLATE_VARIABLES = ["nombre", "plan", "vence", "dias", "movimiento", "marca"] as const;
 
 export const ruleRowSchema = z
   .object({
@@ -39,7 +44,7 @@ export const ruleRowSchema = z
     name: z.string(),
     trigger: z.enum(RULE_TRIGGERS),
     offset_days: z.number().int(),
-    channel: z.enum(NOTIFICATION_CHANNELS),
+    channel: z.enum(RULE_CHANNELS),
     template_id: z.string().min(1),
     is_active: z.boolean(),
     created_at: z.string(),
@@ -68,6 +73,7 @@ export type PreviewView = z.infer<typeof previewSchema>;
 /** "3 días antes del fin", "el día del fin", "1 día después del fin". */
 export function ruleWhenText(rule: Pick<RuleRowView, "trigger" | "offset_days">): string {
   const days = Math.abs(rule.offset_days);
+  if (rule.trigger === "personal_record_set") return "al registrar el récord";
   if (days === 0) return "el día del fin";
   const unit = days === 1 ? "1 día" : `${String(days)} días`;
   return rule.trigger === "membership_expired" ? `${unit} después del fin` : `${unit} antes del fin`;
@@ -81,6 +87,8 @@ export const RULE_MESSAGES = {
   nameTooLong: `El nombre admite hasta ${String(RULE_LIMITS.nameMax)} caracteres.`,
   daysInvalid: `Escribe un número entero de días entre 0 y ${String(RULE_LIMITS.daysMax)}.`,
   expiredNeedsDays: "Un aviso de vencida se manda 1 día o más después del fin.",
+  recordNoDays: "Un aviso de récord se manda al registrarlo: usa 0 días.",
+  recordNeedsPush: "Un aviso de récord solo se envía por push.",
   templateRequired: "Elige la plantilla.",
 } as const;
 
@@ -89,7 +97,7 @@ export interface RuleFormValues {
   trigger: RuleTrigger;
   /** Días tal como se ven: antes del fin (por vencer) o después (vencida). */
   days: string;
-  channel: NotificationChannel;
+  channel: RuleChannel;
   template_id: string;
   is_active: boolean;
 }
@@ -107,13 +115,21 @@ export const ruleFormSchema = z
       .trim()
       .regex(DIGITS, RULE_MESSAGES.daysInvalid)
       .refine((value) => Number(value) <= RULE_LIMITS.daysMax, RULE_MESSAGES.daysInvalid),
-    channel: z.enum(NOTIFICATION_CHANNELS),
+    channel: z.enum(RULE_CHANNELS),
     template_id: z.string().min(1, RULE_MESSAGES.templateRequired),
     is_active: z.boolean(),
   })
   .superRefine((values, ctx) => {
     if (values.trigger === "membership_expired" && DIGITS.test(values.days.trim()) && Number(values.days) < 1) {
       ctx.addIssue({ code: CUSTOM_ISSUE, path: ["days"], message: RULE_MESSAGES.expiredNeedsDays });
+    }
+    if (values.trigger === "personal_record_set") {
+      if (DIGITS.test(values.days.trim()) && Number(values.days) !== 0) {
+        ctx.addIssue({ code: CUSTOM_ISSUE, path: ["days"], message: RULE_MESSAGES.recordNoDays });
+      }
+      if (values.channel !== "push") {
+        ctx.addIssue({ code: CUSTOM_ISSUE, path: ["channel"], message: RULE_MESSAGES.recordNeedsPush });
+      }
     }
   });
 
@@ -138,7 +154,7 @@ export interface RuleBody {
   name: string;
   trigger: RuleTrigger;
   offset_days: number;
-  channel: NotificationChannel;
+  channel: RuleChannel;
   template_id: string;
   is_active: boolean;
 }

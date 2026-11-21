@@ -86,6 +86,7 @@ export function channelsSection(
       email: { enabled: false, sender_name: "APEX", reply_to: null },
       whatsapp: { enabled: false, country_code: "57" },
       telegram: { enabled: false },
+      push: { enabled: false, send_interval_s: 300 },
       ...value,
     },
     version,

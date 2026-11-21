@@ -20,6 +20,7 @@ import { ruleFieldProblem, ruleWriteMessage } from "../adminErrors";
 import {
   CHANNEL_LABELS,
   EMPTY_RULE_FORM,
+  RULE_CHANNELS,
   RULE_TRIGGERS,
   ruleFormSchema,
   ruleToForm,
@@ -30,7 +31,6 @@ import {
   type RuleRowView,
   type TemplateRowView,
 } from "../adminSchemas";
-import { NOTIFICATION_CHANNELS } from "../schemas";
 import styles from "./AdminPanel.module.css";
 
 export interface RuleFormProps {
@@ -67,6 +67,7 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
   const isPending = create.isPending || update.isPending;
   const title = rule ? editRuleTitle(rule.name) : "Nueva regla";
   const isExpired = trigger === "membership_expired";
+  const isRecord = trigger === "personal_record_set";
 
   const close = (): void => {
     if (isPending) return;
@@ -145,18 +146,24 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
           )}
         </Field>
         <Field
-          label={isExpired ? "Días después del fin" : "Días antes del fin"}
+          label={isRecord ? "Días de desfase" : isExpired ? "Días después del fin" : "Días antes del fin"}
           inputMode="numeric"
           autoComplete="off"
           required
-          hint={isExpired ? "1 o más. Por ejemplo, 7 avisa a la semana de vencida." : "0 avisa el mismo día del fin; 3 avisa tres días antes."}
+          hint={
+            isRecord
+              ? "No aplica: el aviso sale al registrar el récord (deja 0)."
+              : isExpired
+                ? "1 o más. Por ejemplo, 7 avisa a la semana de vencida."
+                : "0 avisa el mismo día del fin; 3 avisa tres días antes."
+          }
           error={errors.days?.message}
           {...register("days")}
         />
         <Field label="Canal" name="channel" required error={errors.channel?.message}>
           {(control_) => (
             <select {...control_} {...register("channel")}>
-              {NOTIFICATION_CHANNELS.map((value) => (
+              {RULE_CHANNELS.map((value) => (
                 <option key={value} value={value}>
                   {CHANNEL_LABELS[value]}
                 </option>

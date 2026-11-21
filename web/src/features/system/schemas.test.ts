@@ -201,13 +201,14 @@ describe("channelsSettingsSchema · objetos anidados estrictos (V10, LOW 5)", ()
     email: { enabled: true, sender_name: "APEX", reply_to: "" },
     whatsapp: { enabled: true, country_code: "57" },
     telegram: { enabled: false },
+    push: { enabled: false, send_interval_s: 300 },
   };
 
   it("acepta la forma del contrato", () => {
     expect(channelsSettingsSchema.safeParse(valid).success).toBe(true);
   });
 
-  it.each(["email", "whatsapp", "telegram"] as const)("rechaza una clave de más en %s", (channel) => {
+  it.each(["email", "whatsapp", "telegram", "push"] as const)("rechaza una clave de más en %s", (channel) => {
     expect(channelsSettingsSchema.safeParse({ ...valid, [channel]: { ...valid[channel], extra: 1 } }).success).toBe(false);
   });
 });

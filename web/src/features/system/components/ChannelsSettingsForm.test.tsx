@@ -90,6 +90,7 @@ describe("ChannelsSettingsForm", () => {
         email: { enabled: true, sender_name: "Box Norte", reply_to: "hola@box.co" },
         whatsapp: { enabled: true, country_code: "57" },
         telegram: { enabled: false },
+        push: { enabled: false, send_interval_s: 300 },
       },
       version: 0,
     });

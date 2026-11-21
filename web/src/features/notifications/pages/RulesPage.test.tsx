@@ -204,6 +204,36 @@ describe("RulesPage · alta de una regla (US-121)", () => {
     expect(mock.callsTo("POST /notification-rules")[0]?.body).toMatchObject({ trigger: "membership_expired", offset_days: 7, channel: "whatsapp_link" });
   });
 
+  it("una de récord envía el disparador nuevo, el canal push y el desfase en 0", async () => {
+    const { user, mock } = await openNew();
+    const panel = dialog("Nueva regla");
+
+    await user.type(within(panel).getByRole("textbox", { name: /^Nombre/ }), "Récord");
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Evento/ }), "personal_record_set");
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Canal/ }), "push");
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Plantilla/ }), TEMPLATE_IDS.porVencer);
+    await user.click(within(panel).getByRole("button", { name: "Crear regla" }));
+
+    await screen.findByText("Regla creada: Récord.");
+    const body = mock.callsTo("POST /notification-rules")[0]?.body as { offset_days: number };
+    expect(body).toMatchObject({ trigger: "personal_record_set", channel: "push" });
+    expect(Object.is(body.offset_days, 0)).toBe(true);
+  });
+
+  it("una de récord con otro canal se explica y no llama al api", async () => {
+    const { user, mock } = await openNew();
+    const panel = dialog("Nueva regla");
+    mock.calls.length = 0;
+
+    await user.type(within(panel).getByRole("textbox", { name: /^Nombre/ }), "Récord");
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Evento/ }), "personal_record_set");
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Plantilla/ }), TEMPLATE_IDS.porVencer);
+    await user.click(within(panel).getByRole("button", { name: "Crear regla" }));
+
+    expect(await within(panel).findByText("Un aviso de récord solo se envía por push.")).toBeInTheDocument();
+    expect(mock.callsTo("POST /notification-rules")).toHaveLength(0);
+  });
+
   it("un 422 con campo muestra el mensaje del api bajo ese campo", async () => {
     const { user } = renderRules("/avisos/reglas", {
       handlers: { "POST /notification-rules": apiError(422, "validation_error", { field: "offset_days" }, undefined, "Un aviso de vencida lleva un desfase de uno o más días.") },

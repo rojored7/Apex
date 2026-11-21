@@ -1,7 +1,8 @@
 """CRUD de reglas de aviso (S5-B6, US-121; S5-D24, S5-D214). Privado: solo `service.py` lo importa.
 
 - `create_rule` / `update_rule`: `validate_rule` sobre la regla RESULTANTE; la plantilla debe
-  existir (422 `field=template_id`); una regla activa con el mismo disparador, desfase y canal es
+  existir y sus variables valer para el disparador resultante (422 `field=template_id`, S10-D41);
+  una regla activa con el mismo disparador, desfase y canal es
   409 `duplicate_active_rule` con el id de la existente (la carrera la decide el único parcial
   `uq_notification_rules_active_key` dentro de un savepoint).
 - `update_rule`: `FOR UPDATE`, aplica solo lo enviado; sin cambios no hay `flush` ni auditoría.
@@ -29,13 +30,14 @@ from app.modules.notifications.exceptions import (
     DuplicateActiveRule,
     RuleNotFound,
     RuleValidationError,
+    TemplateError,
 )
 from app.modules.notifications.models import (
     RULE_ACTIVE_KEY_INDEX,
     NotificationRule,
     NotificationTemplate,
 )
-from app.modules.notifications.rules import validate_rule
+from app.modules.notifications.rules import validate_rule, validate_template_for_trigger
 from app.modules.notifications.schemas import RuleCreate, RuleFilters, RuleOut, RulePatch
 
 logger = logging.getLogger("app.notifications")
@@ -43,12 +45,27 @@ logger = logging.getLogger("app.notifications")
 _EDITABLES: Final = ("name", "trigger", "offset_days", "channel", "template_id", "is_active")
 
 
-async def _ensure_template(session: AsyncSession, template_id: UUID) -> None:
-    existe = await session.scalar(
-        select(NotificationTemplate.id).where(NotificationTemplate.id == template_id)
+async def _ensure_template(session: AsyncSession, template_id: UUID, trigger: str) -> None:
+    """La plantilla existe y su asunto y cuerpo solo usan variables que valen para `trigger`
+    (S10-D41): 422 con `field=template_id`."""
+    # FOR SHARE: una edición concurrente de la plantilla (`FOR UPDATE`) espera a que esta regla
+    # confirme y entonces ve su disparador; sin él las dos validaciones se cruzan (S10-D41).
+    plantilla = await session.scalar(
+        select(NotificationTemplate)
+        .where(NotificationTemplate.id == template_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
     )
-    if existe is None:
+    if plantilla is None:
         raise RuleValidationError(message="La plantilla no existe.", field="template_id")
+    try:
+        validate_template_for_trigger(plantilla.subject, trigger, "subject")
+        validate_template_for_trigger(plantilla.body, trigger, "body")
+    except TemplateError:
+        raise RuleValidationError(
+            message="La plantilla usa variables que no valen para este disparador.",
+            field="template_id",
+        ) from None
 
 
 async def _active_id(
@@ -128,7 +145,7 @@ async def get_rule(session: AsyncSession, rule_id: UUID) -> RuleOut:
 
 async def create_rule(session: AsyncSession, data: RuleCreate) -> RuleOut:
     validate_rule(data.trigger, data.offset_days, data.channel)
-    await _ensure_template(session, data.template_id)
+    await _ensure_template(session, data.template_id, data.trigger)
     if data.is_active:
         existente = await _active_id(session, data.trigger, data.offset_days, data.channel)
         if existente is not None:
@@ -162,8 +179,8 @@ async def update_rule(session: AsyncSession, rule_id: UUID, data: RulePatch) -> 
         return RuleOut.model_validate(regla)
     final = {c: cambios.get(c, getattr(regla, c)) for c in _EDITABLES}
     validate_rule(final["trigger"], final["offset_days"], final["channel"])
-    if "template_id" in cambios:
-        await _ensure_template(session, cambios["template_id"])
+    if cambios.keys() & {"template_id", "trigger"}:
+        await _ensure_template(session, final["template_id"], final["trigger"])
     if final["is_active"] and cambios.keys() & {"trigger", "offset_days", "channel", "is_active"}:
         ocupante = await _active_id(
             session, final["trigger"], final["offset_days"], final["channel"], exclude=rule_id

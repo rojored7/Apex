@@ -34,6 +34,7 @@ function toForm(value: ChannelsSettings): ChannelsForm {
     email: { enabled: value.email.enabled, sender_name: value.email.sender_name, reply_to: value.email.reply_to ?? "" },
     whatsapp: { enabled: value.whatsapp.enabled, country_code: value.whatsapp.country_code },
     telegram: { enabled: value.telegram.enabled },
+    push: { enabled: value.push.enabled, send_interval_s: value.push.send_interval_s },
   };
 }
 
@@ -42,6 +43,7 @@ function toInput(values: ChannelsForm): ChannelsSettings {
     email: { enabled: values.email.enabled, sender_name: values.email.sender_name.trim(), reply_to: blankToNull(values.email.reply_to) },
     whatsapp: { enabled: values.whatsapp.enabled, country_code: values.whatsapp.country_code.trim() },
     telegram: { enabled: values.telegram.enabled },
+    push: { enabled: values.push.enabled, send_interval_s: values.push.send_interval_s },
   };
 }
 

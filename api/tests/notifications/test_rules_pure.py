@@ -19,6 +19,8 @@ import pytest
 from app.modules.notifications.exceptions import RuleValidationError, TemplateError
 from app.modules.notifications.models import NotificationRule
 from app.modules.notifications.rules import (
+    ALLOWED_VARIABLES,
+    VARIABLES_BY_TRIGGER,
     can_skip,
     days_value,
     next_attempt_allowed,
@@ -26,6 +28,7 @@ from app.modules.notifications.rules import (
     render_subject,
     target_dates,
     validate_rule,
+    validate_template_for_trigger,
     validate_template_vars,
 )
 
@@ -196,7 +199,7 @@ def test_validate_rule_rechaza_un_disparador_desconocido_con_field_trigger(trigg
     assert capturado.value.field == "trigger"
 
 
-@pytest.mark.parametrize("channel", ["sms", "telegram", "push", "", "EMAIL"])
+@pytest.mark.parametrize("channel", ["sms", "telegram", "PUSH", "", "EMAIL"])
 def test_validate_rule_rechaza_un_canal_desconocido_con_field_channel(channel: str) -> None:
     with pytest.raises(RuleValidationError) as capturado:
         validate_rule("membership_expiring", -3, channel)
@@ -301,3 +304,144 @@ def test_una_llave_sin_cierre_cercano_falla_rapido_sin_recorrer_el_texto() -> No
 def test_un_nombre_de_variable_de_mas_de_16_caracteres_se_rechaza_como_desconocido() -> None:
     with pytest.raises(TemplateError):
         validate_template_vars("{" + "n" * 17 + "}", "body")
+
+
+# S10-D5 (US-195 CA1; US-194 CA4; S10-D41): récord y canal `push` # Rojo D5 ----------------------
+
+EXPIRING_VARS = ("nombre", "plan", "vence", "dias")
+RECORD_VARS = ("nombre", "movimiento", "marca")
+
+
+@pytest.mark.parametrize(
+    ("trigger", "offset", "channel"),
+    [
+        ("personal_record_set", 0, "push"),
+        ("membership_expiring", -3, "push"),
+        ("membership_expiring", 0, "push"),
+        ("membership_expired", 7, "push"),
+    ],
+)
+def test_validate_rule_acepta_push_y_el_disparador_de_record(
+    trigger: str, offset: int, channel: str
+) -> None:
+    assert validate_rule(trigger, offset, channel) is None
+
+
+@pytest.mark.parametrize("offset", [-1, 1, 3, -3650])
+def test_la_regla_de_record_exige_desfase_cero(offset: int) -> None:
+    with pytest.raises(RuleValidationError) as capturado:
+        validate_rule("personal_record_set", offset, "push")
+    assert (capturado.value.field, capturado.value.status) == ("offset_days", 422)
+
+
+@pytest.mark.parametrize("channel", ["email", "whatsapp_link"])
+def test_la_regla_de_record_solo_admite_el_canal_push(channel: str) -> None:
+    with pytest.raises(RuleValidationError) as capturado:
+        validate_rule("personal_record_set", 0, channel)
+    assert (capturado.value.field, capturado.value.status) == ("channel", 422)
+
+
+def test_el_canal_se_valida_antes_que_el_desfase_en_la_regla_de_record() -> None:
+    with pytest.raises(RuleValidationError) as capturado:
+        validate_rule("personal_record_set", 5, "email")
+    assert capturado.value.field == "channel"
+
+
+def test_variables_por_disparador_son_exactamente_las_del_plan() -> None:
+    assert dict(VARIABLES_BY_TRIGGER) == {
+        "membership_expiring": EXPIRING_VARS,
+        "membership_expired": EXPIRING_VARS,
+        "personal_record_set": RECORD_VARS,
+    }
+
+
+def test_allowed_variables_es_la_union_sin_repetir() -> None:
+    assert ALLOWED_VARIABLES == ("nombre", "plan", "vence", "dias", "movimiento", "marca")
+
+
+def _columnas_cifradas_y_medidas() -> set[str]:
+    from app.core.crypto.registry import REGISTRY
+
+    return {
+        columna.rsplit(".", 1)[1]
+        for spec in REGISTRY.values()
+        if spec.encrypt
+        for columna in spec.columns
+    }
+
+
+# Nombres en español de lo que nunca va a un texto de aviso (S10-D41); los de la base salen del
+# registro de cifrado.
+PROHIBIDAS = frozenset(
+    {
+        "documento",
+        "telefono",
+        "correo",
+        "email",
+        "nacimiento",
+        "fecha_nacimiento",
+        "contacto_emergencia",
+        "peso",
+        "estatura",
+        "altura",
+        "grasa",
+        "notas",
+        "medida",
+        "medidas",
+    }
+)
+
+
+def test_ninguna_variable_es_un_campo_cifrado_ni_una_medida() -> None:
+    cifradas = _columnas_cifradas_y_medidas()
+    assert {"document", "weight_g", "email_cipher"} <= cifradas  # el oráculo no está vacío
+    todas = {v for variables in VARIABLES_BY_TRIGGER.values() for v in variables}
+    assert not todas & cifradas
+    assert not todas & PROHIBIDAS
+    assert not set(ALLOWED_VARIABLES) & (cifradas | PROHIBIDAS)
+
+
+def test_validate_template_vars_sigue_aceptando_la_union_sin_disparador() -> None:
+    validate_template_vars("{nombre} {plan} {movimiento} {marca}", "body")
+    with pytest.raises(TemplateError):
+        validate_template_vars("{documento}", "body")
+
+
+@pytest.mark.parametrize(
+    ("trigger", "texto"),
+    [
+        ("membership_expiring", "Hola {nombre}, vence el {vence} ({dias}) en {plan}"),
+        ("membership_expired", "{nombre} {plan} {vence} {dias}"),
+        ("personal_record_set", "¡{nombre}! Nuevo récord en {movimiento}: {marca}"),
+        ("personal_record_set", "Sin variables {{literal}}"),
+    ],
+)
+def test_validate_template_for_trigger_acepta_las_variables_del_disparador(
+    trigger: str, texto: str
+) -> None:
+    assert validate_template_for_trigger(texto, trigger, "body") is None
+
+
+@pytest.mark.parametrize(
+    ("trigger", "texto"),
+    [
+        ("membership_expiring", "{nombre} batió {movimiento}"),
+        ("membership_expired", "{marca}"),
+        ("personal_record_set", "{plan} {nombre}"),
+        ("personal_record_set", "vence {vence} en {dias}"),
+        ("membership_expiring", "{desconocida}"),
+    ],
+)
+def test_validate_template_for_trigger_rechaza_las_de_otro_disparador(
+    trigger: str, texto: str
+) -> None:
+    with pytest.raises(TemplateError) as capturado:
+        validate_template_for_trigger(texto, trigger, "subject")
+    assert (capturado.value.field, capturado.value.status) == ("subject", 422)
+    assert texto not in capturado.value.message
+
+
+def test_validate_template_for_trigger_rechaza_un_disparador_desconocido() -> None:
+    with pytest.raises(RuleValidationError) as capturado:
+        validate_template_for_trigger("{nombre}", "membership_started", "body")
+    assert capturado.value.field == "trigger"

@@ -52,6 +52,9 @@ from app.modules.settings.models import SettingsSection
 from app.modules.settings.schemas import (
     ENABLED_SECTIONS,
     PAYMENT_METHOD_CODES,
+    PUSH_INTERVAL_DEFAULT,
+    PUSH_INTERVAL_MAX,
+    PUSH_INTERVAL_MIN,
     SECTION_DEFAULTS,
     SECTION_REGISTRY,
     SECTION_VIEWS,
@@ -182,6 +185,20 @@ async def _insert_first(
     return fila
 
 
+def _keep_push_interval(nuevo: dict[str, Any], guardado: Mapping[str, Any] | None) -> None:
+    """`channels`: `send_interval_s` lo cambia solo la consola (S10-D7), así que el guardado del
+    panel conserva el valor ya guardado (o el de por defecto si no hay uno válido) y descarta el
+    del cuerpo, que el formulario reemplazaría entero (S10-P16)."""
+    previo = guardado.get("push") if guardado is not None else None
+    segundos = previo.get("send_interval_s") if isinstance(previo, Mapping) else None
+    valido = (
+        isinstance(segundos, int)
+        and not isinstance(segundos, bool)
+        and PUSH_INTERVAL_MIN <= segundos <= PUSH_INTERVAL_MAX
+    )
+    nuevo["push"]["send_interval_s"] = segundos if valido else PUSH_INTERVAL_DEFAULT
+
+
 async def update_section(
     session: AsyncSession, key: str, value: Mapping[str, Any], version: int, by: UUID
 ) -> SectionOut:
@@ -190,6 +207,8 @@ async def update_section(
     seccion = _generic(key)
     nuevo = validate_section(seccion, value).model_dump(mode="json")
     fila = await _row(session, seccion, lock=True)
+    if seccion is SectionKey.channels:
+        _keep_push_interval(nuevo, fila.value if fila is not None else None)
     if fila is None:
         check_version(0, version)
         fila = await _insert_first(session, seccion, nuevo, by)

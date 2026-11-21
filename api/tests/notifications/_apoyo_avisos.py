@@ -214,6 +214,7 @@ async def ajustar_canales(
     email: bool = False,
     whatsapp: bool = False,
     telegram: bool = False,
+    push: bool = False,
     country_code: str = "57",
 ) -> None:
     """Guarda `settings.channels` (con el control de versión) y confirma. Sin llamarla no hay fila:
@@ -225,6 +226,7 @@ async def ajustar_canales(
         "email": {"enabled": email, "sender_name": "APEX", "reply_to": None},
         "whatsapp": {"enabled": whatsapp, "country_code": country_code},
         "telegram": {"enabled": telegram},
+        "push": {"enabled": push, "send_interval_s": 300},
     }
     with actor_scope(SYSTEM_USER_ID):
         await settings_service.update_section(

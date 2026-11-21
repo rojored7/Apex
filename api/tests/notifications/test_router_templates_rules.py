@@ -375,7 +375,7 @@ def _reglas_invalidas(plantilla: UUID) -> list[tuple[dict[str, Any], str]]:
     return [
         (cuerpo_regla(plantilla, trigger="otro"), "trigger"),
         (cuerpo_regla(plantilla, channel="sms"), "channel"),
-        (cuerpo_regla(plantilla, channel="push"), "channel"),
+        (cuerpo_regla(plantilla, channel="PUSH"), "channel"),
         (cuerpo_regla(plantilla, offset_days=-3.5), "offset_days"),
         (cuerpo_regla(plantilla, offset_days="-3"), "offset_days"),
         (cuerpo_regla(plantilla, offset_days=True), "offset_days"),

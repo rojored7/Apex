@@ -12,12 +12,14 @@ from pathlib import Path
 import typer
 
 from app.core.config import Settings
+from app.core.crypto.sign_keys import mldsa_key_path
 
 
 @dataclass(frozen=True)
 class KeyPaths:
     kek: Path
     signing_key: Path
+    mldsa_key: Path
     jwt_private: Path
     jwt_public: Path
 
@@ -26,11 +28,16 @@ KEK_LEN = 32
 SEED_LEN = 32
 
 
+class SeedsEqualError(ValueError):
+    """Las semillas Ed25519 y ML-DSA-65 coinciden (L-12): una sola llave haría de dos."""
+
+
 def key_paths_in(directory: Path) -> KeyPaths:
     """Rutas estándar del volumen `keys`: `custody/`, `sign/` y `jwt/` (S6-D58, S7-D4)."""
     return KeyPaths(
         kek=directory / "custody" / "kek.bin",
         signing_key=directory / "sign" / "sign-ed25519.key",
+        mldsa_key=mldsa_key_path(directory),
         jwt_private=directory / "jwt" / "jwt_ed25519.pem",
         jwt_public=directory / "jwt" / "jwt_ed25519.pub",
     )
@@ -43,6 +50,7 @@ def key_paths_from_settings(settings: Settings) -> KeyPaths:
     return KeyPaths(
         kek=settings.CRYPTO_LOCAL_KEK_PATH,
         signing_key=settings.CRYPTO_LOCAL_SIGNING_KEY_PATH,
+        mldsa_key=mldsa_key_path(),  # ruta FIJA bajo la raíz del volumen, no de la variable (M-12)
         jwt_private=settings.JWT_PRIVATE_KEY_PATH,
         jwt_public=publica,
     )
@@ -77,6 +85,11 @@ def init_keys_files(paths: KeyPaths) -> dict[str, str]:
         if _write_new_private_file(paths.signing_key, os.urandom(SEED_LEN))
         else "ya existe"
     )
+    estado["llave de firma ML-DSA-65"] = (
+        "creada" if _write_new_private_file(paths.mldsa_key, os.urandom(SEED_LEN)) else "ya existe"
+    )
+    if paths.signing_key.read_bytes() == paths.mldsa_key.read_bytes():
+        raise SeedsEqualError("las semillas de firma Ed25519 y ML-DSA-65 no pueden ser iguales")
     if paths.jwt_private.exists() and paths.jwt_public.exists():
         estado["par JWT"] = "ya existe"
     elif paths.jwt_private.exists():

@@ -37,7 +37,7 @@ async def test_local_con_openbao_se_construye_sin_la_kek_y_firma(tmp_path: Path)
     assert isinstance(proveedor, LocalFileProvider)
     firma = await proveedor.sign(SIGNING_KEY_REF, b"datos")
     assert await proveedor.verify(SIGNING_KEY_REF, b"datos", firma)
-    assert await proveedor.sign_public_key()
+    assert await proveedor.sign_public_key(proveedor.sign_key_ref("audit.signature"))
 
 
 async def test_local_con_openbao_pide_la_kek_solo_al_envolver(tmp_path: Path) -> None:
@@ -122,4 +122,4 @@ async def test_el_resolver_del_worker_resuelve_la_fila_sign_local_en_modo_local(
 
     assert proveedor.name == "local"
     assert resolver("local") is proveedor
-    assert proveedor.sign_key_ref() == SIGNING_KEY_REF
+    assert proveedor.sign_key_ref("audit.signature") == SIGNING_KEY_REF

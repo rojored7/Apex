@@ -165,15 +165,52 @@ async def test_real_rewrap_no_conserva_el_aad_de_la_envoltura(
 async def test_sign_key_ref_es_la_referencia_del_proveedor(proveedor: Any, tipo: str) -> None:
     """`local:sign-ed25519` en local; `apex-sign-audit` en Transit. Es una referencia, no material,
     y es la que acepta `sign`/`verify` del propio proveedor."""
-    assert proveedor.sign_key_ref() == (SIGNING_KEY_REF if tipo == "local" else SIGN_KEY)
-    firma = await proveedor.sign(proveedor.sign_key_ref(), b"datos")
-    assert await proveedor.verify(proveedor.sign_key_ref(), b"datos", firma) is True
+    referencia = proveedor.sign_key_ref("audit.signature")
+    assert referencia == (SIGNING_KEY_REF if tipo == "local" else SIGN_KEY)
+    firma = await proveedor.sign(referencia, b"datos")
+    assert await proveedor.verify(referencia, b"datos", firma) is True
+
+
+async def test_sign_key_ref_de_backup_es_otra_referencia_por_proveedor(
+    proveedor: Any, tipo: str
+) -> None:
+    """S10-G1: el puerto da una llave de firma POR CLASE, no una por proveedor."""
+    referencia = proveedor.sign_key_ref("backup.signature")
+    assert referencia == ("local:sign-mldsa65" if tipo == "local" else "apex-sign-backup")
+    assert referencia != proveedor.sign_key_ref("audit.signature")
+
+
+async def test_sign_key_ref_de_una_clase_sin_llave_de_firma_falla(proveedor: Any) -> None:
+    with pytest.raises(CryptoError) as error:
+        proveedor.sign_key_ref("member.document")
+    assert error.value.code == "unknown_data_class"
+
+
+async def test_firma_ml_dsa_65_ida_y_vuelta_por_el_puerto(proveedor: Any) -> None:
+    referencia = proveedor.sign_key_ref("backup.signature")
+    firma = await proveedor.sign(referencia, b"datos")
+    assert len(firma) == 3309
+    assert await proveedor.verify(referencia, b"datos", firma) is True
+    assert await proveedor.verify(referencia, b"datos!", firma) is False
+    assert await proveedor.verify(referencia, b"datos", b"\x00" * 3309) is False
+    assert await proveedor.verify(referencia, b"datos", b"corta") is False
 
 
 async def test_sign_public_key_son_32_bytes_en_base64_estandar(proveedor: Any) -> None:
     import base64
 
-    publica = await proveedor.sign_public_key()
+    referencia = proveedor.sign_key_ref("audit.signature")
+    publica = await proveedor.sign_public_key(referencia)
     assert isinstance(publica, str)
     assert len(base64.b64decode(publica, validate=True)) == 32
-    assert await proveedor.sign_public_key() == publica  # estable entre llamadas
+    assert await proveedor.sign_public_key(referencia) == publica  # estable entre llamadas
+
+
+async def test_sign_public_key_de_backup_son_1952_bytes_en_base64_estandar(proveedor: Any) -> None:
+    import base64
+
+    referencia = proveedor.sign_key_ref("backup.signature")
+    publica = await proveedor.sign_public_key(referencia)
+    assert len(base64.b64decode(publica, validate=True)) == 1952
+    assert await proveedor.sign_public_key(referencia) == publica
+    assert publica != await proveedor.sign_public_key(proveedor.sign_key_ref("audit.signature"))

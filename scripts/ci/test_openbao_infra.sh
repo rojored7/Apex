@@ -84,8 +84,8 @@ pares() {
 
 NL=$'\n'
 esperado_api="auth/token/renew-self	update${NL}transit/decrypt/apex-kek	update${NL}transit/encrypt/apex-kek	update${NL}transit/verify/apex-sign-audit	update"  # Rojo S6-W0-3 (S6-D6, D41): el api solo verifica
-esperado_worker="auth/token/renew-self	update${NL}transit/decrypt/apex-kek	update${NL}transit/sign/apex-sign-audit	update${NL}transit/verify/apex-sign-audit	update"  # Rojo S6-W0-3: el worker firma y verifica
-esperado_tools="auth/token/renew-self	update${NL}transit/decrypt/apex-kek	update${NL}transit/encrypt/apex-kek	update${NL}transit/keys/apex-kek	read${NL}transit/keys/apex-kek/config	update${NL}transit/keys/apex-kek/rotate	update${NL}transit/keys/apex-sign-audit	read${NL}transit/sign/apex-sign-audit	update${NL}transit/verify/apex-sign-audit	update"  # Rojo S6-W0-3: tools firma, verifica y lee la llave de firma
+esperado_worker="auth/token/renew-self	update${NL}transit/decrypt/apex-kek	update${NL}transit/sign/apex-sign-audit	update${NL}transit/sign/apex-sign-backup	update${NL}transit/verify/apex-sign-audit	update${NL}transit/verify/apex-sign-backup	update"  # S6-W0-3 y S10-G1: el worker firma y verifica
+esperado_tools="auth/token/renew-self	update${NL}transit/decrypt/apex-kek	update${NL}transit/encrypt/apex-kek	update${NL}transit/keys/apex-kek	read${NL}transit/keys/apex-kek/config	update${NL}transit/keys/apex-kek/rotate	update${NL}transit/keys/apex-sign-audit	read${NL}transit/keys/apex-sign-backup	read${NL}transit/sign/apex-sign-audit	update${NL}transit/sign/apex-sign-backup	update${NL}transit/verify/apex-sign-audit	update${NL}transit/verify/apex-sign-backup	update"  # S6-W0-3 y S10-G1: tools firma, verifica y lee la llave de firma
 esperado_snapshot="sys/storage/raft/snapshot	read"
 
 for par in "apex-api:$esperado_api" "apex-worker:$esperado_worker" "apex-tools:$esperado_tools" "apex-backup-snapshot:$esperado_snapshot"; do
@@ -156,8 +156,8 @@ if [ -f "$POL/apex-backup-snapshot.hcl" ] && pares "$POL/apex-backup-snapshot.hc
 for nombre in apex-api apex-worker apex-tools; do
   f="$POL/$nombre.hcl"
   [ -f "$f" ] || continue
-  otras="$(pares "$f" | cut -f1 | grep -E '^transit/(sign|verify|keys)/' | grep -vE 'apex-(kek|sign-audit)(/|$)' || true)"
-  if [ -z "$otras" ]; then ok "$nombre: sign/verify/keys solo sobre apex-kek y apex-sign-audit"; else falla "$nombre con sign/verify/keys sobre otra llave: $otras"; fi
+  otras="$(pares "$f" | cut -f1 | grep -E '^transit/(sign|verify|keys)/' | grep -vE 'apex-(kek|sign-audit|sign-backup)(/|$)' || true)"
+  if [ -z "$otras" ]; then ok "$nombre: sign/verify/keys solo sobre apex-kek, apex-sign-audit y apex-sign-backup"; else falla "$nombre con sign/verify/keys sobre otra llave: $otras"; fi
 done
 
 # --- bootstrap.sh -----------------------------------------------------------------------------
@@ -170,7 +170,7 @@ if [ -f "$B" ]; then
   if tiene "$B" '(^|[^[:alnum:]_])--first-install'; then ok "bootstrap.sh acepta --first-install"; else falla "bootstrap.sh sin --first-install"; fi
   if tiene "$B" '(^|[^[:alnum:]_])--reissue-tokens'; then ok "bootstrap.sh acepta --reissue-tokens (S5-D76)"; else falla "bootstrap.sh sin --reissue-tokens"; fi
   l_inic="$(linea_de "$B" 'INICIALIZAR')"
-  l_kek="$(linea_de "$B" 'transit/keys/apex-kek|keys/apex-kek')"
+  l_kek="$(linea_de "$B" '^[[:space:]]*asegurar_llaves_transit[[:space:]]*$')"  # S10-G1: la creación va en la función
   if [ "$l_inic" -gt 0 ] && [ "$l_kek" -gt 0 ] && [ "$l_inic" -lt "$l_kek" ]; then ok "bootstrap.sh exige INICIALIZAR (línea $l_inic) antes de crear apex-kek (línea $l_kek)"; else falla "bootstrap.sh: INICIALIZAR (línea $l_inic) debe ir antes de crear apex-kek (línea $l_kek)"; fi
   if tiene "$B" 'key-shares=5' && tiene "$B" 'key-threshold=([3-9]|[1-9][0-9]+)([^0-9]|$)'; then ok "bootstrap.sh inicializa 5 llaves con umbral >= 3"; else falla "bootstrap.sh sin key-shares=5 y key-threshold >= 3"; fi
   if tiene "$B" '(-lt|-le)[[:space:]]+3|<[[:space:]]*3|(-ge|-gt)[[:space:]]+3|>=[[:space:]]*3'; then ok "bootstrap.sh comprueba el umbral de 3 o más"; else falla "bootstrap.sh no comprueba el umbral de 3 o más"; fi
@@ -199,9 +199,10 @@ if [ -f "$B" ]; then
   if tiene "$B" 'exec .*openbao bao delete sys/generate-root/attempt'; then ok "bootstrap.sh sugiere el comando real para cancelar un intento (exec openbao ... 8210)"; else falla "bootstrap.sh no sugiere 'exec openbao bao delete sys/generate-root/attempt'"; fi
   if tiene "$B" 'volumen de OpenBao vacío: restaurar snapshot'; then ok "bootstrap.sh aborta sin --first-install con 'volumen de OpenBao vacío: restaurar snapshot'"; else falla "bootstrap.sh sin el mensaje 'volumen de OpenBao vacío: restaurar snapshot'"; fi
   # Rojo S6-W0-3 (S6-D51, S6-D41): apex-sign-audit solo Ed25519, no exportable; --reissue-tokens reaplica las cuatro políticas.
-  if grep -qiE 'ml-?dsa' "$B"; then falla "bootstrap.sh menciona ml-dsa (v0.3 firma con Ed25519; D51)"; else ok "bootstrap.sh sin ml-dsa (D51)"; fi
-  linea_firma="$(codigo "$B" | grep -E 'transit/keys/apex-sign-audit' || true)"
-  if printf '%s' "$linea_firma" | grep -q 'type=ed25519' && printf '%s' "$linea_firma" | grep -q 'exportable=false' && printf '%s' "$linea_firma" | grep -q 'allow_plaintext_backup=false'; then ok "bootstrap.sh: apex-sign-audit ed25519, exportable=false y allow_plaintext_backup=false"; else falla "bootstrap.sh: apex-sign-audit sin type=ed25519, exportable=false y allow_plaintext_backup=false"; fi
+  # S10-G1 (S10-D55, L-11): apex-sign-backup es mldsa-65; las tres llaves se crean no exportables.
+  if codigo "$B" | grep -q 'apex-sign-backup:mldsa-65'; then ok "bootstrap.sh crea apex-sign-backup mldsa-65 (S10-G1)"; else falla "bootstrap.sh sin apex-sign-backup:mldsa-65"; fi
+  linea_firma="$(codigo "$B" | grep -E 'apex-sign-audit:ed25519|transit/keys/\$NOMBRE_LLAVE' || true)"
+  if printf '%s' "$linea_firma" | grep -q 'apex-sign-audit:ed25519' && printf '%s' "$linea_firma" | grep -q 'exportable=false' && printf '%s' "$linea_firma" | grep -q 'allow_plaintext_backup=false'; then ok "bootstrap.sh: apex-sign-audit ed25519, exportable=false y allow_plaintext_backup=false"; else falla "bootstrap.sh: apex-sign-audit sin ed25519, exportable=false y allow_plaintext_backup=false"; fi
   # La cabecera documenta que --reissue-tokens reaplica las políticas (Verde: comentario de --reissue-tokens).
   cab_reissue="$(tr -d '\015' < "$B" | sed -n '2,27p' | sed 's/^# \{0,1\}//' | awk '/^--reissue-tokens:/ { d = 1; print; next } d && /^--/ { exit } d && /^[A-Za-z]/ { exit } d { print }')"
   if printf '%s' "$cab_reissue" | grep -Eiq 'pol[ií]ticas.*(reaplic|reescrib|escrib|aplic)|(reaplic|reescrib|escrib|aplic).*pol[ií]ticas'; then ok "bootstrap.sh: la cabecera de --reissue-tokens dice que reaplica las políticas"; else falla "bootstrap.sh: la cabecera de --reissue-tokens no dice que reaplica las políticas (Rojo S6-W0-3)"; fi

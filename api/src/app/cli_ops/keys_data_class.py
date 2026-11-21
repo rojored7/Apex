@@ -1,9 +1,14 @@
 """`init-keys --data-class <clase> [--as]` (S6-A2, S6-C1; S6-D72, D80, D81, D99).
 
-Crea o completa la fila `sign` de una clase de firma (`audit.signature`) con su referencia y la
-`public_key` del proveedor (con `public_key` ya puesta: «ya existe», 0; sin ella, S6-D99, se
-completa una vez). Con una clase cifrada sin columnas (`attachment.sensitive`) crea la fila
-`encrypt` con una DEK nueva, sin persistir antes lo que `ensure_keys` crearía, para que la cree y
+Crea o completa la fila `sign` de una clase de firma (`audit.signature`, `backup.signature`) con su
+referencia y la `public_key` del proveedor (con `public_key` ya puesta: «ya existe», 0; sin ella,
+S6-D99, se completa una vez). `--algorithm` (S10-G1, S10-D55) elige el algoritmo: por omisión el
+primero de la clase (`ML-DSA-65` en `backup.signature`); con OpenBao `Ed25519` solo si Transit no
+interopera con ML-DSA-65. Antes de confirmar, la fila se AUTOVERIFICA: el proveedor firma un
+mensaje fijo y la firma debe verificar en proceso con la pública de la fila (L-12); si no, 2 con un
+texto fijo (nunca el del custodio) y ninguna fila. Con una clase cifrada sin columnas
+(`attachment.sensitive`) crea la fila `encrypt` con una DEK nueva, sin persistir antes lo que
+`ensure_keys` crearía, para que la cree y
 la audite este comando (`crypto.crypto_keys`, sin material). Otra clase: 2 `unknown_data_class`.
 Con `ENV=production` exige `--as`.
 """
@@ -30,12 +35,15 @@ from app.core.config import Settings
 from app.core.crypto import oplog
 from app.core.crypto.bootstrap import DEK_LEN
 from app.core.crypto.models import CryptoKey
-from app.core.crypto.provider import current_provider
+from app.core.crypto.provider import KeyProvider, current_provider
 from app.core.crypto.registry import REGISTRY
 from app.core.crypto.service import lock_class_in_transaction
+from app.core.crypto.sign_keys import spec_for
+from app.core.crypto.sign_selftest import SignKeyRejected, prepare_sign_key
 
 COMMAND: Final = "init-keys"
 AUDIT_TABLE: Final = "crypto.crypto_keys"
+ALGORITMO_NO_ADMITIDO: Final = "algoritmo de firma no admitido para esta clase"
 
 
 @dataclass(frozen=True)
@@ -68,12 +76,28 @@ async def _rows(session: AsyncSession, purpose: str, data_class: str) -> list[Cr
     return list(await session.scalars(select(CryptoKey).where(*where).order_by(CryptoKey.version)))
 
 
+async def _prepare_sign_key(
+    proveedor: KeyProvider, data_class: str, algoritmo: str
+) -> tuple[str, str]:
+    """Autoverifica la llave de firma (`core/crypto/sign_selftest.py`, L-12) y rechaza con 2."""
+    try:
+        return await prepare_sign_key(proveedor, data_class, algoritmo)
+    except SignKeyRejected as rechazo:
+        reject(str(rechazo), COMMAND)
+
+
 async def ensure_data_class(
-    session: AsyncSession, settings: Settings, data_class: str, actor: UUID
+    session: AsyncSession,
+    settings: Settings,
+    data_class: str,
+    actor: UUID,
+    algorithm: str | None = None,
 ) -> DataClassReport:
     """Dentro de la transacción de quien llama (no confirma). Toma el candado de la clase (la clave
     de la rotación) para serializar con `rotate-key --provider`."""
     if (rechazo := data_class_error(data_class)) is not None:
+        reject(rechazo, COMMAND)
+    if (rechazo := algorithm_error(data_class, algorithm)) is not None:
         reject(rechazo, COMMAND)
     await lock_class_in_transaction(session, data_class)
     proveedor = current_provider()
@@ -83,10 +107,14 @@ async def ensure_data_class(
     activa = next((f for f in filas if f.state == "active"), None)
     if activa is not None and activa.public_key is not None:
         return DataClassReport("exists", activa.provider, activa.algorithm)
-    publica = await proveedor.sign_public_key()
+    if activa is not None and activa.provider != proveedor.name:
+        reject("la fila de firma es de otro proveedor; use rotate-key --provider", COMMAND)
+    if activa is not None and algorithm is not None and algorithm != activa.algorithm:
+        reject("la fila activa usa otro algoritmo; use rotate-key --provider", COMMAND)
+    por_omision = activa.algorithm if activa else spec_for(data_class).default_algorithm
+    algoritmo = algorithm or por_omision
+    referencia, publica = await _prepare_sign_key(proveedor, data_class, algoritmo)
     if activa is not None:
-        if activa.provider != proveedor.name:
-            reject("la fila de firma es de otro proveedor; use rotate-key --provider", COMMAND)
         activa.public_key = publica
         await session.flush()
         await _audit(session, "update", activa, actor)
@@ -94,11 +122,11 @@ async def ensure_data_class(
     nueva = CryptoKey(
         purpose="sign",
         data_class=data_class,
-        algorithm="Ed25519",
+        algorithm=algoritmo,
         provider=proveedor.name,
         version=max((f.version for f in filas), default=0) + 1,
         state="active",
-        wrapped_material=proveedor.sign_key_ref().encode("ascii"),
+        wrapped_material=referencia.encode("ascii"),
         public_key=publica,
         created_by=actor,
     )
@@ -127,7 +155,11 @@ async def _ensure_encrypt(session: AsyncSession, data_class: str, actor: UUID) -
 
 
 async def run(
-    settings: Settings, options: RuntimeOptions, data_class: str, actor_email: str | None
+    settings: Settings,
+    options: RuntimeOptions,
+    data_class: str,
+    actor_email: str | None,
+    algorithm: str | None = None,
 ) -> DataClassReport:
     """Arranque con `crypto_runtime` y atribución a un admin activo (o al usuario técnico)."""
     sign = REGISTRY[data_class].sign
@@ -136,7 +168,17 @@ async def run(
             actor = await resolve_admin_actor(session, actor_email, required=False)
         with unit_of_work(actor):
             async with session.begin():
-                return await ensure_data_class(session, settings, data_class, actor)
+                return await ensure_data_class(session, settings, data_class, actor, algorithm)
+
+
+def algorithm_error(data_class: str, algorithm: str | None) -> str | None:
+    """Rechazo previo y puro de `--algorithm`: solo una clase de firma y uno de sus algoritmos."""
+    if algorithm is None:
+        return None
+    spec = REGISTRY.get(data_class)
+    if spec is None or not spec.sign or algorithm not in spec_for(data_class).algorithms:
+        return ALGORITMO_NO_ADMITIDO
+    return None
 
 
 def data_class_error(data_class: str) -> str | None:

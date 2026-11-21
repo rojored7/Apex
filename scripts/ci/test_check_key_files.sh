@@ -55,7 +55,7 @@ nuevo_layout() { # <custody|jwt|ambos|plano|mixto>: arma un volumen de prueba y 
     ambos | custody | api) mkdir -p "$V/custody"; : > "$V/custody/kek.bin" ;;
   esac
   case "$1" in
-    ambos | custody) mkdir -p "$V/sign"; : > "$V/sign/sign-ed25519.key" ;;
+    ambos | custody) mkdir -p "$V/sign"; : > "$V/sign/sign-ed25519.key"; : > "$V/sign/sign-mldsa65.key" ;;
   esac
   case "$1" in
     viejo) mkdir -p "$V/custody" "$V/jwt"; : > "$V/custody/kek.bin"; : > "$V/custody/sign-ed25519.key"; : > "$V/jwt/jwt_ed25519.pem"; : > "$V/jwt/jwt_ed25519.pub" ;;
@@ -95,11 +95,13 @@ nuevo_layout viejo;   layout "la llave de firma en custody/ (v0.3) es error y pi
 nuevo_layout api;     layout "vista del api (--only api) pasa con custody/ y jwt/" 0 "" -- --layout "$V" --only api
 nuevo_layout ambos;   layout "vista del api con sign/ visible es error" 1 "sign/" -- --layout "$V" --only api
 nuevo_layout api;     layout "sin sign/ el layout completo falla nombrando la llave de firma" 1 "sign-ed25519.key" -- --layout "$V"
+nuevo_layout ambos;   : > "$V/custody/sign-mldsa65.key"; layout "sign-mldsa65.key en custody/ es error (M-12)" 1 "sign-mldsa65.key" -- --layout "$V"
 nuevo_layout ambos;   layout "--only desconocido sale con 2" 2 "" -- --layout "$V" --only otra
 layout "--layout de una carpeta inexistente es error y lo dice" 1 "no existe" -- --layout "$LAYOUT_TMP/no-existe"
 # El modo por nombre sigue vivo: material de llave versionado se bloquea también en las subcarpetas.
 bloquea keys/custody/kek.bin
 bloquea keys/custody/sign-ed25519.key
+bloquea keys/sign/sign-mldsa65.key
 bloquea keys/jwt/jwt_ed25519.pem
 bloquea keys/jwt/jwt_ed25519.pub
 

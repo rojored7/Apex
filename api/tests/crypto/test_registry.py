@@ -26,7 +26,7 @@ ESPERADAS = {
 
 SIN_LLAVE = {"kek.backup"}
 """Clases sin llave (S4B-D85): nombran las filas de `crypto_ops` del respaldo de la KEK."""
-DE_FIRMA = {"audit.signature"}
+DE_FIRMA = {"audit.signature", "backup.signature"}
 """S6-D40: clase de firma de la cadena; su fila `sign` la crea `init-keys` (D72)."""
 DE_ADJUNTOS = {"attachment.sensitive"}
 DE_MEDIDAS = {"athlete.metric"}
@@ -113,3 +113,13 @@ def test_athlete_metric_cifra_cuatro_columnas_sin_indice_sin_firma() -> None:
     assert "athlete.metric" in {s.name for s in encrypting_specs()}
     assert "athlete.metric" not in {s.name for s in indexing_specs()}
     assert "athlete.metric" not in {s.name for s in signing_specs()}
+
+
+def test_backup_signature_es_una_clase_de_firma_sin_columnas_ni_cifrado() -> None:
+    """S10-G1 (S10-D55): como `audit.signature`; su fila `sign` la crea `init-keys`."""
+    spec = get_spec("backup.signature")
+    assert (spec.encrypt, spec.index_kind, spec.sign) == (False, None, True)
+    assert spec.columns == ()
+    assert {"audit.signature", "backup.signature"} <= {s.name for s in signing_specs()}
+    assert "backup.signature" not in {s.name for s in encrypting_specs()}
+    assert "backup.signature" not in {s.name for s in indexing_specs()}

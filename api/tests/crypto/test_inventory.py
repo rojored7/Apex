@@ -114,8 +114,8 @@ async def _fila_sign(
         provider=provider,
         version=version,
         state=state,
-        wrapped_material=proveedor.sign_key_ref().encode("ascii"),
-        public_key=await proveedor.sign_public_key(),
+        wrapped_material=proveedor.sign_key_ref("audit.signature").encode("ascii"),
+        public_key=await proveedor.sign_public_key(proveedor.sign_key_ref("audit.signature")),
         created_by=SYSTEM_USER_ID,
     )
     session.add(fila)

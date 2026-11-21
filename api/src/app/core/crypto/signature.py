@@ -1,7 +1,8 @@
 """Formato de la firma `apx1.<key_id>.<alg>.<sig_b64url>` (US-027 T2; N-04; ADR-002).
 
-Cuatro partes, sin nonce. `alg` en `SIGNATURE_ALGS` (`Ed25519` en v0.1; `ML-DSA-65` con
-EP-17/EP-26 sin cambiar a quien firma). Funciones puras; los errores no incluyen la firma.
+Cuatro partes, sin nonce. `alg` en `SIGNATURE_ALGS` (`Ed25519` y `ML-DSA-65`; este último desde
+S10-G1, en `backup.signature`). Funciones puras; los errores no incluyen la firma. Es, junto con
+`local_provider.py`, el único archivo que importa `mldsa` (S10-D2).
 """
 
 from __future__ import annotations
@@ -14,10 +15,13 @@ from uuid import UUID
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PublicKey
 
 from app.core.crypto.errors import CryptoError
 
 ED25519_PUBLIC_LEN: Final = 32
+MLDSA65_PUBLIC_LEN: Final = 1952
+MLDSA65_SIGNATURE_LEN: Final = 3309
 SIGNATURE_PREFIX: Final = "apx1"
 SIGNATURE_ALGS: Final[frozenset[str]] = frozenset({"Ed25519", "ML-DSA-65"})
 _PARTS: Final = 4
@@ -74,3 +78,27 @@ def verify_ed25519(public_key: str, data: bytes, signature: bytes) -> bool:
     except (InvalidSignature, binascii.Error, ValueError, TypeError):
         return False
     return True
+
+
+def verify_mldsa65(public_key: str, data: bytes, signature: bytes) -> bool:
+    """Verifica ML-DSA-65 puro, de contexto vacío, con la pública (base64 estándar de 1.952 bytes).
+
+    `False` ante una firma que no corresponde, de largo distinto de 3.309 o una clave malformada
+    (S10-D55, S10-D78: es la forma que firma Transit `mldsa-65`, sin prehash ni contexto)."""
+    try:
+        crudo = base64.b64decode(public_key, validate=True)
+        if len(crudo) != MLDSA65_PUBLIC_LEN or len(signature) != MLDSA65_SIGNATURE_LEN:
+            return False
+        MLDSA65PublicKey.from_public_bytes(crudo).verify(signature, data)
+    except (InvalidSignature, binascii.Error, ValueError, TypeError):
+        return False
+    return True
+
+
+def verify_signature(alg: str, public_key: str, data: bytes, signature: bytes) -> bool:
+    """Despacha por el algoritmo de la FILA; un algoritmo desconocido da `False` (nunca cruza)."""
+    if alg == "Ed25519":
+        return verify_ed25519(public_key, data, signature)
+    if alg == "ML-DSA-65":
+        return verify_mldsa65(public_key, data, signature)
+    return False

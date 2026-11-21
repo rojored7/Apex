@@ -713,7 +713,7 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 @pytest.fixture
 def proveedor_local(claves_prueba: Path) -> LocalFileProvider:
     rutas = key_paths_in(claves_prueba)
-    return LocalFileProvider(rutas.kek, rutas.signing_key)
+    return LocalFileProvider(rutas.kek, rutas.signing_key, mldsa_key_path=rutas.mldsa_key)
 
 
 @pytest.fixture

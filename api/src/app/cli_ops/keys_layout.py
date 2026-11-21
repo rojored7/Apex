@@ -26,6 +26,7 @@ from typing import Final
 LAYOUT_NUEVO: Final[dict[str, str]] = {
     "kek.bin": "custody",
     "sign-ed25519.key": "sign",
+    "sign-mldsa65.key": "sign",  # S10-G1 (M-12): vive SIEMPRE en `sign/`; `--reverse` no la mueve
     "jwt_ed25519.pem": "jwt",
     "jwt_ed25519.pub": "jwt",
 }

@@ -212,7 +212,9 @@ async def test_la_reversa_a_local_funciona_si_existe_el_archivo_de_la_llave_de_f
         (3, "active", "local"),
     ]
     assert bytes(v3.wrapped_material) == b"local:sign-ed25519"
-    assert v3.public_key == await custodia.local.sign_public_key()
+    assert v3.public_key == await custodia.local.sign_public_key(
+        custodia.local.sign_key_ref("audit.signature")
+    )
 
 
 async def test_la_reversa_a_local_sin_el_archivo_sale_2_y_no_toca_nada(

@@ -104,6 +104,8 @@ Al pasar a v0.3 las políticas cambian (firma y verificación de `apex-sign-audi
 2. `$DC --profile bootstrap run --rm openbao-bootstrap --reissue-tokens` (reescribe `apex-api`, `apex-worker`, `apex-tools` y `apex-backup-snapshot`, emite los tokens nuevos y revoca los viejos).
 3. `$DC restart api worker`: sin el reinicio siguen con el token revocado.
 
+**`--reissue-tokens` cambia TODOS los tokens** (api, worker, tools y respaldo): los anteriores quedan revocados en el acto, así que hay que **recrear api, worker y tools** (`$DC up -d --force-recreate api worker tools`) con los tokens nuevos; si uno queda con el token viejo, falla con 403. Con la raíz temporal el comando también crea las llaves de Transit que falten (idempotente), entre ellas `apex-sign-backup` (ML-DSA-65, `exportable=false` y `allow_plaintext_backup=false`, S10-G1): una instalación que viene de v0.6 la recibe así, junto con las políticas nuevas de worker y tools. La política del api no la nombra: el api nunca firma ni verifica respaldos.
+
 ## 7. Interruptor de emergencia
 
 Ante la sospecha de que un token o el api fueron comprometidos (L-1), el objetivo es que el api deje de poder usar la llave maestra:

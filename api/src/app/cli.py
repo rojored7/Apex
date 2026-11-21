@@ -52,11 +52,12 @@ from app.cli_ops.keys import (
     KEK_LEN,
     SEED_LEN,
     KeyPaths,
+    SeedsEqualError,
     init_keys_files,
     key_paths_from_settings,
     key_paths_in,
 )
-from app.cli_ops.keys_data_class import data_class_error
+from app.cli_ops.keys_data_class import algorithm_error, data_class_error
 from app.cli_ops.keys_data_class import run as ensure_data_class_run
 from app.cli_ops.keys_layout import migrate_layout, reverse_layout
 from app.cli_ops.openapi import (
@@ -97,7 +98,7 @@ __all__ = [
     "write_openapi",
 ]
 
-app = typer.Typer(no_args_is_help=True, add_completion=False)
+app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_show_locals=False)
 
 _SEED_OUTCOMES = {
     "created": "seed: admin inicial creado",
@@ -138,6 +139,7 @@ def init_keys(
     directory: Annotated[Path | None, typer.Option("--dir")] = None,
     actor: Annotated[str | None, typer.Option("--as")] = None,
     data_class: Annotated[str | None, typer.Option("--data-class")] = None,
+    algorithm: Annotated[str | None, typer.Option("--algorithm")] = None,
     migrate_layout_flag: Annotated[bool, typer.Option("--migrate-layout")] = False,
     reverse: Annotated[bool, typer.Option("--reverse")] = False,
 ) -> None:
@@ -153,27 +155,36 @@ def init_keys(
         _migrate_layout_command(directory, reverse=reverse)
         return
     if data_class is not None:
-        _data_class_command(ctx, data_class, actor)
+        _data_class_command(ctx, data_class, actor, algorithm)
         return
+    if algorithm is not None:
+        raise typer.BadParameter("--algorithm solo va con --data-class", param_hint="--algorithm")
     rutas = (
         key_paths_in(directory)
         if directory is not None
         else key_paths_from_settings(get_settings())
     )
-    estado = init_keys_files(rutas)
+    try:
+        estado = init_keys_files(rutas)
+    except SeedsEqualError:
+        reject("las semillas de firma Ed25519 y ML-DSA-65 no pueden ser iguales", "init-keys")
     quien = f" (por {actor})" if actor else ""
     for nombre, resultado in estado.items():
         typer.echo(f"init-keys: {nombre}: {resultado}{quien}")
 
 
-def _data_class_command(ctx: typer.Context, data_class: str, actor: str | None) -> None:
+def _data_class_command(
+    ctx: typer.Context, data_class: str, actor: str | None, algorithm: str | None
+) -> None:
     """Cuerpo de `init-keys --data-class` (S6-A2): delega en `cli_ops/keys_data_class.py`."""
     if (rechazo := data_class_error(data_class)) is not None:  # puro: antes de leer `.env`
+        reject(rechazo, "init-keys")
+    if (rechazo := algorithm_error(data_class, algorithm)) is not None:
         reject(rechazo, "init-keys")
     settings, opciones = get_settings(), runtime_options(ctx)
     if (rechazo := production_guard_error(settings, opciones, actor)) is not None:
         reject(rechazo, "init-keys")
-    informe = _run(ensure_data_class_run(settings, opciones, data_class, actor))
+    informe = _run(ensure_data_class_run(settings, opciones, data_class, actor, algorithm))
     frases = {"created": "creada", "completed": "completada", "exists": "ya existe"}
     typer.echo(
         f"init-keys: {data_class}: {frases[informe.outcome]} la llave de "

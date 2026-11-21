@@ -156,11 +156,17 @@ async def _rotate(
         raise SignRotationError(f"purpose_not_rotatable: la firma ya usa el proveedor {target}")
     destino = _destination(settings, target, with_signing=with_signing)
     try:
-        referencia, publica = destino.sign_key_ref(), await destino.sign_public_key()
+        referencia = destino.sign_key_ref(data_class)
+        publica = await destino.sign_public_key(referencia)
+        algoritmo = (await destino.key_info(referencia)).algorithm
     except CryptoError as error:
         raise SignRotationError(
             f"la llave de firma de {target} no está disponible: {error.code}"
         ) from None
+    if algoritmo != anterior.algorithm:  # la fila nueva hereda el algoritmo: debe coincidir
+        raise SignRotationError(
+            f"la llave de firma de {target} usa otro algoritmo que la activa ({anterior.algorithm})"
+        )
     origen = anterior.provider
     nueva = await _insert_next(session, anterior, target, referencia, publica, actor)
     oplog.record("wrap", data_class=data_class, key_id=nueva.id, key_version=nueva.version)

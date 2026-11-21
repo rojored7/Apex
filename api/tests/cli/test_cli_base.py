@@ -264,6 +264,7 @@ TOPE_CLI_OPS = {
     "retire_key.py": 200,
     "rotate_kek.py": 200,
     "derive_records.py": 200,
+    "keys_data_class.py": 200,
 }
 """B3a (S4B-D121): `kek.py` reúne tres comandos con bitácora y mensajes fijos; los demás archivos
 de `cli_ops/` siguen bajo 150 líneas. Los archivos de `cli_ops/` no se importan entre sí, así que
@@ -277,7 +278,11 @@ las pruebas de custodia y los mensajes fijos) se acota en 200; ver DECISIONES.
 
 S9-B6 (S9-D21, S9-D42): `derive_records.py` (lotes, una transacción por socio, reintento de base
 ocupada, simulacro, filtro de bajas, conteos parciales y fila resumen) se acota en 200 (S9-D62);
-si pasa de 200, la lógica se parte hacia `athletes`, no se sube más el tope."""
+si pasa de 200, la lógica se parte hacia `athletes`, no se sube más el tope.
+
+S10-G1 (S10-D55): `keys_data_class.py` (`--algorithm`, el rechazo previo y la fila con su
+autoverificación) se acota en 200; la autoverificación
+vive en `core/crypto/sign_selftest.py`."""
 
 
 def test_cada_archivo_de_cli_ops_tiene_menos_de_150_lineas() -> None:

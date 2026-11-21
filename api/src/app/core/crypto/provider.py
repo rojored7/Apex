@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Literal, Protocol
 
 from app.core.config import Settings
+from app.core.crypto import sign_keys
 from app.core.crypto.errors import CryptoError
 
 
@@ -26,7 +27,7 @@ class KeyInfo:
     provider: str
     version: int
     created_at: datetime
-    public_key: str | None = None  # STUB S6-A1 (D81): base64 de los 32 bytes Ed25519
+    public_key: str | None = None  # base64 estándar de la pública cruda (Ed25519 32; ML-DSA 1.952)
 
 
 ProviderStatus = Literal["ok", "sealed", "unreachable"]
@@ -55,9 +56,14 @@ class KeyProvider(Protocol):
 
     async def rewrap(self, wrapped: bytes) -> bytes: ...
 
-    def sign_key_ref(self) -> str: ...
+    def sign_key_ref(self, data_class: str) -> str:
+        """Referencia de la llave de firma de la CLASE (`local:sign-ed25519`, `apex-sign-audit`,
+        ...), no material (S10-G1: una llave por clase, no una por proveedor)."""
+        ...
 
-    async def sign_public_key(self) -> str: ...
+    async def sign_public_key(self, key_ref: str) -> str:
+        """Pública (base64 estándar de los bytes crudos) de la llave que nombra `key_ref`."""
+        ...
 
 
 def get_key_provider(settings: Settings, *, with_signing: bool = False) -> KeyProvider:
@@ -73,6 +79,7 @@ def get_key_provider(settings: Settings, *, with_signing: bool = False) -> KeyPr
         return LocalFileProvider(
             settings.CRYPTO_LOCAL_KEK_PATH,
             settings.CRYPTO_LOCAL_SIGNING_KEY_PATH if with_signing else None,
+            mldsa_key_path=sign_keys.mldsa_key_path() if with_signing else None,
         )
     raise CryptoError(
         "unknown_provider",
@@ -118,6 +125,7 @@ def get_provider_named(settings: Settings, name: str, *, with_signing: bool = Fa
             settings.CRYPTO_LOCAL_KEK_PATH,
             settings.CRYPTO_LOCAL_SIGNING_KEY_PATH if with_signing else None,
             lazy_kek=True,
+            mldsa_key_path=sign_keys.mldsa_key_path() if with_signing else None,
         )
     if name == "openbao":
         from app.core.crypto.openbao_provider import OpenBaoProvider  # confinado a core/crypto

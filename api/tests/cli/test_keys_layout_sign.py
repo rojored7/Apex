@@ -247,3 +247,99 @@ def test_las_subcarpetas_existentes_se_reponen_en_700(
     migrate_layout(raiz)
 
     assert ("sign", 0o700) in llamadas
+
+
+# La semilla ML-DSA-65 vive SIEMPRE en `sign/` (S10-G1; M-12, S10-D55) -----------------------------
+
+SEMILLA_MLDSA = b"mldsa-de-prueba-" + b"m" * 16
+
+
+def test_reverse_no_mueve_la_llave_mldsa_y_la_deja_en_sign(tmp_path: Path) -> None:
+    raiz = _escribir(tmp_path / "keys", ARBOL_NUEVO | {"sign/sign-mldsa65.key": SEMILLA_MLDSA})
+
+    informe = reverse_layout(raiz)
+
+    assert informe.moved == ("sign-ed25519.key",)
+    arbol = _arbol(raiz)
+    assert arbol["sign/sign-mldsa65.key"] == SEMILLA_MLDSA
+    assert "custody/sign-mldsa65.key" not in arbol
+    assert arbol["custody/sign-ed25519.key"] == SEMILLA
+
+
+def test_reverse_por_cli_deja_mldsa_en_sign(tmp_path: Path) -> None:
+    from app.core.crypto.exposure import signing_key_exposed
+
+    raiz = _escribir(tmp_path / "keys", ARBOL_NUEVO | {"sign/sign-mldsa65.key": SEMILLA_MLDSA})
+
+    resultado = correr(app, ["init-keys", "--migrate-layout", "--reverse", "--dir", str(raiz)])
+
+    assert resultado.exit_code == 0, resultado.output
+    assert (raiz / "sign" / "sign-mldsa65.key").read_bytes() == SEMILLA_MLDSA
+    assert not (raiz / "custody" / "sign-mldsa65.key").exists()
+    assert signing_key_exposed(raiz) is True  # la de auditoría volvió a `custody/` (rollback)
+
+
+def test_ida_y_vuelta_deja_la_mldsa_donde_estaba(tmp_path: Path) -> None:
+    raiz = _escribir(tmp_path / "keys", ARBOL_NUEVO | {"sign/sign-mldsa65.key": SEMILLA_MLDSA})
+
+    reverse_layout(raiz)
+    migrate_layout(raiz)
+
+    assert _arbol(raiz) == ARBOL_NUEVO | {"sign/sign-mldsa65.key": SEMILLA_MLDSA}
+
+
+def test_migrate_layout_no_pisa_ni_mueve_una_mldsa_ya_en_sign(tmp_path: Path) -> None:
+    raiz = _escribir(tmp_path / "keys", ARBOL_NUEVO | {"sign/sign-mldsa65.key": SEMILLA_MLDSA})
+
+    informe = migrate_layout(raiz)
+
+    assert informe.nothing_to_migrate
+    assert _arbol(raiz)["sign/sign-mldsa65.key"] == SEMILLA_MLDSA
+
+
+def test_una_mldsa_suelta_en_la_raiz_va_a_sign_y_nunca_a_custody(tmp_path: Path) -> None:
+    raiz = _escribir(tmp_path / "keys", {"sign-mldsa65.key": SEMILLA_MLDSA})
+
+    informe = migrate_layout(raiz)
+
+    assert informe.moved == ("sign-mldsa65.key",)
+    assert _arbol(raiz) == {"sign/sign-mldsa65.key": SEMILLA_MLDSA}
+
+
+def test_init_keys_crea_las_dos_semillas_y_son_distintas(tmp_path: Path) -> None:
+    from app.cli_ops.keys import init_keys_files, key_paths_in
+
+    rutas = key_paths_in(tmp_path / "keys")
+
+    estado = init_keys_files(rutas)
+
+    assert estado["llave de firma ML-DSA-65"] == "creada"
+    assert rutas.mldsa_key.read_bytes() != rutas.signing_key.read_bytes()
+    assert len(rutas.mldsa_key.read_bytes()) == 32
+    assert init_keys_files(rutas)["llave de firma ML-DSA-65"] == "ya existe"
+
+
+def test_init_keys_rechaza_dos_semillas_iguales(tmp_path: Path) -> None:
+    """L-12: si las dos semillas coinciden no se sigue en silencio."""
+    from app.cli_ops.keys import SeedsEqualError, init_keys_files, key_paths_in
+
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    rutas.mldsa_key.write_bytes(rutas.signing_key.read_bytes())
+
+    with pytest.raises(SeedsEqualError):
+        init_keys_files(rutas)
+
+
+def test_init_keys_con_semillas_iguales_sale_con_2_y_mensaje_fijo(tmp_path: Path) -> None:
+    from app.cli_ops.keys import init_keys_files, key_paths_in
+
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    rutas.mldsa_key.write_bytes(rutas.signing_key.read_bytes())
+
+    resultado = correr(app, ["init-keys", "--dir", str(tmp_path / "keys")])
+
+    assert resultado.exit_code == 2
+    assert "no pueden ser iguales" in resultado.output
+    assert "Traceback" not in resultado.output

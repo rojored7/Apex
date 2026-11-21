@@ -187,21 +187,25 @@ async def fila_sign(
     *,
     version: int = 1,
     state: str = "active",
-    algorithm: str = "Ed25519",
+    algorithm: str | None = None,
     public_key: str | None = None,
 ) -> CryptoKey:
     """Inserta la fila `sign` que crea `init-keys --data-class` (D72): `wrapped_material`
-    es la referencia (`sign_key_ref()`), no material, y `public_key` la del proveedor (D81).
+    es la referencia (`sign_key_ref(data_class)`), no material, y `public_key` la del proveedor.
     `ensure_keys` ya no crea filas `sign`."""
+    referencia = proveedor.sign_key_ref(data_class)
+    por_omision = "ML-DSA-65" if data_class == "backup.signature" else "Ed25519"
     fila = CryptoKey(
         purpose="sign",
         data_class=data_class,
-        algorithm=algorithm,
+        algorithm=algorithm or por_omision,
         provider=proveedor.name,
         version=version,
         state=state,
-        wrapped_material=proveedor.sign_key_ref().encode("ascii"),
-        public_key=public_key if public_key is not None else await proveedor.sign_public_key(),
+        wrapped_material=referencia.encode("ascii"),
+        public_key=(
+            public_key if public_key is not None else await proveedor.sign_public_key(referencia)
+        ),
         created_by=SYSTEM_USER_ID,
     )
     session.add(fila)

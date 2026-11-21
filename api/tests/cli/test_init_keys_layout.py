@@ -79,7 +79,10 @@ def test_init_keys_crea_custody_y_jwt_y_deja_la_raiz_sin_archivos(tmp_path: Path
     assert resultado.exit_code == 0, resultado.output
     assert sorted(p.name for p in raiz.iterdir()) == ["custody", "jwt", "sign"]
     assert sorted(p.name for p in (raiz / "custody").iterdir()) == ["kek.bin"]
-    assert sorted(p.name for p in (raiz / "sign").iterdir()) == ["sign-ed25519.key"]
+    assert sorted(p.name for p in (raiz / "sign").iterdir()) == [
+        "sign-ed25519.key",
+        "sign-mldsa65.key",
+    ]  # S10-G1
     assert sorted(p.name for p in (raiz / "jwt").iterdir()) == [
         "jwt_ed25519.pem",
         "jwt_ed25519.pub",

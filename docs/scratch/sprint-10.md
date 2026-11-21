@@ -612,3 +612,32 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
   - Consumidores (`test_retire_key_cli`, `test_rotate_key_cli`, `attachments/test_reencrypt`, `athletes/test_metric_rotation`) más `tests/cli` entera: 729 pasan y 35 omitidas.
   - `test_file_and_function_size.py`: 19 pasan.
   - ruff, formato y mypy (320 archivos) limpios.
+
+## S10-G1 · puerto de firma por clase y ML-DSA-65 (US-196, primera parte; S10-D55; M-12, L-11, L-12; 2026-11-21)
+
+### Rojo (medido antes del código)
+- Colección: `ImportError: cannot import name 'verify_mldsa65' from 'app.core.crypto.signature'` y `ModuleNotFoundError` de `sign_keys`.
+- 54 fallos de `AttributeError: 'KeyPaths' object has no attribute 'mldsa_key'` (fixture `proveedor_local`), 9 de `TypeError: ...sign_key_ref() takes 1 positional argument but 2 were given` (los dos proveedores), 1 de `test_registry` (falta `backup.signature`), y los de texto de `test_openbao_policies.py` (política, bootstrap y guía sin la llave).
+
+### Diseño
+- `core/crypto/sign_keys.py` (puro): `SignKeySpec`, `SIGN_KEYS` (`audit.signature` Ed25519; `backup.signature` ML-DSA-65 o Ed25519), `spec_for`, `spec_for_ref`, `ref_is_valid(proveedor, clase, ref)` (la referencia de SU clase) y `mldsa_key_path()` (ruta FIJA `exposure.KEYS_ROOT/sign/sign-mldsa65.key`, M-12).
+- Puerto: `sign_key_ref(data_class)` y `sign_public_key(key_ref)`. `LocalFileProvider(..., mldsa_key_path=)`: la abre solo con firma y si existe (sin archivo: `key_missing` al usarla; sin firma: `sign_unavailable`). `OpenBaoProvider`: `apex-sign-backup`, `mldsa-65` -> `ML-DSA-65`, largo de firma por algoritmo en `verify`.
+- `bus.sign/verify` despachan por el algoritmo de la FILA con `verify_signature`; el algoritmo debe estar entre los de la clase; `_key_ref` valida con `ref_is_valid`.
+- `signing_key_exposed`: cualquier `sign-*.key` (archivo o carpeta).
+- `init-keys`: crea `sign/sign-mldsa65.key` (la comparación de las dos semillas lanza `SeedsEqualError`, L-12); `--algorithm` (`ML-DSA-65|Ed25519`); `--data-class` se AUTOVERIFICA (firma de un mensaje fijo verificada en proceso con la pública de la fila) y rechaza con textos fijos. `keys_layout`: la ML-DSA suelta en la raíz va a `sign/`; `--reverse` no la mueve.
+- `sign_rotation`: el destino debe tener el mismo algoritmo que la fila activa.
+- Infra: `bootstrap.sh` `asegurar_llaves_transit` (idempotente; `exportable=false`, `allow_plaintext_backup=false`) en `--first-install` y `--reissue-tokens`; políticas del worker y de tools con `apex-sign-backup` (el api no la nombra); guía de OpenBao con el aviso de `--reissue-tokens`; `check-key-files.sh` (`sign-*.key`, la ML-DSA en `custody/` es error).
+- [DECISIÓN DE DISEÑO] La ruta fija sale de `exposure.KEYS_ROOT` (una sola constante, parcheable en pruebas) y no de la variable.
+- [ASUNCIÓN] `sign_keys.py` importa `exposure` (solo constantes), sin ciclo.
+- `service.py` no creció (549).
+- Pruebas que cambian por requisito: las llamadas `sign_key_ref()`/`sign_public_key()` sin argumento; `test_ml_dsa_65_no_se_verifica_en_v03` pasa a «ML-DSA en `audit.signature` es `unsupported`»; `test_sign.py` registra sus clases de prueba en `SIGN_KEYS`; `test_init_keys` ve el segundo archivo en `sign/`; `FakeTransit` trae `apex-sign-backup` (`mldsa-65`) e `interopera_mal`.
+
+### Revisión (security-reviewer, sobre `git diff`)
+- Sin CRITICAL ni HIGH. MEDIUM 1 (la exposición solo veía `sign-[a-z0-9]+.key`): corregido, ahora `sign-.+.key` sin distinguir mayúsculas, con prueba. MEDIUM 2 (la semilla se comprobaba y se leía por dos aperturas, siguiendo enlaces, y los errores llevaban la ruta): corregido con `read_seed_file` (un descriptor, `O_NOFOLLOW`/`O_BINARY`, `fstat`), errores sin ruta, prueba del enlace simbólico (se omite en NTFS).
+- LOW corregidos: L1 (`--algorithm` distinto del de la fila activa se rechaza), L2 (el mensaje de no interoperar dice cómo crear la llave `ed25519`), L3 (`SeedsEqualError` sale con 2 y `pretty_exceptions_show_locals=False`), L7 (mensajes sin la referencia). LOW anotados sin corregir: L4 (comparar semillas al cargar: `init-keys` ya las compara; el proveedor no es el lugar), L5 (la autoverificación no deja fila en `crypto_ops`: firma un mensaje fijo ajeno a todo payload y no es una operación de datos), L6 (`exportable` y `allow_plaintext_backup` no se leen de Transit: el bootstrap las crea en false y el smoke de `apex-sign-backup` llega con X1).
+- Efecto de la revisión: la autoverificación se movió a `core/crypto/sign_selftest.py` (`keys_data_class.py` queda en 190; tope 200 en `TOPE_CLI_OPS`). Pruebas que cambian por requisito: `test_init_keys_cli` (cuatro archivos, no tres), `test_init_keys_layout` (`sign/` trae las dos semillas), `test_init_keys` y el texto del rechazo de Transit.
+
+### Gates
+- `slice-gate.sh cli tests/cli/test_init_keys_data_class.py tests/cli/test_keys_layout_sign.py` (no sellante): verde (1.079 pasan, antes de la revisión). `slice-gate.sh crypto` con la lista del plan: verde.
+- wave0-gate por partes, corrido por el orquestador: `bash -n` 0 fallas; `test_check_key_files`, `test_images_pinned`, `test_nightly_workflow`, `test_nginx_conf`, `test_compose_config`, `test_openbao_infra` (157 ok), `test_infra_scripts` y Caddyfile en 0 fallas; las 10 combinaciones de `compose config`; `test_api_image` con la imagen del árbol actual en 0 fallas.
+- Tras las correcciones: `tests/cli` 732 pasan y 35 omitidas; `tests/crypto` en dos tandas (572 + 425 pasan, 75 omitidas); `tests/architecture` 1.033 pasan; ruff, formato y mypy (322 archivos) limpios. El gate `wave0-gate.sh G1` completo lo mató la falta de memoria dos veces; no se repitió.

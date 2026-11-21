@@ -2,7 +2,7 @@
 # check-key-files.sh [archivos...]
 #
 # Falla si algún archivo versionado (o pasado por argumento, en pre-commit) es material de
-# llave por su nombre: kek.bin, sign-ed25519.key, jwt_ed25519.pem, jwt_ed25519.pub, *.kek,
+# llave por su nombre: kek.bin, sign-*.key (Ed25519 y ML-DSA-65), jwt_ed25519.pem, jwt_ed25519.pub, *.kek,
 # o un .env que no sea .env.example, .env.seed.example ni .env.ops.example (US-039; M-5 de la revisión del
 # Sprint 1; .env.seed de S2-W0-1; S4B-W0-1: .env.ops, *.age, rclone.conf, age-identity*,
 # backup-verify-identity* y backup-sign*). gitleaks no detecta bytes crudos sin cabecera PEM, así
@@ -29,7 +29,7 @@ check_layout() {
   case "$provider" in local | openbao) ;; *) echo "check-key-files: --provider admite local|openbao" >&2; exit 2 ;; esac
   if [ ! -d "$dir" ]; then echo "check-key-files: la carpeta $dir no existe" >&2; exit 1; fi
   local errores=() f
-  for f in kek.bin sign-ed25519.key jwt_ed25519.pem jwt_ed25519.pub; do
+  for f in kek.bin sign-ed25519.key sign-mldsa65.key jwt_ed25519.pem jwt_ed25519.pub; do
     if [ -e "$dir/$f" ]; then
       errores+=("$f sigue en la raíz del volumen (layout plano o mixto): corra init-keys --migrate-layout")
     fi
@@ -37,9 +37,13 @@ check_layout() {
   if [ -e "$dir/custody/sign-ed25519.key" ]; then
     errores+=("sign-ed25519.key sigue en custody/ (layout de v0.3): corra init-keys --migrate-layout")
   fi
+  # S10-G1 (M-12): la llave ML-DSA-65 vive SIEMPRE en sign/; en custody/ la vería el api.
+  if [ -e "$dir/custody/sign-mldsa65.key" ]; then
+    errores+=("sign-mldsa65.key está en custody/: debe vivir solo en sign/ (el api monta custody/)")
+  fi
   local requeridos=()
   if [ "$provider" = "local" ]; then requeridos+=(custody/kek.bin); fi
-  if [ "$provider" = "local" ] && [ "$only" != "api" ]; then requeridos+=(sign/sign-ed25519.key); fi
+  if [ "$provider" = "local" ] && [ "$only" != "api" ]; then requeridos+=(sign/sign-ed25519.key sign/sign-mldsa65.key); fi
   if [ "$only" != "custody" ]; then requeridos+=(jwt/jwt_ed25519.pem jwt/jwt_ed25519.pub); fi
   if [ "$only" = "custody" ] && [ -e "$dir/jwt" ]; then
     errores+=("jwt/ es visible en la vista del worker: nada del JWT debe montarse ahí")
@@ -73,7 +77,7 @@ malos=()
 for f in "${archivos[@]}"; do
   base="$(basename "$f")"
   case "$base" in
-    kek.bin|sign-ed25519.key|jwt_ed25519.pem|jwt_ed25519.pub|*.kek) malos+=("$f") ;;
+    kek.bin|sign-*.key|jwt_ed25519.pem|jwt_ed25519.pub|*.kek) malos+=("$f") ;;
     # S4B-D10, S4B-D78: respaldos cifrados, identidades age, rclone.conf y llaves de firma.
     *.age|rclone.conf|age-identity*|backup-verify-identity*|backup-sign*) malos+=("$f") ;;
     .env.example|.env.seed.example|.env.ops.example) ;;

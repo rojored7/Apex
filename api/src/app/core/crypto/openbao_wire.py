@@ -105,10 +105,12 @@ def info(key_ref: str, datos: dict[str, Any]) -> KeyInfo:
 
 
 def _algoritmo(tipo: str) -> str:
-    """`ed25519` -> `Ed25519`; los tipos simétricos de la KEK pasan tal cual; todo otro tipo
-    asimétrico es `unsupported` (S6-D81: el puerto solo firma Ed25519 en v0.3)."""
+    """`ed25519` -> `Ed25519` y `mldsa-65` -> `ML-DSA-65` (grafía de Transit, S10-D78); los tipos
+    simétricos de la KEK pasan tal cual; todo otro tipo asimétrico es `unsupported`."""
     if tipo == "ed25519":
         return "Ed25519"
+    if tipo == "mldsa-65":
+        return "ML-DSA-65"
     if tipo in SIMETRICOS:
         return tipo
     raise CryptoError("unsupported", f"tipo de llave no soportado: {tipo}")

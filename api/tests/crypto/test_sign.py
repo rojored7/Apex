@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -18,6 +19,7 @@ from app.core.crypto.local_provider import LocalFileProvider
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.oplog import reset_buffer
 from app.core.crypto.registry import REGISTRY, DataClassSpec, override_registry
+from app.core.crypto.sign_keys import SIGN_KEYS
 from tests.crypto.conftest import fila_sign
 
 FIRMA = DataClassSpec("test.signature", False, None, True, "str", ("worker.t.sig",))
@@ -26,8 +28,15 @@ OTRA = DataClassSpec("test.other", False, None, True, "str", ("worker.t.other",)
 
 @pytest.fixture
 async def bus_firma(
-    sin_llaves: AsyncSession, proveedor_local: LocalFileProvider
+    sin_llaves: AsyncSession,
+    proveedor_local: LocalFileProvider,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[Keyring]:
+    # S10-G1: la llave de firma es por clase; las clases de prueba usan la de auditoría.
+    for nombre in (FIRMA.name, OTRA.name):
+        monkeypatch.setitem(
+            SIGN_KEYS, nombre, replace(SIGN_KEYS["audit.signature"], data_class=nombre)
+        )
     with override_registry({**REGISTRY, FIRMA.name: FIRMA, OTRA.name: OTRA}):
         with actor_scope(SYSTEM_USER_ID):
             keyring = await ensure_keys(sin_llaves, proveedor_local, lambda _n: proveedor_local)

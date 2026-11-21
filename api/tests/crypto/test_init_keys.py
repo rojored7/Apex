@@ -45,7 +45,10 @@ def test_crea_los_cuatro_archivos(tmp_path: Path) -> None:
     assert rutas.signing_key == directorio / "sign" / "sign-ed25519.key"  # S7-D4
     assert sorted(p.name for p in directorio.iterdir()) == ["custody", "jwt", "sign"]
     assert sorted(p.name for p in (directorio / "custody").iterdir()) == ["kek.bin"]
-    assert sorted(p.name for p in (directorio / "sign").iterdir()) == ["sign-ed25519.key"]
+    assert sorted(p.name for p in (directorio / "sign").iterdir()) == [
+        "sign-ed25519.key",
+        "sign-mldsa65.key",
+    ]  # S10-G1
     assert sorted(p.name for p in (directorio / "jwt").iterdir()) == [
         "jwt_ed25519.pem",
         "jwt_ed25519.pub",

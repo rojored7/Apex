@@ -246,3 +246,49 @@ def test_los_valores_por_omision_son_false_en_todo_src() -> None:
     assert "core/crypto/sign_rotation.py:switch_provider" in omisiones
     # sin valor por omisión (parámetro obligatorio) también es cerrado: nadie lo abre sin pedirlo
     assert all(v is False or v is None for v in omisiones.values()), omisiones
+
+
+# La semilla ML-DSA-65 (S10-G1; M-12, S10-D55) -----------------------------------------------------
+
+LECTORES_DEL_LITERAL_MLDSA = {
+    "core/crypto/sign_keys.py",
+    "cli_ops/keys_layout.py",
+}
+
+
+def test_el_literal_de_la_llave_mldsa_solo_vive_en_sign_keys_y_en_el_layout() -> None:
+    """La ruta se arma con `sign_keys.mldsa_key_path()`: nadie más escribe el nombre del archivo."""
+    con_literal = {
+        ruta
+        for ruta, arbol in _modulos().items()
+        for nodo in ast.walk(arbol)
+        if isinstance(nodo, ast.Constant)
+        and isinstance(nodo.value, str)
+        and nodo.value.strip().endswith("sign-mldsa65.key")
+        and "\n" not in nodo.value  # un nombre de archivo, no un docstring que lo menciona
+    } - LECTORES_DEL_LITERAL_MLDSA
+    # la REFERENCIA `local:sign-mldsa65` de `local_provider` no es un nombre de archivo
+    assert con_literal == set(), sorted(con_literal)
+
+
+def test_la_ruta_mldsa_nunca_se_deriva_de_la_variable_de_la_llave_ed25519() -> None:
+    """M-12: `CRYPTO_LOCAL_SIGNING_KEY_PATH.parent / ...` movería la llave con `--reverse`."""
+    ofensores: list[str] = []
+    for ruta, arbol in _modulos().items():
+        for nodo in ast.walk(arbol):
+            if (
+                isinstance(nodo, ast.Attribute)
+                and nodo.attr == "parent"
+                and isinstance(nodo.value, ast.Attribute)
+                and nodo.value.attr == "CRYPTO_LOCAL_SIGNING_KEY_PATH"
+            ):
+                ofensores.append(f"{ruta}:{nodo.lineno}")
+    assert ofensores == []
+
+
+def test_la_fabrica_del_proveedor_pasa_la_ruta_fija_solo_con_firma() -> None:
+    """`get_key_provider(with_signing=False)` no entrega la ruta ML-DSA al proveedor del api."""
+    fuente = (SRC / "core/crypto/provider.py").read_text(encoding="utf-8")
+    assert "mldsa_key_path" in fuente
+    assert fuente.count("sign_keys.mldsa_key_path()") + fuente.count("mldsa_key_path()") >= 2
+    assert "if with_signing else None" in fuente

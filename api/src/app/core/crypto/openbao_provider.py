@@ -25,6 +25,7 @@ from typing import Any, Final
 import httpx
 
 from app.core.clock import get_clock
+from app.core.crypto import sign_keys
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.local_provider import WRAP_AAD
 from app.core.crypto.openbao_wire import (
@@ -41,11 +42,25 @@ from app.core.crypto.provider import KeyInfo, ProviderStatus
 
 KEK_KEY: Final = "apex-kek"
 SIGN_KEY: Final = "apex-sign-audit"
+SIGN_BACKUP_KEY: Final = "apex-sign-backup"
 TOKEN_MAX_BYTES: Final = 256
 ED25519_SIGNATURE_LEN: Final = 64
+MLDSA65_SIGNATURE_LEN: Final = 3309
+_SIGNATURE_LEN: Final = {
+    sign_keys.ALG_ED25519: ED25519_SIGNATURE_LEN,
+    sign_keys.ALG_MLDSA65: MLDSA65_SIGNATURE_LEN,
+}
 RENEW_EVERY: Final = timedelta(hours=12)
 _WRAP_AAD_B64: Final = base64.b64encode(WRAP_AAD).decode("ascii")
-__all__ = ["KEK_KEY", "SIGN_KEY", "WRAP_AAD", "OpenBaoProvider", "map_error", "parse_version"]
+__all__ = [
+    "KEK_KEY",
+    "SIGN_BACKUP_KEY",
+    "SIGN_KEY",
+    "WRAP_AAD",
+    "OpenBaoProvider",
+    "map_error",
+    "parse_version",
+]
 
 
 def _cargar_token(token_path: Path) -> tuple[str, tuple[int, int, int]]:
@@ -202,9 +217,10 @@ class OpenBaoProvider:
         """Solo para la suite de contrato: el bus verifica con la clave pública (S6-D62, D81)."""
         if signature.startswith(b"vault:"):
             return await self._verificar(key_ref, data, a_texto(signature))
-        if len(signature) != ED25519_SIGNATURE_LEN:
-            return False
-        version = (await self.key_info(key_ref)).version
+        info = await self.key_info(key_ref)
+        if len(signature) != _SIGNATURE_LEN.get(info.algorithm):
+            return False  # el largo depende del algoritmo de la llave (S10-G1)
+        version = info.version
         for n in range(version, 0, -1):
             if await self._verificar(key_ref, data, f"vault:v{n}:{b64(signature)}"):
                 return True
@@ -229,12 +245,15 @@ class OpenBaoProvider:
     async def key_info(self, key_ref: str) -> KeyInfo:
         return info(key_ref, await self._llamar("GET", ruta("keys", key_ref)))
 
-    def sign_key_ref(self) -> str:
-        return SIGN_KEY
+    def sign_key_ref(self, data_class: str) -> str:
+        return sign_keys.spec_for(data_class).transit_key
 
-    async def sign_public_key(self) -> str:
-        """Base64 de la pública Ed25519 de la última versión de `apex-sign-audit` (S6-D81)."""
-        publica = (await self.key_info(SIGN_KEY)).public_key
+    async def sign_public_key(self, key_ref: str) -> str:
+        """Base64 de la pública de la última versión de una llave de firma de Transit
+        (`apex-sign-audit` Ed25519 de 32 bytes, `apex-sign-backup` ML-DSA-65 de 1.952; S6-D81,
+        S10-G1). Una referencia que no es de firma se rechaza sin consultar nada."""
+        sign_keys.spec_for_ref(key_ref)
+        publica = (await self.key_info(key_ref)).public_key
         if publica is None:
             raise CryptoError("unwrap_failed", "el custodio no devolvió la clave pública")
         return publica

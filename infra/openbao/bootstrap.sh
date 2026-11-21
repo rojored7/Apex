@@ -12,12 +12,14 @@
 # inicializado y desellado no hace nada; si el volumen está vacío ABORTA (restaurar un snapshot).
 # --first-install: volumen vacío. Pide escribir INICIALIZAR, inicializa 5 llaves con umbral 3,
 #   MUESTRA LAS 5 LLAVES SOLO POR LA TERMINAL, UNA VEZ (nunca a un archivo, nunca al log), desella
-#   con tres, habilita transit, crea apex-kek y apex-sign-audit, escribe las políticas, emite los
+#   con tres, habilita transit, crea apex-kek, apex-sign-audit y apex-sign-backup, escribe las políticas, emite los
 #   tokens y revoca la raíz.
 # --reissue-tokens: reemite los tokens (rotación cada 90 días o tras un incidente). Pide tres
 #   llaves de desello para generar una raíz temporal, que se revoca al terminar. Primero
 #   REAPLICA las cuatro políticas (apex-api, apex-worker, apex-tools y apex-backup-snapshot) desde /policies:
-#   una instalación existente recibe así las de v0.3 (firma y verificación de apex-sign-audit).
+#   una instalación existente recibe así las de v0.3 (firma y verificación de apex-sign-audit) y las
+#   de v0.7 (apex-sign-backup); con la raíz temporal crea además las llaves de Transit que falten
+#   (apex-sign-backup, S10-G1). CAMBIA TODOS los tokens: hay que recrear api, worker y tools.
 #   Después emite los tokens nuevos y revoca los anteriores de apex-api, apex-worker, apex-tools y
 #   apex-backup.
 #
@@ -118,6 +120,23 @@ decodificar_raiz() {
   done
 }
 
+# S10-G1 (S10-D55, L-11): llaves de Transit, idempotente: crea la que falte y nunca toca la que existe.
+# Todas son no exportables y sin respaldo en claro (la llave nunca sale de OpenBao).
+#   apex-kek: AES-256-GCM (envoltura de las DEK).
+#   apex-sign-audit: Ed25519 para la firma de auditoría (v0.3).
+#   apex-sign-backup: ML-DSA-65 (`mldsa-65`, S10-D78) para la firma de los manifiestos de respaldo.
+asegurar_llaves_transit() {
+  for PAR in apex-kek:aes256-gcm96 apex-sign-audit:ed25519 apex-sign-backup:mldsa-65; do
+    NOMBRE_LLAVE="${PAR%%:*}"; TIPO_LLAVE="${PAR##*:}"
+    if bao read "transit/keys/$NOMBRE_LLAVE" > /dev/null 2>&1; then
+      info "llave $NOMBRE_LLAVE ya existe"
+    else
+      bao write -f "transit/keys/$NOMBRE_LLAVE" type="$TIPO_LLAVE" exportable=false allow_plaintext_backup=false > /dev/null
+      info "llave $NOMBRE_LLAVE ($TIPO_LLAVE) creada: exportable=false, allow_plaintext_backup=false"
+    fi
+  done
+}
+
 # --- 1. estado --------------------------------------------------------------------------------
 esperar_api
 INICIALIZADO="$(estado initialized)"
@@ -170,11 +189,8 @@ if [ "$MODE" = first ]; then
   fi
 
   bao secrets enable transit > /dev/null
-  # apex-kek: AES-256-GCM, no exportable y sin respaldo en claro (la llave nunca sale de OpenBao).
-  bao write -f transit/keys/apex-kek type=aes256-gcm96 exportable=false allow_plaintext_backup=false > /dev/null
-  # apex-sign-audit: Ed25519 para la firma de auditoría (v0.3).
-  bao write -f transit/keys/apex-sign-audit type=ed25519 exportable=false allow_plaintext_backup=false > /dev/null
-  info "transit habilitado; apex-kek y apex-sign-audit creadas"
+  asegurar_llaves_transit
+  info "transit habilitado; apex-kek, apex-sign-audit y apex-sign-backup creadas"
 fi
 
 # --- 3. reemisión de tokens: raíz temporal con tres llaves -------------------------------------
@@ -217,6 +233,8 @@ if [ "$MODE" = reissue ] || [ "$MODE" = normal ]; then
   TOKEN_DECODIFICADO=""
   OTP=""
   ENCODED=""
+  # S10-G1: una instalación existente recibe aquí la llave de firma de respaldos (L-11).
+  asegurar_llaves_transit
 fi
 
 # --- 4. políticas ------------------------------------------------------------------------------

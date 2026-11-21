@@ -120,3 +120,129 @@ def test_el_proveedor_no_expone_la_kek(proveedor: LocalFileProvider, tmp_path: P
     publicos = [n for n in dir(proveedor) if not n.startswith("_")]
     assert not any("kek" in n.lower() for n in publicos)
     assert kek.hex() not in repr(proveedor) and kek not in repr(proveedor).encode()
+
+
+# Segunda llave de firma: ML-DSA-65 en `sign/` (S10-G1; S10-D55, M-12, L-12) -----------------------
+
+
+@pytest.fixture
+def con_mldsa(tmp_path: Path) -> tuple[LocalFileProvider, Path]:
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    return LocalFileProvider(rutas.kek, rutas.signing_key, mldsa_key_path=rutas.mldsa_key), (
+        rutas.mldsa_key
+    )
+
+
+async def test_la_semilla_mldsa_vive_en_sign_y_difiere_de_la_de_ed25519(tmp_path: Path) -> None:
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+
+    assert rutas.mldsa_key == tmp_path / "keys" / "sign" / "sign-mldsa65.key"
+    assert len(rutas.mldsa_key.read_bytes()) == 32
+    assert rutas.mldsa_key.read_bytes() != rutas.signing_key.read_bytes()  # L-12
+
+
+async def test_ml_dsa_65_firma_3309_y_verifica(con_mldsa: tuple[LocalFileProvider, Path]) -> None:
+    proveedor, _ = con_mldsa
+    referencia = proveedor.sign_key_ref("backup.signature")
+
+    firma = await proveedor.sign(referencia, b"manifiesto")
+
+    assert referencia == "local:sign-mldsa65" and len(firma) == 3309
+    assert await proveedor.verify(referencia, b"manifiesto", firma) is True
+    assert await proveedor.verify(referencia, b"otro", firma) is False
+    info = await proveedor.key_info(referencia)
+    assert (info.algorithm, info.key_ref) == ("ML-DSA-65", referencia)
+    assert info.public_key == await proveedor.sign_public_key(referencia)
+
+
+async def test_la_firma_ed25519_no_se_acepta_como_ml_dsa_ni_al_reves(
+    con_mldsa: tuple[LocalFileProvider, Path],
+) -> None:
+    proveedor, _ = con_mldsa
+    ed, ml = SIGNING_KEY_REF, "local:sign-mldsa65"
+    firma_ed, firma_ml = await proveedor.sign(ed, b"d"), await proveedor.sign(ml, b"d")
+
+    assert await proveedor.verify(ml, b"d", firma_ed) is False
+    assert await proveedor.verify(ed, b"d", firma_ml) is False
+
+
+async def test_sin_el_archivo_mldsa_firmar_da_key_missing(tmp_path: Path) -> None:
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    rutas.mldsa_key.unlink()
+    proveedor = LocalFileProvider(rutas.kek, rutas.signing_key, mldsa_key_path=rutas.mldsa_key)
+
+    with pytest.raises(CryptoError) as error:
+        await proveedor.sign("local:sign-mldsa65", b"d")
+    with pytest.raises(CryptoError) as error_publica:
+        await proveedor.sign_public_key("local:sign-mldsa65")
+
+    assert (error.value.code, error_publica.value.code) == ("key_missing", "key_missing")
+    assert await proveedor.sign(SIGNING_KEY_REF, b"d")  # la de auditoría sigue sirviendo
+
+
+async def test_sin_ruta_de_firma_no_abre_la_semilla_mldsa(tmp_path: Path) -> None:
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    proveedor = LocalFileProvider(rutas.kek, None, mldsa_key_path=rutas.mldsa_key)
+
+    with pytest.raises(CryptoError) as error:
+        await proveedor.sign("local:sign-mldsa65", b"d")
+
+    assert error.value.code == "sign_unavailable"
+
+
+async def test_una_semilla_mldsa_con_permisos_abiertos_se_rechaza(tmp_path: Path) -> None:
+    if os.name == "nt":
+        pytest.skip("NTFS no conserva el modo POSIX")
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    rutas.mldsa_key.chmod(0o644)
+
+    with pytest.raises(CryptoError) as error:
+        LocalFileProvider(rutas.kek, rutas.signing_key, mldsa_key_path=rutas.mldsa_key)
+
+    assert error.value.code == "kek_insecure_permissions"
+
+
+async def test_una_semilla_mldsa_de_tamano_incorrecto_se_rechaza(tmp_path: Path) -> None:
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    rutas.mldsa_key.write_bytes(b"corta")
+
+    with pytest.raises(CryptoError) as error:
+        LocalFileProvider(rutas.kek, rutas.signing_key, mldsa_key_path=rutas.mldsa_key)
+
+    assert error.value.code == "kek_invalid"
+
+
+async def test_la_ruta_mldsa_de_la_fabrica_es_fija_y_no_sale_de_la_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.crypto import exposure, sign_keys
+
+    raiz = tmp_path / "volumen"
+    monkeypatch.setattr(exposure, "KEYS_ROOT", raiz)
+
+    assert sign_keys.mldsa_key_path() == raiz / "sign" / "sign-mldsa65.key"
+
+
+async def test_una_semilla_mldsa_que_es_enlace_simbolico_se_rechaza(tmp_path: Path) -> None:
+    rutas = key_paths_in(tmp_path / "keys")
+    init_keys_files(rutas)
+    real = tmp_path / "otra.key"
+    real.write_bytes(rutas.mldsa_key.read_bytes())
+    real.chmod(0o600)
+    rutas.mldsa_key.unlink()
+    try:
+        rutas.mldsa_key.symlink_to(real)
+    except OSError:
+        pytest.skip("sin permiso para crear enlaces simbólicos")
+
+    with pytest.raises(CryptoError) as error:
+        LocalFileProvider(rutas.kek, rutas.signing_key, mldsa_key_path=rutas.mldsa_key)
+
+    assert error.value.code == "kek_invalid"
+    assert str(tmp_path) not in str(error.value)  # el error no lleva rutas

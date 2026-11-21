@@ -3,6 +3,7 @@
 # unwrap + wrap; S5-D191). La ruta `config` solo admite `min_decryption_version`. Sin delete, sin
 # trim, sin sys/.
 # v0.3 (S6-D6, D41, M-2c): firma, verifica y lee apex-sign-audit; no la rota ni la configura.
+# S10-G1 (S10-D55): lo mismo con apex-sign-backup (ML-DSA-65); el api no la nombra (L-11).
 path "transit/encrypt/apex-kek" {
   capabilities = ["update"]
 }
@@ -35,6 +36,18 @@ path "transit/sign/apex-sign-audit" {
 }
 
 path "transit/verify/apex-sign-audit" {
+  capabilities = ["update"]
+}
+
+path "transit/keys/apex-sign-backup" {
+  capabilities = ["read"]
+}
+
+path "transit/sign/apex-sign-backup" {
+  capabilities = ["update"]
+}
+
+path "transit/verify/apex-sign-backup" {
   capabilities = ["update"]
 }
 

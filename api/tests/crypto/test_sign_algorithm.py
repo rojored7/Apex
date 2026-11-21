@@ -7,7 +7,8 @@ Parametrizado por `tipo` (`local`, `fake_transit`, `openbao_real` con el marcado
 - `bus.verify` verifica con `crypto_keys.public_key` de la fila, en proceso: NO llama al proveedor
   (con el custodio sellado también verifica) y acepta llaves `decrypt_only` y `retired`;
 - `KeyInfo.algorithm` y `KeyInfo.public_key`; `sign_public_key()` coincide con la derivada de la
-  llave real; `verify_ed25519` con una pública ajena da falso; `ML-DSA-65` da `unsupported`;
+  llave real; `verify_ed25519` con una pública ajena da falso; `ML-DSA-65` en `audit.signature`
+  da `unsupported`;
 - `ensure_keys` nunca crea filas `sign` (D72); `load_all(classes=...)` no hace `unwrap`; dos filas
   `active` de `(sign, audit.signature)` violan el índice único parcial (M-2e).
 Rojo: `sign_key_ref`, `sign_public_key` y `verify_ed25519` son stubs; `LoadedKey.algorithm` y
@@ -23,6 +24,7 @@ from typing import Any
 import pytest
 from cryptography.hazmat.primitives import serialization  # noqa: TID251
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: TID251
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey  # noqa: TID251
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,7 +38,12 @@ from app.core.crypto.keyring import Keyring
 from app.core.crypto.local_provider import LocalFileProvider
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.openbao_provider import SIGN_KEY
-from app.core.crypto.signature import format_signature, verify_ed25519
+from app.core.crypto.signature import (
+    format_signature,
+    verify_ed25519,
+    verify_mldsa65,
+    verify_signature,
+)
 from tests.crypto.conftest import CLASE_FIRMA, fila_sign
 from tests.factories.fake_provider import ProveedorControlable
 from tests.factories.fake_transit import FakeTransit
@@ -83,7 +90,7 @@ async def test_la_fila_guarda_la_referencia_del_proveedor_no_material(
 ) -> None:
     _, fila = bus_firma
 
-    assert proveedor.sign_key_ref() == REFERENCIA[tipo]
+    assert proveedor.sign_key_ref(CLASE_FIRMA) == REFERENCIA[tipo]
     assert fila.wrapped_material == REFERENCIA[tipo].encode("ascii")
     assert fila.provider == proveedor.name
 
@@ -194,18 +201,180 @@ async def test_una_clave_publica_alterada_en_la_fila_no_verifica(
     assert await bus.verify(CLASE_FIRMA, PAYLOAD, firma) is False
 
 
-async def test_ml_dsa_65_no_se_verifica_en_v03(bus_firma: Any, sin_llaves: AsyncSession) -> None:
-    """EP-26: un `algorithm = ML-DSA-65` en la fila da `unsupported`, no un falso silencioso."""
+async def test_ml_dsa_65_en_una_fila_de_auditoria_es_unsupported(
+    bus_firma: Any, sin_llaves: AsyncSession
+) -> None:
+    """Algoritmo cruzado (S10-G1): `audit.signature` solo admite Ed25519; un `ML-DSA-65` en su
+    fila da `unsupported`, no un falso silencioso."""
     keyring, fila = bus_firma
     llave = keyring.get(fila.id)
     assert llave is not None
     llave.algorithm = "ML-DSA-65"
-    firma = format_signature(fila.id, "ML-DSA-65", b"\x00" * 64)
+    firma = format_signature(fila.id, "ML-DSA-65", b"\x00" * 3309)
 
     with pytest.raises(CryptoError) as error:
         await bus.verify(CLASE_FIRMA, PAYLOAD, firma)
 
     assert error.value.code == "unsupported"
+
+
+# ML-DSA-65 en `backup.signature` (S10-G1; S10-D55) -----------------------------------------------
+
+CLASE_BACKUP = "backup.signature"
+REFERENCIA_BACKUP = {"local": "local:sign-mldsa65", "fake_transit": "apex-sign-backup"}
+
+
+@pytest.fixture
+async def bus_backup(sin_llaves: AsyncSession, proveedor: Any) -> Any:
+    with actor_scope(SYSTEM_USER_ID):
+        keyring = await ensure_keys(sin_llaves, proveedor, lambda _n: proveedor)
+        fila = await fila_sign(sin_llaves, proveedor, CLASE_BACKUP)
+        await keyring.load_all(sin_llaves, lambda _n: proveedor)
+        yield keyring, fila
+
+
+async def test_backup_firma_con_ml_dsa_65_y_verifica_en_proceso(bus_backup: Any, tipo: str) -> None:
+    _, fila = bus_backup
+
+    firma = await bus.sign(CLASE_BACKUP, PAYLOAD)
+
+    partes = firma.split(".")
+    assert fila.algorithm == "ML-DSA-65" and partes[2] == "ML-DSA-65"
+    assert bytes(fila.wrapped_material).decode() == REFERENCIA_BACKUP[tipo]
+    assert len(base64.b64decode(fila.public_key, validate=True)) == 1952
+    assert await bus.verify(CLASE_BACKUP, PAYLOAD, firma) is True
+    assert await bus.verify(CLASE_BACKUP, PAYLOAD + b"x", firma) is False
+
+
+async def test_backup_verify_no_llama_al_proveedor(
+    bus_backup: Any, proveedor: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    firma = await bus.sign(CLASE_BACKUP, PAYLOAD)
+
+    async def prohibido(*_a: Any, **_k: Any) -> bool:
+        raise AssertionError("bus.verify no debe llamar al proveedor")
+
+    monkeypatch.setattr(proveedor, "verify", prohibido)
+
+    assert await bus.verify(CLASE_BACKUP, PAYLOAD, firma) is True
+
+
+async def test_la_firma_de_una_clase_no_verifica_en_la_otra(
+    sin_llaves: AsyncSession, proveedor: Any
+) -> None:
+    """Algoritmo y clase cruzados: la firma Ed25519 de auditoría no sirve para respaldos."""
+    with actor_scope(SYSTEM_USER_ID):
+        keyring = await ensure_keys(sin_llaves, proveedor, lambda _n: proveedor)
+        await fila_sign(sin_llaves, proveedor)
+        await fila_sign(sin_llaves, proveedor, CLASE_BACKUP)
+        await keyring.load_all(sin_llaves, lambda _n: proveedor)
+        de_auditoria = await bus.sign(CLASE_FIRMA, PAYLOAD)
+        de_respaldo = await bus.sign(CLASE_BACKUP, PAYLOAD)
+
+        with pytest.raises(CryptoError) as error_a:
+            await bus.verify(CLASE_BACKUP, PAYLOAD, de_auditoria)
+        with pytest.raises(CryptoError) as error_b:
+            await bus.verify(CLASE_FIRMA, PAYLOAD, de_respaldo)
+
+    assert (error_a.value.code, error_b.value.code) == ("key_missing", "key_missing")
+
+
+async def test_una_etiqueta_ed25519_sobre_una_llave_ml_dsa_es_unsupported(bus_backup: Any) -> None:
+    _, fila = bus_backup
+    firma = format_signature(fila.id, "Ed25519", b"\x00" * 64)
+
+    with pytest.raises(CryptoError) as error:
+        await bus.verify(CLASE_BACKUP, PAYLOAD, firma)
+
+    assert error.value.code == "unsupported"
+
+
+def _b64_mldsa(privada: MLDSA65PrivateKey) -> str:
+    return base64.b64encode(privada.public_key().public_bytes_raw()).decode("ascii")
+
+
+async def test_backup_con_una_clave_publica_ajena_no_verifica(bus_backup: Any) -> None:
+    keyring, fila = bus_backup
+    firma = await bus.sign(CLASE_BACKUP, PAYLOAD)
+    llave = keyring.get(fila.id)
+    assert llave is not None
+    llave.public_key = _b64_mldsa(MLDSA65PrivateKey.generate())
+
+    assert await bus.verify(CLASE_BACKUP, PAYLOAD, firma) is False
+
+
+@pytest.mark.parametrize(
+    "referencia",
+    [b"local:sign-ed25519", b"apex-sign-audit", b"apex-sign-backup/../x", b"apex-kek", b""],
+    ids=["la_de_auditoria_local", "la_de_auditoria_transit", "ruta", "la_kek", "vacia"],
+)
+async def test_backup_con_la_referencia_de_otra_clase_es_bad_key_ref(
+    sin_llaves: AsyncSession, proveedor_local: LocalFileProvider, referencia: bytes
+) -> None:
+    with actor_scope(SYSTEM_USER_ID):
+        keyring = await ensure_keys(sin_llaves, proveedor_local, lambda _n: proveedor_local)
+        sin_llaves.add(
+            CryptoKey(
+                purpose="sign",
+                data_class=CLASE_BACKUP,
+                algorithm="ML-DSA-65",
+                provider="local",
+                version=1,
+                state="active",
+                wrapped_material=referencia,
+                public_key=await proveedor_local.sign_public_key("local:sign-mldsa65"),
+                created_by=SYSTEM_USER_ID,
+            )
+        )
+        await sin_llaves.flush()
+
+        with pytest.raises(CryptoError) as error:
+            await keyring.load_all(sin_llaves, lambda _n: proveedor_local)
+            await bus.sign(CLASE_BACKUP, PAYLOAD)
+
+    assert error.value.code == "bad_key_ref"
+
+
+async def test_backup_no_firma_si_la_publica_de_la_fila_no_es_la_del_proveedor(
+    bus_backup: Any,
+) -> None:
+    """Autoverificación con la pública de la FILA (H1): con otra pública no se entrega la firma."""
+    keyring, fila = bus_backup
+    llave = keyring.get(fila.id)
+    assert llave is not None
+    llave.public_key = _b64_mldsa(MLDSA65PrivateKey.generate())
+
+    with pytest.raises(CryptoError) as error:
+        await bus.sign(CLASE_BACKUP, PAYLOAD)
+
+    assert error.value.code == "signature_unverifiable"
+
+
+# verify_mldsa65 / verify_signature ---------------------------------------------------------------
+
+
+def test_verify_mldsa65_acepta_la_firma_y_rechaza_datos_clave_o_largo_ajenos() -> None:
+    privada, ajena = MLDSA65PrivateKey.generate(), MLDSA65PrivateKey.generate()
+    firma = privada.sign(PAYLOAD)
+
+    assert verify_mldsa65(_b64_mldsa(privada), PAYLOAD, firma) is True
+    assert verify_mldsa65(_b64_mldsa(privada), PAYLOAD + b"x", firma) is False
+    assert verify_mldsa65(_b64_mldsa(ajena), PAYLOAD, firma) is False
+    assert verify_mldsa65(_b64_mldsa(privada), PAYLOAD, firma[:-1] + b"\x00") is False
+    assert verify_mldsa65(_b64_mldsa(privada), PAYLOAD, b"corta") is False
+    assert verify_mldsa65("no-es-base64!", PAYLOAD, firma) is False
+    assert verify_mldsa65(base64.b64encode(b"x" * 32).decode(), PAYLOAD, firma) is False
+
+
+def test_verify_signature_despacha_por_algoritmo_y_no_cruza() -> None:
+    ed, ml = Ed25519PrivateKey.generate(), MLDSA65PrivateKey.generate()
+    firma_ed, firma_ml = ed.sign(PAYLOAD), ml.sign(PAYLOAD)
+
+    assert verify_signature("Ed25519", _b64_raw(ed), PAYLOAD, firma_ed) is True
+    assert verify_signature("ML-DSA-65", _b64_mldsa(ml), PAYLOAD, firma_ml) is True
+    assert verify_signature("ML-DSA-65", _b64_raw(ed), PAYLOAD, firma_ed) is False
+    assert verify_signature("Ed25519", _b64_mldsa(ml), PAYLOAD, firma_ml) is False
+    assert verify_signature("RSA", _b64_raw(ed), PAYLOAD, firma_ed) is False
 
 
 # verify_ed25519 ---------------------------------------------------------------------------------
@@ -226,12 +395,12 @@ def test_verify_ed25519_acepta_la_firma_y_rechaza_datos_o_clave_ajenos() -> None
 
 
 async def test_key_info_de_la_llave_de_firma_trae_algoritmo_y_clave_publica(proveedor: Any) -> None:
-    info = await proveedor.key_info(proveedor.sign_key_ref())
+    info = await proveedor.key_info(proveedor.sign_key_ref(CLASE_FIRMA))
 
     assert info.algorithm == "Ed25519"  # Transit dice `ed25519`; el puerto normaliza (D81)
     assert info.public_key is not None
     assert len(base64.b64decode(info.public_key, validate=True)) == 32
-    assert info.public_key == await proveedor.sign_public_key()
+    assert info.public_key == await proveedor.sign_public_key(proveedor.sign_key_ref(CLASE_FIRMA))
 
 
 async def test_sign_public_key_local_coincide_con_la_derivada_del_archivo(
@@ -241,8 +410,8 @@ async def test_sign_public_key_local_coincide_con_la_derivada_del_archivo(
 
     esperada = _b64_raw(Ed25519PrivateKey.from_private_bytes(semilla))
 
-    assert await proveedor_local.sign_public_key() == esperada
-    assert proveedor_local.sign_key_ref() == "local:sign-ed25519"
+    assert await proveedor_local.sign_public_key("local:sign-ed25519") == esperada
+    assert proveedor_local.sign_key_ref(CLASE_FIRMA) == "local:sign-ed25519"
 
 
 async def test_sign_public_key_de_transit_coincide_con_key_info_y_con_la_llave_del_fake(
@@ -250,10 +419,10 @@ async def test_sign_public_key_de_transit_coincide_con_key_info_y_con_la_llave_d
 ) -> None:
     privada = fake_transit._material[SIGN_KEY][0]
 
-    publica = await openbao_fake.sign_public_key()
+    publica = await openbao_fake.sign_public_key(SIGN_KEY)
 
     assert publica == (await openbao_fake.key_info(SIGN_KEY)).public_key == _b64_raw(privada)
-    assert openbao_fake.sign_key_ref() == SIGN_KEY
+    assert openbao_fake.sign_key_ref(CLASE_FIRMA) == SIGN_KEY
 
 
 async def test_key_info_de_un_tipo_de_firma_no_soportado_es_unsupported(

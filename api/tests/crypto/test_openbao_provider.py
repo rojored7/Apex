@@ -486,3 +486,91 @@ async def test_status_tras_un_error_reciente_vuelve_a_sondear(
     fake_transit.revoke_token()
     await _error_de(openbao_fake.wrap(DEK))
     assert await openbao_fake.status() == "unreachable"
+
+
+# `apex-sign-backup`: llave Transit `mldsa-65` (S10-G1; S10-D55, S10-D78) --------------------------
+
+
+def _proveedor(fake: FakeTransit, token_file: Path) -> OpenBaoProvider:
+    return OpenBaoProvider(ADDR_FAKE, token_file, timeout_s=2.0, client=fake.cliente())
+
+
+async def test_key_info_de_mldsa_65_normaliza_el_algoritmo_y_la_publica(
+    fake_transit: FakeTransit, token_file: Path
+) -> None:
+    import base64
+
+    proveedor = _proveedor(fake_transit, token_file)
+
+    info = await proveedor.key_info("apex-sign-backup")
+
+    assert (info.algorithm, info.provider, info.version) == ("ML-DSA-65", "openbao", 1)
+    assert info.public_key is not None
+    assert len(base64.b64decode(info.public_key, validate=True)) == 1952
+
+
+async def test_sign_de_mldsa_65_devuelve_la_firma_cruda_de_3309_bytes(
+    fake_transit: FakeTransit, token_file: Path
+) -> None:
+    proveedor = _proveedor(fake_transit, token_file)
+
+    firma = await proveedor.sign("apex-sign-backup", b"manifiesto")
+
+    assert len(firma) == 3309
+    llamada = fake_transit.llamadas("/sign/apex-sign-backup")[0]
+    assert set(llamada.body) == {"input"}  # sin prehash, contexto ni algoritmo (S10-D78)
+
+
+async def test_verify_de_mldsa_65_por_transit_acepta_la_cruda_y_la_vault(
+    fake_transit: FakeTransit, token_file: Path
+) -> None:
+    proveedor = _proveedor(fake_transit, token_file)
+    firma = await proveedor.sign("apex-sign-backup", b"manifiesto")
+
+    assert await proveedor.verify("apex-sign-backup", b"manifiesto", firma) is True
+    assert await proveedor.verify("apex-sign-backup", b"otro", firma) is False
+    assert await proveedor.verify("apex-sign-backup", b"manifiesto", b"x" * 64) is False  # largo
+    assert await proveedor.verify("apex-sign-backup", b"manifiesto", b"x" * 3309) is False
+
+
+async def test_verify_de_ed25519_sigue_exigiendo_64_bytes(
+    fake_transit: FakeTransit, token_file: Path
+) -> None:
+    proveedor = _proveedor(fake_transit, token_file)
+    firma = await proveedor.sign("apex-sign-audit", b"datos")
+
+    assert len(firma) == 64
+    assert await proveedor.verify("apex-sign-audit", b"datos", firma) is True
+    assert await proveedor.verify("apex-sign-audit", b"datos", b"x" * 3309) is False
+
+
+async def test_sign_key_ref_y_sign_public_key_por_clase(
+    fake_transit: FakeTransit, token_file: Path
+) -> None:
+    proveedor = _proveedor(fake_transit, token_file)
+
+    assert proveedor.sign_key_ref("audit.signature") == "apex-sign-audit"
+    assert proveedor.sign_key_ref("backup.signature") == "apex-sign-backup"
+    publica = await proveedor.sign_public_key("apex-sign-backup")
+    assert publica == (await proveedor.key_info("apex-sign-backup")).public_key
+    assert publica != await proveedor.sign_public_key("apex-sign-audit")
+
+
+async def test_sign_public_key_con_una_referencia_que_no_es_de_firma_falla(
+    fake_transit: FakeTransit, token_file: Path
+) -> None:
+    proveedor = _proveedor(fake_transit, token_file)
+
+    error = await _error_de(proveedor.sign_public_key("apex-kek"))
+
+    assert error.code == "key_missing"
+    assert fake_transit.llamadas("/keys/apex-kek") == []  # ni siquiera se consulta
+
+
+async def test_la_llave_de_backup_ausente_en_transit_es_key_missing(token_file: Path) -> None:
+    fake = FakeTransit(llaves={"apex-kek": "aes256-gcm96", "apex-sign-audit": "ed25519"})
+    proveedor = _proveedor(fake, token_file)
+
+    error = await _error_de(proveedor.sign("apex-sign-backup", b"d"))
+
+    assert error.code == "key_missing"

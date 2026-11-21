@@ -92,7 +92,9 @@ async def test_crea_la_fila_sign_con_la_referencia_local_y_la_publica_del_provee
     assert (llave.data_class, llave.version, llave.state) == ("audit.signature", 1, "active")
     assert (llave.algorithm, llave.provider) == ("Ed25519", "local")
     assert bytes(llave.wrapped_material) == b"local:sign-ed25519"
-    assert llave.public_key == await proveedor_local.sign_public_key()
+    assert llave.public_key == await proveedor_local.sign_public_key(
+        proveedor_local.sign_key_ref("audit.signature")
+    )
     assert "local" in resultado.output and "Ed25519" in resultado.output
 
 
@@ -110,7 +112,9 @@ async def test_con_openbao_la_referencia_es_apex_sign_audit_y_la_publica_sale_de
     (llave,) = await llaves_sign(custodia.fabrica)
     assert (llave.provider, llave.algorithm) == ("openbao", "Ed25519")
     assert bytes(llave.wrapped_material) == b"apex-sign-audit"
-    assert llave.public_key == await custodia.openbao.sign_public_key()
+    assert llave.public_key == await custodia.openbao.sign_public_key(
+        custodia.openbao.sign_key_ref("audit.signature")
+    )
     assert "openbao" in resultado.output
 
 
@@ -193,7 +197,9 @@ async def test_completa_la_clave_publica_de_una_fila_sign_huerfana_y_lo_audita(
     assert resultado.exit_code == 0, resultado.output
     (llave,) = await llaves_sign(sin_fila_sign)
     assert llave.id == huerfana.id
-    assert llave.public_key == await proveedor_local.sign_public_key()
+    assert llave.public_key == await proveedor_local.sign_public_key(
+        proveedor_local.sign_key_ref("audit.signature")
+    )
     (cambio,) = [f for f in await _auditoria(sin_fila_sign, "update") if f.record_id == llave.id]
     assert cambio.user_id == admin.id and "wrapped_material" not in (cambio.after or {})
     segunda = _crear(settings_prueba, monkeypatch, "audit.signature", "--as", admin.email)
@@ -377,3 +383,216 @@ async def test_attachment_sensitive_en_produccion_sin_as_sale_2_y_no_crea_filas(
     assert resultado.exit_code == 2
     assert "--as <correo> es obligatorio con ENV=production" in resultado.output
     assert await _filas_de(sin_fila_sign, ADJUNTOS) == []
+
+
+# `backup.signature`: ML-DSA-65 y autoverificación (S10-G1; S10-D55, L-12) -------------------------
+
+FIJO_NO_INTEROPERA = (
+    "Transit no interopera con ML-DSA-65 (la llave no existe o su firma no verifica en proceso); "
+    "si el custodio no admite ML-DSA-65, cree antes apex-sign-backup como ed25519 y repita con "
+    "--algorithm Ed25519"
+)
+FIJO_LOCAL_SOLO_MLDSA = "con el proveedor local backup.signature siempre es ML-DSA-65"
+FIJO_ALGORITMO = "algoritmo de firma no admitido para esta clase"
+
+
+@pytest.fixture
+def raiz_de_llaves(claves_prueba: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """La raíz fija del volumen `keys` (M-12) apunta a las llaves de la prueba."""
+    from app.core.crypto import exposure
+
+    monkeypatch.setattr(exposure, "KEYS_ROOT", claves_prueba)
+    return claves_prueba
+
+
+def _de_clase(filas: list[CryptoKey], clase: str) -> list[CryptoKey]:
+    return [f for f in filas if f.data_class == clase]
+
+
+async def test_backup_signature_local_crea_la_fila_ml_dsa_65_con_la_publica_de_1952_bytes(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    proveedor_local: LocalFileProvider,
+    raiz_de_llaves: Any,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import base64
+
+    resultado = _crear(settings_prueba, monkeypatch, "backup.signature", "--as", admin.email)
+
+    assert resultado.exit_code == 0, resultado.output
+    (llave,) = _de_clase(await llaves_sign(sin_fila_sign), "backup.signature")
+    assert (llave.algorithm, llave.provider, llave.state) == ("ML-DSA-65", "local", "active")
+    assert bytes(llave.wrapped_material) == b"local:sign-mldsa65"
+    assert len(base64.b64decode(llave.public_key or "", validate=True)) == 1952
+    assert llave.public_key == await proveedor_local.sign_public_key("local:sign-mldsa65")
+    assert "ML-DSA-65" in resultado.output
+    assert _de_clase(await llaves_sign(sin_fila_sign), "audit.signature") == []
+
+
+async def test_backup_signature_es_idempotente_y_no_toca_la_de_auditoria(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    raiz_de_llaves: Any,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _crear(settings_prueba, monkeypatch, "audit.signature", "--as", admin.email)
+    _crear(settings_prueba, monkeypatch, "backup.signature", "--as", admin.email)
+
+    segunda = _crear(settings_prueba, monkeypatch, "backup.signature", "--as", admin.email)
+
+    assert segunda.exit_code == 0 and "ya existe" in segunda.output
+    filas = await llaves_sign(sin_fila_sign)
+    assert sorted((f.data_class, f.algorithm) for f in filas) == [
+        ("audit.signature", "Ed25519"),
+        ("backup.signature", "ML-DSA-65"),
+    ]
+
+
+async def test_backup_signature_local_con_ed25519_explicito_se_rechaza(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    raiz_de_llaves: Any,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    resultado = _crear(
+        settings_prueba, monkeypatch, "backup.signature", "--algorithm", "Ed25519",
+        "--as", admin.email,
+    )  # fmt: skip
+
+    assert resultado.exit_code == 2
+    assert FIJO_LOCAL_SOLO_MLDSA in resultado.output
+    assert await llaves_sign(sin_fila_sign) == []
+
+
+@pytest.mark.parametrize(
+    ("clase", "algoritmo"),
+    [("audit.signature", "ML-DSA-65"), ("backup.signature", "RSA")],
+)
+async def test_un_algoritmo_fuera_de_la_clase_se_rechaza_antes_de_tocar_nada(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clase: str,
+    algoritmo: str,
+) -> None:
+    resultado = _crear(
+        settings_prueba, monkeypatch, clase, "--algorithm", algoritmo, "--as", admin.email
+    )
+
+    assert resultado.exit_code == 2
+    assert FIJO_ALGORITMO in resultado.output
+    assert await llaves_sign(sin_fila_sign) == []
+
+
+async def test_backup_signature_local_sin_el_archivo_mldsa_se_rechaza_sin_crear_la_fila(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    raiz_de_llaves: Any,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.crypto.sign_keys import mldsa_key_path
+
+    mldsa_key_path().unlink()
+
+    resultado = _crear(settings_prueba, monkeypatch, "backup.signature", "--as", admin.email)
+
+    assert resultado.exit_code == 2
+    assert "key_missing" in resultado.output
+    assert await llaves_sign(sin_fila_sign) == []
+
+
+async def test_backup_signature_con_openbao_crea_la_fila_mldsa_y_se_autoverifica(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ajustes = settings_custodia.model_copy(update={"CRYPTO_PROVIDER": "openbao"})
+
+    resultado = _crear(ajustes, monkeypatch, "backup.signature", "--as", admin.email)
+
+    assert resultado.exit_code == 0, resultado.output
+    (llave,) = _de_clase(await llaves_sign(custodia.fabrica), "backup.signature")
+    assert (llave.provider, llave.algorithm) == ("openbao", "ML-DSA-65")
+    assert bytes(llave.wrapped_material) == b"apex-sign-backup"
+    assert llave.public_key == await custodia.openbao.sign_public_key("apex-sign-backup")
+    assert custodia.transit.llamadas("/sign/apex-sign-backup")  # firmó para autoverificarse
+    assert custodia.transit.llamadas("/verify/apex-sign-backup") == []  # verificó EN PROCESO
+
+
+async def test_si_transit_no_interopera_se_rechaza_con_mensaje_fijo_y_sin_fila(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    custodia.transit.interopera_mal.add("apex-sign-backup")
+    ajustes = settings_custodia.model_copy(update={"CRYPTO_PROVIDER": "openbao"})
+
+    resultado = _crear(ajustes, monkeypatch, "backup.signature", "--as", admin.email)
+
+    assert resultado.exit_code == 2
+    assert FIJO_NO_INTEROPERA in resultado.output
+    assert await llaves_sign(custodia.fabrica) == []
+    assert "vault:" not in resultado.output  # sin texto ni firma del custodio
+
+
+async def test_si_transit_no_tiene_la_llave_mldsa_se_rechaza_igual(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    del custodia.transit._material["apex-sign-backup"]
+    ajustes = settings_custodia.model_copy(update={"CRYPTO_PROVIDER": "openbao"})
+
+    resultado = _crear(ajustes, monkeypatch, "backup.signature", "--as", admin.email)
+
+    assert resultado.exit_code == 2
+    assert FIJO_NO_INTEROPERA in resultado.output
+    assert await llaves_sign(custodia.fabrica) == []
+
+
+async def test_con_openbao_ed25519_explicito_crea_la_fila_ed25519_si_la_llave_lo_es(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: TID251
+        Ed25519PrivateKey,
+    )
+
+    custodia.transit.llaves["apex-sign-backup"] = "ed25519"
+    custodia.transit._material["apex-sign-backup"] = [Ed25519PrivateKey.generate()]
+    ajustes = settings_custodia.model_copy(update={"CRYPTO_PROVIDER": "openbao"})
+
+    resultado = _crear(
+        ajustes, monkeypatch, "backup.signature", "--algorithm", "Ed25519", "--as", admin.email
+    )
+
+    assert resultado.exit_code == 0, resultado.output
+    (llave,) = _de_clase(await llaves_sign(custodia.fabrica), "backup.signature")
+    assert (llave.algorithm, llave.provider) == ("Ed25519", "openbao")
+
+
+async def test_ed25519_explicito_con_una_llave_transit_mldsa_se_rechaza(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ajustes = settings_custodia.model_copy(update={"CRYPTO_PROVIDER": "openbao"})
+
+    resultado = _crear(
+        ajustes, monkeypatch, "backup.signature", "--algorithm", "Ed25519", "--as", admin.email
+    )
+
+    assert resultado.exit_code == 2
+    assert await llaves_sign(custodia.fabrica) == []

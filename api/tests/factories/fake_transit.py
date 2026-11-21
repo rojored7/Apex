@@ -7,7 +7,9 @@
   decrypt. `rewrap` descifra con la versión indicada y cifra con la última; el modo
   `rewrap_acepta_aad` (por defecto True) NO está probado contra el OpenBao real (M-5a): solo la
   prueba `openbao_real` lo demuestra.
-- `POST /v1/transit/sign|verify/<llave>` con Ed25519 real por versión (`vault:v<n>:<b64>`).
+- `POST /v1/transit/sign|verify/<llave>` con Ed25519 o ML-DSA-65 (`type=mldsa-65`, S10-D78) real por
+  versión (`vault:v<n>:<b64>`); `interopera_mal` hace que una llave firme sobre OTRO mensaje
+  (prehash o contexto distintos), para probar el rechazo de `init-keys --data-class`.
 - `POST /v1/transit/keys/<llave>/rotate`, `GET /v1/transit/keys/<llave>`.
 - `GET /v1/sys/seal-status` (sin token), `GET /v1/sys/health`, `POST /v1/auth/token/renew-self`.
   `lookup-self` responde 403 siempre (los tokens son `-no-default-policy`, S5-D108) y queda
@@ -34,13 +36,18 @@ from typing import Any
 import httpx
 from cryptography.exceptions import InvalidSignature, InvalidTag  # noqa: TID251
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: TID251
+from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey  # noqa: TID251
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: TID251
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat  # noqa: TID251
 
 _CLIENTE_REAL = httpx.AsyncClient  # la clase original, aunque una prueba parchee httpx.AsyncClient
 ADDR_FAKE = "http://openbao:8200"
 TOKEN_FAKE = "s.apex-token-de-prueba-0123456789abcdef"  # noqa: S105
-LLAVES_POR_DEFECTO = {"apex-kek": "aes256-gcm96", "apex-sign-audit": "ed25519"}
+LLAVES_POR_DEFECTO = {
+    "apex-kek": "aes256-gcm96",
+    "apex-sign-audit": "ed25519",
+    "apex-sign-backup": "mldsa-65",
+}
 
 
 @dataclass
@@ -84,6 +91,8 @@ class FakeTransit:
     _forzadas: list[_Forzada] = field(default_factory=list)
     _timeouts: list[str] = field(default_factory=list)
     _rotas: list[str] = field(default_factory=list)
+    interopera_mal: set[str] = field(default_factory=set)
+    """Llaves cuya firma de `sign` no corresponde al mensaje recibido (no interopera con el bus)."""
 
     def __post_init__(self) -> None:
         for nombre, tipo in self.llaves.items():
@@ -93,7 +102,11 @@ class FakeTransit:
 
     @staticmethod
     def _nueva(tipo: str) -> Any:
-        return Ed25519PrivateKey.generate() if tipo == "ed25519" else os.urandom(32)
+        if tipo == "ed25519":
+            return Ed25519PrivateKey.generate()
+        if tipo == "mldsa-65":
+            return MLDSA65PrivateKey.generate()
+        return os.urandom(32)
 
     def seal(self) -> None:
         self.sellado = True
@@ -246,6 +259,13 @@ class FakeTransit:
         """Simétricas: marca de tiempo; ed25519: `{creation_time, name, public_key}` (S6-D81)."""
         creada = 1_760_000_000 + version
         privada = self._material[nombre][version - 1]
+        if isinstance(privada, MLDSA65PrivateKey):
+            return {
+                "certificate_chain": "",
+                "creation_time": datetime.fromtimestamp(creada, UTC).isoformat(),
+                "name": "mldsa-65",
+                "public_key": _b64(privada.public_key().public_bytes_raw()),
+            }
         if not isinstance(privada, Ed25519PrivateKey):
             return creada
         cruda = privada.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -306,7 +326,10 @@ class FakeTransit:
 
     def _firmar(self, nombre: str, cuerpo: Any) -> httpx.Response:
         n = self.latest_version(nombre)
-        firma = self._material[nombre][n - 1].sign(_de_b64(cuerpo["input"]))
+        mensaje = _de_b64(cuerpo["input"])
+        if nombre in self.interopera_mal:
+            mensaje += b"\x00"  # otro prehash o contexto: la firma no verifica con el mensaje real
+        firma = self._material[nombre][n - 1].sign(mensaje)
         return httpx.Response(200, json={"data": {"signature": f"vault:v{n}:{_b64(firma)}"}})
 
     def _verificar(self, nombre: str, cuerpo: Any) -> httpx.Response:
@@ -314,7 +337,8 @@ class FakeTransit:
         try:
             version = int(partes[1][1:])
             firma = _de_b64(partes[2])
-            self._material[nombre][version - 1].public_key().verify(firma, _de_b64(cuerpo["input"]))
+            publica = self._material[nombre][version - 1].public_key()
+            publica.verify(firma, _de_b64(cuerpo["input"]))
             valida = True
         except InvalidSignature:
             valida = False

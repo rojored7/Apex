@@ -32,7 +32,7 @@ def test_init_keys_crea_los_cuatro_archivos_privados(tmp_path: Path) -> None:
     resultado = correr(app, ["init-keys", "--dir", str(directorio)])
 
     assert resultado.exit_code == 0, resultado.output
-    assert resultado.output.count(": creada") == 3
+    assert resultado.output.count(": creada") == 4  # S10-G1: la semilla ML-DSA-65 es la cuarta
     assert len(rutas.kek.read_bytes()) == KEK_LEN
     assert len(rutas.signing_key.read_bytes()) == SEED_LEN
     # La cabecera va partida para que `detect-private-key` de pre-commit no la tome por una llave.
@@ -51,7 +51,7 @@ def test_init_keys_es_idempotente(tmp_path: Path) -> None:
     segunda = correr(app, ["init-keys", "--dir", str(directorio), "--as", "ana@test.apex"])
 
     assert primera.exit_code == 0 and segunda.exit_code == 0
-    assert segunda.output.count(": ya existe (por ana@test.apex)") == 3
+    assert segunda.output.count(": ya existe (por ana@test.apex)") == 4  # S10-G1
     assert ": creada" not in segunda.output
     assert _contenidos(directorio) == antes
 

@@ -41,7 +41,7 @@ async def test_sign_public_key_lanza_sign_unavailable(tmp_path: Path) -> None:
     proveedor, _ = _sin_firma(tmp_path)
 
     with pytest.raises(CryptoError) as excinfo:
-        await proveedor.sign_public_key()
+        await proveedor.sign_public_key(proveedor.sign_key_ref("audit.signature"))
 
     assert excinfo.value.code == "sign_unavailable"
 
@@ -65,4 +65,4 @@ async def test_wrap_y_unwrap_siguen_con_la_kek(tmp_path: Path) -> None:
 
     assert await proveedor.unwrap(envuelta) == dek
     assert await proveedor.status() == "ok"
-    assert proveedor.sign_key_ref() == SIGNING_KEY_REF
+    assert proveedor.sign_key_ref("audit.signature") == SIGNING_KEY_REF

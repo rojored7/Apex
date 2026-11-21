@@ -71,6 +71,7 @@ REQUIRED_AUDITED_TABLES_V01: frozenset[str] = frozenset(
         "results.wod_results",  # S8-B1 (US-169)
         "athletes.body_metrics",  # S9-A1 (US-178)
         "athletes.personal_records",  # S9-B1 (US-180; E4)
+        "members.push_subscriptions",  # S10-D2 (US-194; M-6)
         "notifications.notification_templates",
         "notifications.notification_rules",
         "notifications.notifications",
@@ -82,9 +83,7 @@ REQUIRED_AUDITED_TABLES_V01: frozenset[str] = frozenset(
 )
 PENDING_AUDITED: dict[str, str] = {
     # S8-W0-3 (E3): las tablas de cada versión se declaran antes de existir; cada slice la mueve a
-    # las requeridas. S9-B1 (E4) movió `athletes.personal_records` a las requeridas; la primera
-    # tabla de EP-25 (`0090_members_push_subscriptions`, SPRINT-10.md) mantiene viva la lista.
-    "members.push_subscriptions": "v1.0",
+    # las requeridas. S10-D2 movió `members.push_subscriptions` (la última de v1.0): queda vacía.
 }
 
 
@@ -176,7 +175,7 @@ def test_una_pendiente_que_no_existe_no_falla() -> None:
 
 
 def test_una_pendiente_que_existe_auditada_no_falla() -> None:
-    tablas = {**_requeridas_auditadas(), "members.push_subscriptions": _Auditada}
+    tablas = {**_requeridas_auditadas(), "members.futura": _Auditada}
     assert _incumplidas(tablas) == []
 
 
@@ -328,6 +327,7 @@ def test_recent_permite_las_seis_tablas_de_s4a_d28_y_excluye_tres_con_motivo() -
         "results.wod_results",  # S8-B1: volumen de la clase (S8-D23)
         "athletes.body_metrics",  # S9-A1 (S9-D19): se ve en la ficha; el blob no es legible
         "athletes.personal_records",  # S9-B1 (S9-D19): se ve en la ficha del socio
+        "members.push_subscriptions",  # S10-D2: secretos de la suscripción; se ve en la ficha
         "notifications.notification_templates",  # S5-B6
         "notifications.notification_rules",  # S5-B6
         "notifications.notifications",  # S5-B7
@@ -422,3 +422,15 @@ def test_crypto_keys_es_auditable_sin_ser_audited_y_el_tablero_no_la_lee() -> No
     assert not getattr(tablas["crypto.crypto_keys"], "__audited__", False)
     assert "crypto.crypto_keys" in AUDIT_TABLES_EXCLUDED_FROM_RECENT
     assert "crypto.crypto_keys" not in RECENT_TABLES_ALLOWED
+
+
+def test_push_subscriptions_es_requerida_declara_sujeto_y_excluye_endpoint_y_llaves() -> None:
+    """S10-D2 (US-194; M-6): `members.push_subscriptions` es requerida y auditada con el socio como
+    sujeto, y `__audit_exclude__` deja `endpoint`, `p256dh` y `auth` fuera de `before` y `after`
+    (llaves en claro por N-09: nunca viajan a la auditoría)."""
+    tabla = "members.push_subscriptions"
+    assert tabla in REQUIRED_AUDITED_TABLES_V01 and tabla not in PENDING_AUDITED
+    clase = _tablas_de_la_app()[tabla]
+    assert getattr(clase, "__audited__", False) is True
+    assert getattr(clase, "__audit_subject__", None) == "member_id"
+    assert frozenset(clase.__audit_exclude__) == {"endpoint", "p256dh", "auth"}

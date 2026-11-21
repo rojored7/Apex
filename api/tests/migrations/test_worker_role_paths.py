@@ -42,6 +42,7 @@ from app.modules.members import service as members_service
 from app.modules.members.models import Member
 from app.modules.memberships import expirations
 from tests.conftest import LIMPIAR_LLAVES
+from tests.migrations._apoyo_notificaciones import consultar
 from tests.migrations.conftest import RolesDb, url_por_rol
 from tests.migrations.test_db_grants import propietario
 
@@ -307,3 +308,71 @@ def test_apex_worker_sin_acceso_al_esquema_athletes(apex_roles: RolesDb) -> None
         return negadas
 
     assert _correr(apex_roles.dsn("apex_worker"), intentar) == ["SELECT", "INSERT"] * 2
+
+
+def test_apex_worker_lee_destinos_push_y_los_da_de_baja_pero_no_inserta_ni_borra(
+    apex_roles: RolesDb,
+) -> None:
+    """S10-D2 (P-ROL): con el rol real del worker, `push_targets_for` lee y
+    `disable_push_subscriptions` da de baja (`gone`) con `UPDATE (disabled_at, disabled_reason,
+    updated_at)`; el worker no inserta, no borra ni cambia `endpoint` ni llaves (42501)."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from tests.members._apoyo_push import AUTH, P256DH
+
+    socio, viva = str(uuid4()), uuid4()
+    propietario(
+        apex_roles,
+        "INSERT INTO members.members (id, created_by, first_name, last_name, document, "  # noqa: S608
+        "document_idx, data_consent_at) "
+        f"VALUES ('{socio}', '{SYSTEM}', 'Ana', 'Push', 'apx1.doc', 'idx-{socio}', now())",
+        "INSERT INTO members.push_subscriptions (id, created_by, member_id, endpoint, p256dh, "  # noqa: S608
+        f"auth) VALUES ('{viva}', '{SYSTEM}', '{socio}', "
+        f"'https://fcm.googleapis.com/fcm/send/rol-worker', '{P256DH}', '{AUTH}')",
+    )
+
+    async def leer_y_bajar(fabrica: async_sessionmaker[AsyncSession]) -> tuple[int, int]:
+        async with fabrica() as sesion:
+            antes = len(await members_service.push_targets_for(sesion, UUID(socio)))
+            bajadas = await members_service.disable_push_subscriptions(sesion, [viva], "gone")
+            await sesion.commit()
+            return antes, bajadas
+
+    async def negadas(fabrica: async_sessionmaker[AsyncSession]) -> list[str]:
+        salida: list[str] = []
+        sentencias = (
+            "INSERT INTO members.push_subscriptions (id, created_by, member_id, endpoint, "  # noqa: S608
+            f"p256dh, auth) VALUES (gen_random_uuid(), '{SYSTEM}', '{socio}', "
+            f"'https://fcm.googleapis.com/fcm/send/otro', '{P256DH}', '{AUTH}')",
+            "DELETE FROM members.push_subscriptions",
+            "UPDATE members.push_subscriptions SET endpoint = endpoint",
+            "UPDATE members.push_subscriptions SET auth = auth",
+            "UPDATE members.push_subscriptions SET member_id = member_id",
+        )
+        async with fabrica() as sesion:
+            for sql in sentencias:
+                try:
+                    async with sesion.begin_nested():
+                        await sesion.execute(text(sql))
+                except DBAPIError as error:
+                    salida.append(str(getattr(error.orig, "sqlstate", "")))
+                else:
+                    salida.append("")
+        return salida
+
+    try:
+        assert _como_worker(apex_roles, leer_y_bajar) == (1, 1)
+        assert _como_worker(apex_roles, negadas) == ["42501"] * 5
+        fila = consultar(
+            apex_roles.dsn(),
+            "SELECT disabled_reason FROM members.push_subscriptions WHERE id = $1",
+            viva,
+        )[0]
+        assert fila["disabled_reason"] == "gone"
+    finally:
+        propietario(
+            apex_roles,
+            "DELETE FROM members.push_subscriptions",
+            f"DELETE FROM members.members WHERE id = '{socio}'",  # noqa: S608
+        )

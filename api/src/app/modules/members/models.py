@@ -130,3 +130,71 @@ class MemberChannelPreference(CommonColumnsMixin, Base):
     )
     channel: Mapped[str] = mapped_column(Text, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+PUSH_DISABLED_REASONS: tuple[str, ...] = ("member", "gone", "replaced")
+PUSH_ENDPOINT_FORM = r"^https://[a-z0-9.-]+/[A-Za-z0-9._~%:/?=&+-]+$"
+"""Forma del `endpoint` push (S10-D36, M-6): la misma expresión que `rules.valid_push_endpoint` y
+que el CHECK de `0049`. El anfitrión permitido lo decide la regla."""
+PUSH_KEY_FORM = r"^[A-Za-z0-9_-]+$"
+
+
+class PushSubscription(CommonColumnsMixin, Base):
+    """Suscripción web push de un socio (S10-D2, US-194; migración `0049`; S10-D36, M-6, L-2).
+
+    `endpoint`, `p256dh` y `auth` son secretos de la suscripción y van en claro (N-09): el worker
+    los necesita para enviar. `__audit_exclude__` los deja fuera de `before` y `after`; ningún log
+    ni evento los lleva. Sin borrado físico: la baja es `disabled_at` con `disabled_reason`.
+    """
+
+    __tablename__ = "push_subscriptions"
+    __table_args__ = (
+        CheckConstraint(
+            f"endpoint ~ '{PUSH_ENDPOINT_FORM}' AND char_length(endpoint) <= 2048 "
+            "AND endpoint !~ '^https://([.]|[^/]*[.][.])' "
+            "AND endpoint !~ '^https://[^/]*[.]/'",
+            name="endpoint_form",
+        ),
+        CheckConstraint(
+            f"p256dh ~ '{PUSH_KEY_FORM}' AND char_length(p256dh) BETWEEN 80 AND 100",
+            name="p256dh_form",
+        ),
+        CheckConstraint(
+            f"auth ~ '{PUSH_KEY_FORM}' AND char_length(auth) BETWEEN 16 AND 48", name="auth_form"
+        ),
+        CheckConstraint("user_agent IS NULL OR char_length(user_agent) <= 200", name="user_agent"),
+        CheckConstraint(
+            "disabled_reason IS NULL OR disabled_reason IN ('member', 'gone', 'replaced')",
+            name="disabled_reason",
+        ),
+        CheckConstraint("(disabled_at IS NULL) = (disabled_reason IS NULL)", name="disabled_pair"),
+        Index(
+            "uq_push_subscriptions_endpoint_live",
+            "endpoint",
+            unique=True,
+            postgresql_where=text("disabled_at IS NULL"),
+        ),
+        Index(
+            "ix_push_subscriptions_member_live",
+            "member_id",
+            postgresql_where=text("disabled_at IS NULL"),
+        ),
+        {"schema": "members"},
+    )
+    __audited__: ClassVar[bool] = True
+    __audit_subject__: ClassVar[str] = "member_id"
+    __audit_exclude__: ClassVar[tuple[str, ...]] = ("endpoint", "p256dh", "auth")
+
+    member_id: Mapped[UUID] = mapped_column(
+        ForeignKey("members.members.id", ondelete="RESTRICT"), nullable=False
+    )
+    endpoint: Mapped[str] = mapped_column(Text, nullable=False)
+    p256dh: Mapped[str] = mapped_column(Text, nullable=False)
+    auth: Mapped[str] = mapped_column(Text, nullable=False)
+    user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    disabled_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    disabled_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    def __repr__(self) -> str:
+        """Sin `endpoint` ni llaves: un `repr` en un log o un traceback no las filtra."""
+        return f"PushSubscription(id={self.id}, member_id={self.member_id})"

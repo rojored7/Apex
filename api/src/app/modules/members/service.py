@@ -138,6 +138,12 @@ from app.modules.members.exceptions import (
 )
 from app.modules.members.models import Member
 from app.modules.members.own import get_own, update_own
+from app.modules.members.push import (
+    add_push_subscription,
+    disable_push_subscriptions,
+    push_targets_for,
+    remove_push_subscription,
+)
 from app.modules.members.rules import (
     ADMIN_ONLY_FIELDS,
     CONSENT_MISSING_CONDITION,
@@ -194,6 +200,7 @@ __all__ = [
     "MemberUpdated",
     "QueryPlan",
     "active_ids",
+    "add_push_subscription",
     "attach",
     "board_names",
     "channels_for",
@@ -207,6 +214,7 @@ __all__ = [
     "current_photo",
     "deactivate",
     "diff_fields",
+    "disable_push_subscriptions",
     "ensure_can_change",
     "ensure_can_upload",
     "ensure_consent_upload",
@@ -224,7 +232,9 @@ __all__ = [
     "mask",
     "member_port_impl",
     "names_for",
+    "push_targets_for",
     "reactivate",
+    "remove_push_subscription",
     "reveal",
     "search_ids",
     "set_channels",

@@ -49,6 +49,7 @@ from app.modules.notifications.exceptions import (
     NotificationClosed,
     NotificationInFlight,
     NotificationNotFound,
+    PushUnavailable,
     SeedInProgress,
     WrongChannel,
 )
@@ -119,6 +120,7 @@ __all__ = [
     "today_list",
     "update_rule",
     "update_template",
+    "vapid_public_key",
     "wa_link",
 ]
 
@@ -344,3 +346,16 @@ async def _load_email(session: AsyncSession, member_id: UUID) -> Contact:
     return await members_service.contact_for_notification(
         session, member_id, "notify", fields={"email"}
     )
+
+
+def vapid_public_key(settings: Settings | None = None) -> str:
+    """La llave pública VAPID (US-194, S10-D2); `PushUnavailable` (503) si no está configurada.
+
+    Solo la pública (no es secreta, M-7): la privada la lee únicamente el worker. El api nunca
+    la carga.
+    """
+    configuracion = settings if settings is not None else get_settings()
+    publica = configuracion.VAPID_PUBLIC_KEY
+    if not publica:
+        raise PushUnavailable()
+    return publica

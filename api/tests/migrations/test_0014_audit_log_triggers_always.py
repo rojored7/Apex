@@ -481,6 +481,8 @@ def test_truncate_se_rechaza_bajo_replica(fila: tuple[str, Tabla, UUID]) -> None
 
 POSTERIORES_A_0014 = (
     "member_channel_preferences",
+    "members.push_subscriptions",  # S10-D2 (0049): tabla e índices (`push_subscriptions`)
+    "push_subscriptions",
     "notification_templates",
     "notification_rules",
     "notifications.notifications",  # S5-B7 (0019)

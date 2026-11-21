@@ -50,6 +50,7 @@ export const AUDIT_TABLES: readonly { value: string; label: string }[] = [
   { value: "results.wod_results", label: "Resultado" },
   { value: "athletes.body_metrics", label: "Medición" },
   { value: "athletes.personal_records", label: "Récord" },
+  { value: "members.push_subscriptions", label: "Suscripción push" },
   { value: "notifications.notification_templates", label: "Plantilla de aviso" },
   { value: "notifications.notification_rules", label: "Regla de aviso" },
   { value: "notifications.notifications", label: "Aviso" },

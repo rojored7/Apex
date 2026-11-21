@@ -80,6 +80,7 @@ AUDITABLE_TABLES: Final[frozenset[str]] = frozenset(
         "results.wod_results",  # S8-B1
         "athletes.body_metrics",  # S9-A1 (S9-D19)
         "athletes.personal_records",  # S9-B1 (S9-D19)
+        "members.push_subscriptions",  # S10-D2
         "notifications.notification_templates",
         "notifications.notification_rules",
         "notifications.notifications",
@@ -110,6 +111,7 @@ AUDIT_TABLES_EXCLUDED_FROM_RECENT: Final[Mapping[str, str]] = {
     "athletes.personal_records": (
         "se ve en la ficha del socio; los derivados siguen el volumen de la clase (S9-D19)"
     ),
+    "members.push_subscriptions": "secretos de la suscripción; baja lógica del socio (S10-D2)",
     "classes.attendance": "una fila por socio y clase: ruido para el tablero (S7-D17)",
     "notifications.notification_templates": "configuración de avisos, no es negocio",
     "notifications.notification_rules": "configuración de avisos, no es negocio",

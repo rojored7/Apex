@@ -165,3 +165,40 @@ class PrivacyVersionMissing(MemberError):
     status = 409
     code = "privacy_version_missing"
     default_message = "No hay una política de privacidad publicada; publícala antes de continuar."
+
+
+# S10-D2 (US-194; S10-D36, M-6, L-2) ----------------------------------------------------------
+
+
+class PushConsentRequired(MemberError):
+    """El socio no tiene autorización de datos vigente: no se guarda su suscripción push (409)."""
+
+    status = 409
+    code = "consent_required"
+    default_message = "Firma tu autorización de datos en el box para activar esto."
+
+
+class PushEndpointInUse(MemberError):
+    """El `endpoint` ya está vivo en OTRO socio y las llaves no coinciden (L-2): 409 sin tocar la
+    existente. Nunca dice de quién es."""
+
+    status = 409
+    code = "push_endpoint_in_use"
+    default_message = "Esa suscripción ya está registrada."
+
+
+class PushSubscriptionNotFound(MemberError):
+    """Dar de baja una suscripción que no es una viva del socio: 404."""
+
+    status = 404
+    code = "push_subscription_not_found"
+    default_message = "No se encontró la suscripción."
+
+
+class PushSubscriptionInvalid(MemberError):
+    """`endpoint` o llaves con forma o anfitrión no permitidos (M-6): 422 con `field`. El mensaje
+    no repite el valor."""
+
+    status = 422
+    code = "validation_error"
+    default_message = "La suscripción no es válida."

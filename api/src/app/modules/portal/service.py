@@ -13,14 +13,16 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import current_clock
+from app.core.config import Settings
 from app.core.errors import UnauthorizedError
 from app.core.pagination import Page, PageParams
 from app.core.security import MemberSession
 from app.modules.athletes import service as athletes_service
 from app.modules.athletes.schemas import MetricIn
 from app.modules.members import service as members_service
-from app.modules.members.schemas import OwnPatch
+from app.modules.members.schemas import OwnPatch, PushSubscriptionData
 from app.modules.memberships import service as memberships_service
+from app.modules.notifications import service as notifications_service
 from app.modules.payments import service as payments_service
 from app.modules.payments.schemas import PaymentMethodOut
 from app.modules.portal import summary
@@ -36,6 +38,9 @@ from app.modules.portal.schemas import (
     MePaymentOut,
     MeProfileOut,
     MeProfilePatch,
+    MePushPublicKeyOut,
+    MePushSubscriptionIn,
+    MePushUnsubscribeIn,
     MeRecordKind,
     MeRecordOut,
     MeResultRow,
@@ -360,3 +365,35 @@ async def update_profile(session: AsyncSession, owner: MemberSession, data: MePr
     await members_service.update_own(
         session, owner.member_id, OwnPatch.model_validate(enviados), by=owner.user_id
     )
+
+
+async def push_subscribe(
+    session: AsyncSession, owner: MemberSession, data: MePushSubscriptionIn, user_agent: str | None
+) -> bool:
+    """Guarda la suscripción push del socio (US-194; M-6, L-2). `True` si se creó, `False` si ya
+    estaba igual. El socio sale de la sesión; la forma y el anfitrión los decide `members`."""
+    return await members_service.add_push_subscription(
+        session,
+        owner.member_id,
+        PushSubscriptionData(
+            endpoint=data.endpoint,
+            p256dh=data.keys.p256dh,
+            auth=data.keys.auth,
+            user_agent=user_agent,
+        ),
+        by=owner.user_id,
+    )
+
+
+async def push_unsubscribe(
+    session: AsyncSession, owner: MemberSession, data: MePushUnsubscribeIn
+) -> None:
+    """Baja lógica de una suscripción propia; 404 si no es una viva suya."""
+    await members_service.remove_push_subscription(
+        session, owner.member_id, data.endpoint, by=owner.user_id
+    )
+
+
+def push_public_key(settings: Settings) -> MePushPublicKeyOut:
+    """La llave pública VAPID; 503 `push_unavailable` si no está configurada."""
+    return MePushPublicKeyOut(public_key=notifications_service.vapid_public_key(settings))

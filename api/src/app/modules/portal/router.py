@@ -12,6 +12,11 @@ cuerpo lo lleva. Todas con `Cache-Control: no-store`.
   `portal-receipt-day`. Ajeno, anulado o inexistente: 404 `payment_not_found` sin auditar.
 - `GET` y `POST /me/metrics` (S10-B4, US-191 CA2 a CA4): medidas propias en claro (tope 50;
   `portal-reveal*`) y alta de peso y notas (`portal-write*`).
+- `GET /me/push-public-key` (`portal-read`; 503 `push_unavailable`) y `POST` y `DELETE
+  /me/push-subscription` (S10-D2, US-194; `portal-write*`): la suscripción push propia. 201 si es
+  nueva y 200 si ya estaba igual; 409 `consent_required` o `push_endpoint_in_use`; 422 `field =
+  endpoint`; la baja es lógica (404 si no es una viva suya). Ni el `endpoint` ni las llaves vuelven
+  en una respuesta.
 `GET /wods/today` NO se abre al socio.
 """
 
@@ -40,6 +45,10 @@ from app.modules.portal.schemas import (
     MePaymentOut,
     MeProfileOut,
     MeProfilePatch,
+    MePushPublicKeyOut,
+    MePushSubscriptionIn,
+    MePushSubscriptionOut,
+    MePushUnsubscribeIn,
     MeRecordKind,
     MeRecordOut,
     MeResultRow,
@@ -222,4 +231,51 @@ async def update_my_profile(
     await enforce_user_limit(request, "portal-write", owner.user_id)
     await enforce_user_limit(request, "portal-write-day", owner.user_id)
     await service.update_profile(session, owner, body)
+    return Response(status_code=204)
+
+
+@router.get("/me/push-public-key", response_model=MePushPublicKeyOut)
+async def my_push_public_key(request: Request, owner: OwnerDep) -> MePushPublicKeyOut:
+    """La llave pública VAPID para suscribirse (US-194); 503 `push_unavailable` sin configurar."""
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return service.push_public_key(request.app.state.settings)
+
+
+@router.post(
+    "/me/push-subscription",
+    status_code=201,
+    response_model=MePushSubscriptionOut,
+    responses=responses_for(409, 422),
+)
+async def subscribe_push(
+    request: Request,
+    response: Response,
+    body: MePushSubscriptionIn,
+    owner: OwnerDep,
+    session: Session,
+) -> MePushSubscriptionOut:
+    """Guarda la suscripción push del socio (US-194; M-6, L-2): 201 si es nueva, 200 si ya existía
+    igual; 409 `consent_required` o `push_endpoint_in_use`; 422 `field = endpoint`."""
+    await enforce_user_limit(request, "portal-write", owner.user_id)
+    await enforce_user_limit(request, "portal-write-day", owner.user_id)
+    agente = request.headers.get("user-agent")
+    creada = await service.push_subscribe(session, owner, body, agente)
+    if not creada:
+        response.status_code = 200
+    return MePushSubscriptionOut(created=creada)
+
+
+@router.delete(
+    "/me/push-subscription",
+    status_code=204,
+    response_class=Response,
+    responses=responses_for(404, 422),
+)
+async def unsubscribe_push(
+    request: Request, body: MePushUnsubscribeIn, owner: OwnerDep, session: Session
+) -> Response:
+    """Baja lógica de una suscripción propia (US-194 CA3); 404 si no es una viva suya."""
+    await enforce_user_limit(request, "portal-write", owner.user_id)
+    await enforce_user_limit(request, "portal-write-day", owner.user_id)
+    await service.push_unsubscribe(session, owner, body)
     return Response(status_code=204)

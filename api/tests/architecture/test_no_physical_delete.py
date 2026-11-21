@@ -45,6 +45,7 @@ MODELOS = (
     "Attachment",  # S6-C1 (S6-D25, RN-14): fila append-only; el objeto se suprime a mano
     "BodyMetric",  # S9-A1 (RN-14): una medición se anula con voided_*, no se borra
     "PersonalRecord",  # S9-B1 (RN-14): un récord se invalida con invalidated_*, no se borra
+    "PushSubscription",  # S10-D2 (RN-14): la baja es disabled_at, no se borra
 )
 TABLAS = (
     "members.members",
@@ -70,6 +71,7 @@ TABLAS = (
     "results.wod_results",  # S8-B1
     "athletes.body_metrics",  # S9-A1
     "athletes.personal_records",  # S9-B1
+    "members.push_subscriptions",  # S10-D2
 )
 _TABLA = "|".join(re.escape(t) for t in TABLAS)
 PATRONES = (

@@ -32,7 +32,7 @@ un NUL daba 500 y un U+200B o U+202E pasaban el CHECK y se mostraban en las list
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Final, Literal
 from uuid import UUID
@@ -334,3 +334,26 @@ class ChannelsOut(BaseModel):
     channels: list[ChannelItem]
     effective: list[str]
     has_consent: bool
+
+
+# S10-D2 (US-194; S10-D36) ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PushSubscriptionData:
+    """Lo que el socio entrega al suscribirse. Los tres primeros son secretos: sin `repr`."""
+
+    endpoint: str = field(repr=False)
+    p256dh: str = field(repr=False)
+    auth: str = field(repr=False)
+    user_agent: str | None = None
+
+
+@dataclass(frozen=True)
+class PushTarget:
+    """Un destino vivo de envío (para el worker). Sin `repr` de endpoint ni llaves."""
+
+    id: UUID
+    endpoint: str = field(repr=False)
+    p256dh: str = field(repr=False)
+    auth: str = field(repr=False)

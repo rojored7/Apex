@@ -305,6 +305,14 @@ LIMPIAR_CHANNEL_PREFS = (
     "DELETE FROM members.member_channel_preferences; END IF; END $$"
 )
 
+# S10-D2 (US-194): las suscripciones push que una prueba con commit real o una corrida cortada hayan
+# dejado; se borran ANTES que los socios (FK `ON DELETE RESTRICT`). `members.push_subscriptions`
+# nace en `0049`; sin triggers: un `DELETE` directo basta (la baja de la aplicación es lógica).
+LIMPIAR_PUSH_SUBSCRIPTIONS = (
+    "DO $$ BEGIN IF to_regclass('members.push_subscriptions') IS NOT NULL THEN "
+    "DELETE FROM members.push_subscriptions; END IF; END $$"
+)
+
 # S2-B7: los socios que una prueba con commit real (`dos_sesiones`) o una corrida cortada hayan
 # dejado. `members.members` nace en `0006_members`: mientras no exista (Rojo de B7) no se toca.
 LIMPIAR_MEMBERS = (
@@ -651,6 +659,7 @@ LIMPIEZA_DE_SESION = (
     *LIMPIAR_NOTIFICATIONS,  # S5-B6: antes que pagos y membresías (FK de B7)
     LIMPIAR_PAYMENTS,  # S3-B3 (sección 0 del plan del Sprint 3): antes que las membresías
     LIMPIAR_MEMBERSHIPS,  # S3-B1 (sección 0 del plan del Sprint 3): antes que socios y planes
+    LIMPIAR_PUSH_SUBSCRIPTIONS,  # S10-D2: antes que los socios (FK RESTRICT)
     LIMPIAR_CHANNEL_PREFS,  # S5-B5: antes que los socios (FK RESTRICT)
     LIMPIAR_ATTACHMENTS,  # S6-C1 (S6-D25)
     LIMPIAR_MEMBERS,  # E6 y plan, sección 2 (B7)
@@ -1049,6 +1058,7 @@ async def limpiar_tras_dos_sesiones(engine: AsyncEngine, ultima_seq: int) -> Non
             await conexion.execute(text(sql))
         await conexion.execute(text(LIMPIAR_PAYMENTS))
         await conexion.execute(text(LIMPIAR_MEMBERSHIPS))
+        await conexion.execute(text(LIMPIAR_PUSH_SUBSCRIPTIONS))  # S10-D2: antes que los socios
         await conexion.execute(text(LIMPIAR_CHANNEL_PREFS))
         await conexion.execute(text(LIMPIAR_ATTACHMENTS))  # S6-C1
         for sql in LIMPIAR_LLAVES_DE_ADJUNTO:  # S7-W0-2b: las de `llave_retirada`

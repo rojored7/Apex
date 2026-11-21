@@ -407,3 +407,28 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates
 - Ver abajo (carpetas completas, ruff, formato, mypy).
 - Carpetas completas (`TEST_DATABASE_URL` de `apex_test`, una a la vez): `tests/members` 940 pasan y 1 falla (`test_perf_never_antijoin`, marcada `perf`, no gate: mide con reloj; sola pasa en 13,7 s), `tests/portal` 131, `tests/audit` 477, `tests/architecture` 977. `ruff check`, `ruff format --check` y `mypy src` limpios; `tsc` limpio y `types.contract.test.ts` verde.
+
+## S10-D2 · Suscripciones push del socio (US-194 primera parte; `0049`; S10-D36; M-6, L-2; 2026-11-21)
+
+### Paso 0
+- Bandera `apex-migracion.flag` y `$DC stop api worker` antes de escribir; volcado `docs/scratch/sprint-10-antes-0049.dump` (5.104.521 bytes, `pg_dump -Fc` desde `apex-db-1`, ignorado por git). `apex-db-1` en `0048_results_reject`.
+
+### Rojo (stubs `NotImplementedError`; tabla ausente)
+- `test_push_endpoint_pure.py`: 31 fallas `NotImplementedError` (`valid_push_endpoint`, `valid_push_key`). `test_push_service.py`: 21 fallas `NotImplementedError`. `test_router_push.py`: 16 `NotImplementedError` y 4 `UndefinedTableError: relation "members.push_subscriptions" does not exist`. `test_0049_*`: 1 falla y 26 errores `CommandError: Can't locate revision identified by '0049_members_push_subscriptions'`.
+- `test_db_grants` (PROHIBIDAS_API y PROHIBIDAS_WORKER): `assert '42P01' == '42501'` (tabla ausente); `test_worker_role_paths` y `test_api_role_paths`: `UndefinedTableError`.
+- Arquitectura: `test_no_sensitive_in_logs` y `test_idor` (3) en rojo por los stubs; `test_audited_tables`, `test_no_physical_delete`, `test_me_routes_owner_only` y `test_error_codes_per_route` quedaron VERDES sobre los stubs (modelo y rutas ya declarados): su guarda es de catálogo, no de comportamiento.
+
+### Verde
+- `members`: `PushSubscription` (CHECK de forma, único parcial por `endpoint` vivo, `__audit_exclude__` de `endpoint`, `p256dh` y `auth`, `__repr__` sin secretos), `rules.valid_push_endpoint` y `valid_push_key`, `push.py` (privado), excepciones `PushConsentRequired` (409 `consent_required`), `PushEndpointInUse`, `PushSubscriptionNotFound`, `PushSubscriptionInvalid`.
+- `portal`: `GET /me/push-public-key` (503 `push_unavailable`), `POST` (201 o 200) y `DELETE` (204) `/me/push-subscription`; `notifications.service.vapid_public_key`.
+- Migración `0049`, `grants.sql` (api `S I U(disabled_at, disabled_reason, updated_at)`, worker `S U(mismas)`, backup lee; 33 tablas), `scripts/ci/test_db_roles.sh`, `AUDITABLE_TABLES` y `AUDIT_TABLES` del front, fábrica y limpieza de `conftest`, `ME_ROUTES`, `CON_LIMITE`, `PRIVATE_HELPERS` (`push`), arista `(portal, notifications)`, `openapi.json` y `types.ts` (solo altas).
+- [DECISIÓN DE DISEÑO] Sin columna `channel_enabled` (el blueprint S10-P13 la descarta: se deriva de `disabled_at`); el worker actualiza `disabled_reason` junto con `disabled_at` porque el CHECK de pareja lo exige. La preferencia `push` NO se activa en D2 (el CHECK de `channel` la admite recién en `0050`, D3).
+- [DECISIÓN DE DISEÑO] El mismo socio con otras llaves reemplaza la suya; otro socio solo con las MISMAS llaves (prueba de posesión), si no 409.
+
+### Revisiones
+- `database-reviewer`: sin CRITICAL. HIGH 1 (el reemplazo entre socios no tomaba el candado del otro): corregido, se toman los dos `lock_member` en orden de UUID. MEDIUM 2 (el CHECK admitía `.a` y `a..b` y Python no): corregido en `0049` y modelo. MEDIUM 3 (las `replaced` no se purgan): NO es defecto del slice, la tabla es acotada por `portal-write-day` (200/día) y los índices parciales las excluyen; la retención con un rol de mantenimiento queda como deuda anotada para una versión posterior. 4 a 9: sin acción.
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (`push_targets_for` ignoraba autorización y baja): corregido, une con `members` y filtra `deleted_at IS NULL` y `data_consent_at IS NOT NULL` (prueba nueva). MEDIUM 2 (segmentos `.`/`..` y `%2e`, `%2f`, `%5c` en la RUTA): corregido en la regla (la consulta sí admite `%2f`, la usa WNS); la revalidación justo antes de enviar y la sesión sin redirecciones son de D6 (S10-D38). LOW 3 (bloat): igual que arriba. LOW 4 (desactivar la de otro con sus secretos): aceptado, exige conocer endpoint y llaves; queda auditado con el socio dueño como sujeto. LOW 5 (el 409 confirma que un endpoint está vivo): aceptado, es una URL secreta y no devuelve el dueño. LOW 6 (`user_agent` libre): aceptado, recortado a 200 y sin caracteres de control.
+
+### Gates (`TEST_DATABASE_URL` de `apex_test`, un pytest a la vez; sin `slice-gate.sh`, pytest directo por carpetas)
+- `tests/members` 986, `tests/portal`+`notifications`+`audit` 1.195, `tests/migrations` 1.557 (+1 corregida: `test_0014` suma la tabla a `POSTERIORES_A_0014`), `tests/architecture` 977 (+3 corregidas: tamaño de función de `add_push_subscription` partida en ayudas, `MissingGreenlet` de la prueba nueva, arista `portal -> notifications`). Tras las correcciones de la revisión: `members`+`portal`+`test_0014`+`test_0049`+`test_db_grants` 1.577 y `architecture`/rol api/rol worker en verde. `-m "not perf"`. `ruff check`, `ruff format --check` y `mypy src` limpios.
+- P-MIG: `apex-db-1` migrada a `0049_members_push_subscriptions` por el arranque del api (`up -d --no-build --force-recreate api worker`, `src` va montado); `/health` con `migrations ok` y `crypto ok`; bandera quitada. Sin `downgrade` en `apex-db-1`. `dbsetup` (grants en la base de desarrollo) NO se corrió: es de VP2. `pywebpush` no entra (D6). `docs/openapi.json` y `types.ts` regenerados (solo altas).

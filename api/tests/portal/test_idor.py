@@ -13,6 +13,7 @@ from collections.abc import Callable
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +25,15 @@ from tests.factories.wods import make_benchmark, make_movement, make_wod
 from tests.portal.conftest import DosSocios, Socio
 
 pytestmark = pytest.mark.usefixtures("reloj", "bus_listo")
+
+
+@pytest.fixture(autouse=True)
+def _llave_vapid(api_prueba: FastAPI) -> None:
+    """`GET /me/push-public-key` da 503 sin llave: las pruebas genéricas la necesitan."""
+    api_prueba.state.settings = api_prueba.state.settings.model_copy(
+        update={"VAPID_PUBLIC_KEY": "B" + "x" * 86}
+    )
+
 
 RUTAS_GET = sorted(ruta for metodo, ruta in ME_ROUTES if metodo == "GET")
 # Rutas con id de CATÁLOGO (no de un socio): un benchmark existe para todos; lo propio es la serie.
@@ -199,3 +209,42 @@ async def test_el_cambio_de_mis_datos_con_el_member_id_de_b_se_rechaza_y_b_no_ca
     )
     assert en_cabecera.status_code == 204
     assert await fila_socio(session, dos_socios.b.member_id) == antes
+
+
+async def test_la_suscripcion_push_de_a_no_se_da_de_baja_ni_se_pisa_desde_b(
+    app_http: AsyncClient, cabeceras: Cabeceras, dos_socios: DosSocios, session: AsyncSession
+) -> None:
+    """S10-D2 (US-194; L-2): B no da de baja la suscripción de A (404), no la pisa con llaves
+    distintas (409 sin tocarla) y un `member_id` en el cuerpo o la baja se rechaza (422)."""
+    from sqlalchemy import text
+
+    from tests.members._apoyo_push import OTRAS, endpoint, vivas
+
+    await session.execute(
+        text("UPDATE members.members SET data_consent_at = now() WHERE id = ANY(:ids)"),
+        {"ids": [dos_socios.a.member_id, dos_socios.b.member_id]},
+    )
+    await session.commit()
+    ruta = "/api/v1/me/push-subscription"
+    llaves = {"p256dh": "B" + "p" * 86, "auth": "a" * 22}
+    cab_a, cab_b = cabeceras(dos_socios.a.usuario), cabeceras(dos_socios.b.usuario)
+    assert (
+        await app_http.post(ruta, json={"endpoint": endpoint(9), "keys": llaves}, headers=cab_a)
+    ).status_code == 201
+    baja = await app_http.request("DELETE", ruta, json={"endpoint": endpoint(9)}, headers=cab_b)
+    assert baja.status_code == 404
+    pisa = await app_http.post(
+        ruta,
+        json={"endpoint": endpoint(9), "keys": {"p256dh": OTRAS[0], "auth": OTRAS[1]}},
+        headers=cab_b,
+    )
+    assert pisa.status_code == 409 and str(dos_socios.a.member_id) not in pisa.text
+    con_socio = await app_http.request(
+        "DELETE",
+        ruta,
+        json={"endpoint": endpoint(9), "member_id": str(dos_socios.a.member_id)},
+        headers=cab_b,
+    )
+    assert con_socio.status_code == 422
+    assert len(await vivas(session, dos_socios.a.member_id)) == 1
+    assert await vivas(session, dos_socios.b.member_id) == []

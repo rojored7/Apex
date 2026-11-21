@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.crypto.secret import Secret
-from app.modules.members.models import ENCRYPTED_FIELDS, Member
+from app.modules.members.models import ENCRYPTED_FIELDS, Member, PushSubscription
 
 KNOWN: Final[Mapping[str, Any]] = {
     "document": "7319582046",
@@ -91,3 +91,25 @@ async def make_members(session: AsyncSession, n: int, **cambios: Any) -> list[Me
         }
         socios.append(await make_member(session, **valores))
     return socios
+
+
+async def make_push_subscription(session: AsyncSession, **cambios: Any) -> PushSubscription:
+    """Inserta una suscripción push viva (cadenas sintéticas) bajo `SYSTEM_USER_ID` y confirma.
+
+    Sin `member_id` crea el socio. Pasa por el ORM (no por `members.push`): la fábrica no aplica
+    las reglas del dominio, solo arma una fila válida para la base."""
+    member_id = cambios.pop("member_id", None) or (await make_member(session)).id
+    valores: dict[str, Any] = {
+        "member_id": member_id,
+        "endpoint": f"https://fcm.googleapis.com/fcm/send/fabrica-{uuid4().hex}",
+        "p256dh": "B" + "p" * 86,
+        "auth": "a" * 22,
+        "created_by": SYSTEM_USER_ID,
+        **cambios,
+    }
+    suscripcion = PushSubscription(**valores)
+    with actor_scope(SYSTEM_USER_ID):
+        session.add(suscripcion)
+        await session.flush()
+        await session.commit()
+    return suscripcion

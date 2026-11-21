@@ -32,6 +32,7 @@ Se movió tal cual desde `service.py`, sin cambiar la lógica.
 from __future__ import annotations
 
 import builtins
+import re
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
@@ -44,7 +45,7 @@ from app.core.crypto.errors import CryptoError
 from app.core.crypto.normalize import IndexKind, normalize_for_index
 from app.core.search import LIKE_ESCAPE, clean_query, contains_pattern
 from app.modules.members.exceptions import MemberFieldForbidden, MemberValidationError
-from app.modules.members.models import SEXES, Member
+from app.modules.members.models import PUSH_ENDPOINT_FORM, PUSH_KEY_FORM, SEXES, Member
 from app.modules.members.schemas import (
     DATA_CONSENT_MISSING,
     MemberCreate,
@@ -66,11 +67,18 @@ __all__ = [
     "EMERGENCY_CONTACT_MASK",
     "LIKE_ESCAPE",
     "MASK_TAIL",
+    "MAX_LIVE_PUSH_SUBSCRIPTIONS",
     "MEMBER_CHIPS",
     "OWN_EDITABLE_FIELDS",
     "PHONE_DATA_CLASS",
     "PHONE_MIN_DIGITS",
     "PLAN_VACIO",
+    "PUSH_AUTH_LENGTH",
+    "PUSH_ENDPOINT_HOSTS",
+    "PUSH_ENDPOINT_HOST_SUFFIXES",
+    "PUSH_ENDPOINT_MAX_LENGTH",
+    "PUSH_P256DH_LENGTH",
+    "PUSH_USER_AGENT_MAX",
     "MaskField",
     "MaskValue",
     "MemberChip",
@@ -85,6 +93,8 @@ __all__ = [
     "ensure_can_change",
     "ensure_consent_given",
     "mask",
+    "valid_push_endpoint",
+    "valid_push_key",
     "validate_member_input",
     "validate_member_patch",
 ]
@@ -418,3 +428,54 @@ def ensure_consent_given(
     `field = "data_consent_at"` (422, S6-D46); sin corte o con corte futuro no exige nada."""
     if not data.data_consent and consent_required(today, consent_required_from):
         raise _invalido("data_consent_at")
+
+
+# S10-D2 (US-194; S10-D36, M-6) ---------------------------------------------------------------
+
+PUSH_ENDPOINT_HOSTS: Final[frozenset[str]] = frozenset(
+    {"fcm.googleapis.com", "updates.push.services.mozilla.com"}
+)
+"""Anfitriones push permitidos por igualdad."""
+PUSH_ENDPOINT_HOST_SUFFIXES: Final[tuple[str, ...]] = (".push.apple.com", ".notify.windows.com")
+"""Anfitriones permitidos por sufijo CON punto (`evilpush.apple.com` no entra)."""
+PUSH_ENDPOINT_MAX_LENGTH: Final = 2048
+PUSH_ENDPOINT_FORM_PATTERN: Final = PUSH_ENDPOINT_FORM  # la del CHECK de `0049`
+PUSH_KEY_FORM_PATTERN: Final = PUSH_KEY_FORM
+PUSH_P256DH_LENGTH: Final = (80, 100)
+PUSH_AUTH_LENGTH: Final = (16, 48)
+MAX_LIVE_PUSH_SUBSCRIPTIONS: Final = 10
+PUSH_USER_AGENT_MAX: Final = 200
+
+
+_PUSH_ENDPOINT_FORM: Final = re.compile(PUSH_ENDPOINT_FORM_PATTERN)
+_PUSH_KEY_FORM: Final = re.compile(PUSH_KEY_FORM_PATTERN)
+_PUSH_PATH_TRICKS: Final = re.compile(r"%(?:2e|2f|5c)", re.IGNORECASE)
+
+
+def valid_push_endpoint(value: str) -> bool:
+    """`endpoint` push (M-6): se valida la cadena EXACTA que se guarda y se envía.
+
+    ASCII, la expresión completa (`fullmatch`: `$` de `re` acepta un salto de línea final), sin
+    punto final ni puerto en el anfitrión (la expresión no admite `:` allí), y anfitrión por
+    igualdad o por sufijo con punto con una etiqueta no vacía delante.
+    """
+    if not value.isascii() or len(value) > PUSH_ENDPOINT_MAX_LENGTH:
+        return False
+    if _PUSH_ENDPOINT_FORM.fullmatch(value) is None:
+        return False
+    host, _, ruta = value.removeprefix("https://").partition("/")
+    solo_ruta = ruta.split("?", 1)[0]  # la consulta lleva fichas con `%2f` legítimos (WNS)
+    if _PUSH_PATH_TRICKS.search(solo_ruta) or any(s in {".", ".."} for s in solo_ruta.split("/")):
+        return False  # sin segmentos `.` ni `..` ni `%2e`, `%2f` o `%5c` codificados
+    if host.startswith(".") or host.endswith(".") or ".." in host:
+        return False
+    if host in PUSH_ENDPOINT_HOSTS:
+        return True
+    return any(
+        host.endswith(sufijo) and len(host) > len(sufijo) for sufijo in PUSH_ENDPOINT_HOST_SUFFIXES
+    )
+
+
+def valid_push_key(value: str, *, lo: int, hi: int) -> bool:
+    """Llave base64url sin relleno de `lo` a `hi` caracteres (ASCII; sin `=`, `+` ni `/`)."""
+    return lo <= len(value) <= hi and _PUSH_KEY_FORM.fullmatch(value) is not None

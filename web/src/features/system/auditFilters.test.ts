@@ -108,7 +108,7 @@ describe("AUDIT_TABLES (S9-V8)", () => {
   const API_AUDITABLE = [
     "members.members", "members.member_channel_preferences", "attachments.attachments", "classes.class_slots", "classes.class_sessions",
     "classes.attendance", "wods.movements", "wods.benchmarks", "wods.wods", "wods.wod_movements", "results.wod_results",
-    "athletes.body_metrics", "athletes.personal_records", "notifications.notification_templates", "notifications.notification_rules",
+    "athletes.body_metrics", "athletes.personal_records", "members.push_subscriptions", "notifications.notification_templates", "notifications.notification_rules",
     "notifications.notifications", "memberships.memberships", "memberships.membership_freezes", "payments.payments", "plans.plans",
     "auth.users", "auth.one_time_tokens", "settings.settings_sections", "audit.verifications", "crypto.crypto_keys",
   ];

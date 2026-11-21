@@ -400,3 +400,54 @@ async def test_alta_y_lista_de_medidas_no_dejan_valores_ni_blobs_en_los_logs(
     for registro in caplog.records:
         if registro.name.startswith("app.athletes"):
             assert not [c for c in CAMPOS_DE_MEDIDA if c in registro.__dict__], registro.name
+
+
+async def test_la_suscripcion_push_no_deja_endpoint_ni_llaves_en_los_logs_ni_en_la_auditoria(
+    app_http: AsyncClient,
+    api_prueba: FastAPI,
+    usuario_real: CrearUsuario,
+    cabeceras: Cabeceras,
+    session: AsyncSession,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """S10-D2 (US-194; M-6, N-09): alta, alta inválida (422), alta repetida y baja de una
+    suscripción push: ni el stdout ni `caplog` ni la auditoría llevan el `endpoint`, `p256dh` ni
+    `auth` (están en claro en la tabla; por eso `__audit_exclude__` y ningún log los nombra)."""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from tests.conftest import T0
+    from tests.factories.members import make_member, unique_document
+    from tests.members._apoyo_push import AUTH, P256DH, auditoria, endpoint
+
+    configure_logging(api_prueba.state.settings)
+    caplog.set_level(logging.DEBUG)
+    socio = await make_member(
+        session, document=unique_document(), data_consent_at=T0 - timedelta(days=1)
+    )
+    member_id = socio.id
+    usuario = await usuario_real("member", member_id=member_id)
+    cab = cabeceras(usuario)
+    ruta = "/api/v1/me/push-subscription"
+    cuerpo = {"endpoint": endpoint("sensible"), "keys": {"p256dh": P256DH, "auth": AUTH}}
+    assert (await app_http.post(ruta, json=cuerpo, headers=cab)).status_code == 201
+    assert (await app_http.post(ruta, json=cuerpo, headers=cab)).status_code == 200
+    malo = {**cuerpo, "endpoint": "https://evil.example/ruta-secreta"}
+    assert (await app_http.post(ruta, json=malo, headers=cab)).status_code == 422
+    baja = {"endpoint": endpoint("sensible")}
+    assert (await app_http.request("DELETE", ruta, json=baja, headers=cab)).status_code == 204
+
+    salida = capsys.readouterr()
+    texto = (
+        salida.out + salida.err + caplog.text + " ".join(str(r.__dict__) for r in caplog.records)
+    )
+    assert "http_request" in texto, "no se capturó el log JSON de acceso"
+    for secreto in (endpoint("sensible"), "suscripcion-sensible", P256DH, AUTH, "ruta-secreta"):
+        assert secreto not in texto, secreto[:12]
+    en_auditoria = str(await auditoria(session, member_id))
+    assert "push_subscriptions" in en_auditoria
+    for secreto in (endpoint("sensible"), P256DH, AUTH):
+        assert secreto not in en_auditoria
+    assert (await session.execute(text("SELECT 1"))).scalar_one() == 1

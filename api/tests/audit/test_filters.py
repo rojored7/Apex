@@ -99,6 +99,7 @@ def test_auditable_tables_es_la_lista_unica_de_las_doce_tablas() -> None:
                 "results.wod_results",  # S8-B1 (US-169)
                 "athletes.body_metrics",  # S9-A1 (US-178)
                 "athletes.personal_records",  # S9-B1 (US-180)
+                "members.push_subscriptions",  # S10-D2 (US-194)
             }
         )
         == AUDITABLE_TABLES

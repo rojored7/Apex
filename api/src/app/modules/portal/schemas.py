@@ -297,3 +297,45 @@ class MeProfileOut(BaseModel):
     emergency_contact: MeEmergencyContactOut | None
     member_since: datetime
     data_consent_at: datetime | None
+
+
+# S10-D2 (US-194, S10-D36; M-6, L-2) -----------------------------------------------------------
+
+
+class MePushKeysIn(BaseModel):
+    """Llaves de la suscripción (`PushSubscription.toJSON().keys`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    p256dh: str = Field(min_length=1, max_length=128, repr=False)
+    auth: str = Field(min_length=1, max_length=64, repr=False)
+
+
+class MePushSubscriptionIn(BaseModel):
+    """`POST /me/push-subscription`: `{endpoint, keys}`. La forma y el anfitrión los decide el
+    dominio (M-6, 422 `field = endpoint`); aquí solo un tope de tamaño. Sin `repr` de secretos."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    endpoint: str = Field(min_length=1, max_length=2048, repr=False)
+    keys: MePushKeysIn
+
+
+class MePushSubscriptionOut(BaseModel):
+    """201 si se creó y 200 si ya existía igual. Nunca repite el `endpoint` ni las llaves."""
+
+    created: bool
+
+
+class MePushUnsubscribeIn(BaseModel):
+    """`DELETE /me/push-subscription`: el `endpoint` a dar de baja."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    endpoint: str = Field(min_length=1, max_length=2048, repr=False)
+
+
+class MePushPublicKeyOut(BaseModel):
+    """La llave pública VAPID (no es secreta)."""
+
+    public_key: str

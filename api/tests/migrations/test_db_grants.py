@@ -99,6 +99,13 @@ COLUMNAS_API_NOTIFICATIONS_UPDATE: tuple[str, ...] = (
     "updated_at",
 )
 COLUMNAS_API_CHANNEL_PREFS_UPDATE: tuple[str, ...] = ("active", "updated_at")
+COLUMNAS_API_PUSH_SUBSCRIPTIONS_UPDATE: tuple[str, ...] = (
+    "disabled_at",
+    "disabled_reason",
+    "updated_at",
+)
+"""S10-D2 (P-ROL): la baja de una suscripción push; `endpoint` y llaves no se reescriben."""
+COLUMNAS_WORKER_PUSH_SUBSCRIPTIONS_UPDATE = COLUMNAS_API_PUSH_SUBSCRIPTIONS_UPDATE
 # S6-R1 (S6-D61, D43, P-ROL): la rotación desde la pantalla. `apex_api` inserta jobs (con la guarda
 # `guard_jobs_insert`) y solo actualiza el progreso; en `crypto_keys` solo el estado y su rastro.
 COLUMNAS_API_JOBS_UPDATE: tuple[str, ...] = (
@@ -360,6 +367,18 @@ PRIVILEGIOS: dict[str, dict[str, tuple[frozenset[str], frozenset[str]]]] = {
             frozenset(COLUMNAS_API_CHANNEL_PREFS_UPDATE),
         ),
         "apex_worker": (frozenset({"SELECT"}), frozenset()),
+    },
+    # S10-D2 (US-194, P-ROL): el api inserta y da de baja (`disabled_*`); el worker lee y da de baja
+    # (`gone`); nadie borra ni reescribe `endpoint` o llaves.
+    "members.push_subscriptions": {
+        "apex_api": (
+            frozenset({"SELECT", "INSERT"}),
+            frozenset(COLUMNAS_API_PUSH_SUBSCRIPTIONS_UPDATE),
+        ),
+        "apex_worker": (
+            frozenset({"SELECT"}),
+            frozenset(COLUMNAS_WORKER_PUSH_SUBSCRIPTIONS_UPDATE),
+        ),
     },
     "members.members": {
         "apex_api": (frozenset({"SELECT", "INSERT"}), frozenset({TODAS})),
@@ -884,6 +903,14 @@ PROHIBIDAS_API = [
     "DELETE FROM audit.audit_log",
     "DELETE FROM members.members",
     "DELETE FROM members.member_channel_preferences",  # S5-B5: sin DELETE para el api
+    "DELETE FROM members.push_subscriptions",  # S10-D2: la baja es lógica
+    "TRUNCATE members.push_subscriptions",  # S10-D2
+    "UPDATE members.push_subscriptions SET endpoint = endpoint",  # S10-D2: no se reescribe
+    "UPDATE members.push_subscriptions SET p256dh = p256dh",  # S10-D2
+    "UPDATE members.push_subscriptions SET auth = auth",  # S10-D2
+    "UPDATE members.push_subscriptions SET member_id = member_id",  # S10-D2
+    "UPDATE members.push_subscriptions SET created_by = created_by",  # S10-D2
+    "UPDATE members.push_subscriptions SET user_agent = user_agent",  # S10-D2
     "DELETE FROM notifications.notification_rules",  # S5-B6: sin DELETE para el api
     "DELETE FROM notifications.notification_templates",  # S5-B6: sin DELETE para el api
     "DELETE FROM notifications.notifications",  # S5-B7: sin DELETE para el api
@@ -997,6 +1024,14 @@ def test_apex_api_no_puede(apex_roles: RolesDb, sentencia: str) -> None:
 
 
 PROHIBIDAS_WORKER = [
+    "INSERT INTO members.push_subscriptions (id) VALUES (gen_random_uuid())",  # S10-D2
+    "DELETE FROM members.push_subscriptions",  # S10-D2: la baja es lógica
+    "TRUNCATE members.push_subscriptions",  # S10-D2
+    "UPDATE members.push_subscriptions SET endpoint = endpoint",  # S10-D2
+    "UPDATE members.push_subscriptions SET p256dh = p256dh",  # S10-D2
+    "UPDATE members.push_subscriptions SET auth = auth",  # S10-D2
+    "UPDATE members.push_subscriptions SET member_id = member_id",  # S10-D2
+    "UPDATE members.push_subscriptions SET user_agent = user_agent",  # S10-D2
     "UPDATE members.members SET updated_at = now()",
     "INSERT INTO notifications.notification_templates (id) VALUES (gen_random_uuid())",  # S5-B6
     "INSERT INTO notifications.notification_rules (id) VALUES (gen_random_uuid())",  # S5-B6
@@ -1523,6 +1558,12 @@ def test_las_listas_de_columnas_coinciden_en_el_plan_grants_sql_y_la_base(
         ("UPDATE", "members.member_channel_preferences", "apex_api"): set(
             COLUMNAS_API_CHANNEL_PREFS_UPDATE
         ),
+        ("UPDATE", "members.push_subscriptions", "apex_api"): set(
+            COLUMNAS_API_PUSH_SUBSCRIPTIONS_UPDATE
+        ),
+        ("UPDATE", "members.push_subscriptions", "apex_worker"): set(
+            COLUMNAS_WORKER_PUSH_SUBSCRIPTIONS_UPDATE
+        ),
         ("UPDATE", "crypto.crypto_jobs", "apex_api"): set(COLUMNAS_API_JOBS_UPDATE),  # S6-R1
         ("UPDATE", "crypto.crypto_keys", "apex_api"): set(COLUMNAS_API_KEYS_UPDATE),  # S6-R1
     }
@@ -1542,6 +1583,8 @@ def test_el_privilegio_de_tabla_completa_ya_no_existe_donde_se_paso_a_columnas(
         ("apex_api", "payments.payments", "INSERT"),
         ("apex_api", "notifications.notifications", "UPDATE"),
         ("apex_api", "members.member_channel_preferences", "UPDATE"),
+        ("apex_api", "members.push_subscriptions", "UPDATE"),  # S10-D2
+        ("apex_worker", "members.push_subscriptions", "UPDATE"),  # S10-D2
         ("apex_api", "crypto.crypto_jobs", "UPDATE"),  # S6-R1
         ("apex_api", "crypto.crypto_keys", "UPDATE"),  # S6-R1
     }
@@ -1829,10 +1872,11 @@ def test_attachments_apex_api_inserta_y_actualiza_key_id_y_apex_backup_lee(
 # S9-A1 (S9-D18, P-ROL): el esquema `athletes` y sus 32 tablas clasificadas --------------------
 
 
-def test_son_32_las_tablas_clasificadas_y_athletes_esta_entre_ellas() -> None:
+def test_son_33_las_tablas_clasificadas_y_athletes_esta_entre_ellas() -> None:
     """P-ROL 5: 30 antes de `0042`, 31 con `athletes.body_metrics`, 32 con `0043`
-    (`athletes.personal_records`)."""
-    assert len(PRIVILEGIOS) == 32
+    (`athletes.personal_records`), 33 con `0049` (`members.push_subscriptions`)."""
+    assert len(PRIVILEGIOS) == 33
+    assert "members.push_subscriptions" in PRIVILEGIOS
     assert "athletes.body_metrics" in PRIVILEGIOS
     assert "athletes.personal_records" in PRIVILEGIOS
 

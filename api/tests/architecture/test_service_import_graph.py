@@ -130,6 +130,7 @@ ALLOWED_EDGES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("portal", "athletes"),
         ("portal", "members"),
         ("portal", "memberships"),
+        ("portal", "notifications"),  # S10-D2: `vapid_public_key` (llave pública del push)
         ("portal", "payments"),
         ("portal", "results"),
         ("portal", "wods"),
@@ -648,7 +649,10 @@ def test_notifications_depende_de_members_y_memberships_a_nivel_de_modulo() -> N
     arriba, perezosas = _grafo_real()
     assert arriba["notifications"] == {"members", "memberships", "settings"}
     assert perezosas["notifications"] == set()
-    assert {a for a, destinos in arriba.items() if "notifications" in destinos} == {"dashboard"}
+    assert {a for a, destinos in arriba.items() if "notifications" in destinos} == {
+        "dashboard",
+        "portal",
+    }  # S10-D2: `vapid_public_key`
 
 
 def test_ningun_archivo_de_notifications_pasa_de_los_dos_vecinos_de_b7() -> None:

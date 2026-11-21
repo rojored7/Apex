@@ -35,6 +35,8 @@
 --                                   (public_key: INSERT sí, UPDATE nunca; S6-D81)
 --   crypto.crypto_ops               S I                               S I
 --   members.member_channel_preferences S I U(active, updated_at)      S
+--   members.push_subscriptions      S I U(disabled_at,                S U(disabled_at,
+--                                     disabled_reason, updated_at)      disabled_reason, updated_at)
 --   members.members                 S I U                             S(id, first_name, last_name, sex,
 --                                                                       phone, email, status, deleted_at,
 --                                                                       data_consent_at, created_at, updated_at)
@@ -89,6 +91,7 @@
 -- clasificada: crypto.crypto_ops
 -- clasificada: members.member_channel_preferences
 -- clasificada: members.members
+-- clasificada: members.push_subscriptions
 -- clasificada: memberships.membership_freezes
 -- clasificada: memberships.memberships
 -- clasificada: notifications.notification_rules
@@ -212,6 +215,10 @@ GRANT SELECT, INSERT, UPDATE ON members.members TO apex_api;
 GRANT SELECT, INSERT ON members.member_channel_preferences TO apex_api;
 -- S5-D256: UPDATE por columna; el upsert de canales solo cambia active (y updated_at).
 GRANT UPDATE (active, updated_at) ON members.member_channel_preferences TO apex_api;
+-- S10-D2 (US-194, P-ROL): suscripciones push; sin DELETE (la baja es logica: `disabled_at`) y sin
+-- UPDATE de `endpoint`, llaves ni `member_id`: una suscripcion nueva es una fila nueva.
+GRANT SELECT, INSERT ON members.push_subscriptions TO apex_api;
+GRANT UPDATE (disabled_at, disabled_reason, updated_at) ON members.push_subscriptions TO apex_api;
 GRANT SELECT, INSERT ON memberships.membership_freezes TO apex_api;
 GRANT SELECT, INSERT ON memberships.memberships TO apex_api;
 -- S5-B6 (US-120, US-121): plantillas y reglas de aviso; sin DELETE (las reglas se desactivan).
@@ -243,6 +250,10 @@ GRANT SELECT ON memberships.memberships TO apex_worker;
 GRANT SELECT, INSERT ON classes.class_sessions TO apex_worker;
 -- S5-B5: el job notify lee los canales efectivos (members.service.channels_for).
 GRANT SELECT ON members.member_channel_preferences TO apex_worker;
+-- S10-D2: el worker lee los destinos del envio y da de baja los que el servicio push dio por muertos
+-- (404 o 410, `gone`); no inserta ni borra ni reescribe `endpoint` o llaves.
+GRANT SELECT ON members.push_subscriptions TO apex_worker;
+GRANT UPDATE (disabled_at, disabled_reason, updated_at) ON members.push_subscriptions TO apex_worker;
 -- S5-B6 (S5-D34): el job notify lee plantillas y reglas; no siembra ni edita.
 GRANT SELECT ON notifications.notification_rules, notifications.notification_templates TO apex_worker;
 -- S5-B7 (S5-D34): el job notify genera avisos y solo actualiza el resultado del envio (S5-D222: skip_reason para canal_no_configurado).
@@ -262,7 +273,7 @@ DECLARE
         'athletes.body_metrics', 'athletes.personal_records', 'attachments.attachments', 'audit.audit_log', 'audit.signatures', 'audit.verifications', 'auth.one_time_tokens', 'auth.refresh_tokens',
         'auth.users', 'classes.attendance', 'classes.class_sessions', 'classes.class_slots', 'crypto.crypto_jobs', 'crypto.crypto_keys',
         'crypto.crypto_ops',
-        'members.member_channel_preferences', 'members.members',
+        'members.member_channel_preferences', 'members.members', 'members.push_subscriptions',
         'memberships.membership_freezes', 'memberships.memberships',
         'notifications.notification_rules', 'notifications.notification_templates',
         'notifications.notifications',

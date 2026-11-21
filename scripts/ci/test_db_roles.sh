@@ -149,6 +149,15 @@ prohibida apex_api "UPDATE athletes.personal_records SET value_g" "UPDATE athlet
 prohibida apex_api "UPDATE athletes.personal_records SET member_id" "UPDATE athletes.personal_records SET member_id = member_id WHERE false"
 prohibida apex_api "DELETE FROM athletes.personal_records" "DELETE FROM athletes.personal_records WHERE false"
 prohibida apex_api "TRUNCATE athletes.personal_records" "TRUNCATE athletes.personal_records"
+# S10-D2 (US-194): suscripciones push; el api lee, inserta y da de baja; el worker lee y da de baja.
+permitida apex_api "SELECT en members.push_subscriptions" "SELECT count(*) FROM members.push_subscriptions"
+permitida apex_api "UPDATE (disabled_*) en members.push_subscriptions" "UPDATE members.push_subscriptions SET disabled_at = disabled_at, disabled_reason = disabled_reason, updated_at = updated_at WHERE false"
+prohibida apex_api "UPDATE members.push_subscriptions SET endpoint" "UPDATE members.push_subscriptions SET endpoint = endpoint WHERE false"
+prohibida apex_api "DELETE FROM members.push_subscriptions" "DELETE FROM members.push_subscriptions WHERE false"
+permitida apex_worker "SELECT en members.push_subscriptions" "SELECT count(*) FROM members.push_subscriptions"
+permitida apex_worker "UPDATE (disabled_*) en members.push_subscriptions" "UPDATE members.push_subscriptions SET disabled_at = disabled_at, disabled_reason = disabled_reason, updated_at = updated_at WHERE false"
+prohibida apex_worker "INSERT en members.push_subscriptions" "INSERT INTO members.push_subscriptions (id) VALUES (gen_random_uuid())"
+prohibida apex_worker "DELETE FROM members.push_subscriptions" "DELETE FROM members.push_subscriptions WHERE false"
 
 # --- apex_worker --------------------------------------------------------------------------------
 prohibida apex_worker "UPDATE members.members SET first_name" "UPDATE members.members SET first_name = 'x'"

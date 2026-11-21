@@ -864,3 +864,77 @@ def test_apex_api_valida_y_descarta_envios_del_portal(apex_roles: RolesDb) -> No
         assert _como_api(apex_roles, intentar_cambiar_source) == "42501"
     finally:
         propietario(apex_roles, LIMPIAR_WOD_RESULTS, LIMPIAR_WODS)
+
+
+def test_apex_api_gestiona_suscripciones_push_pero_no_borra_ni_cambia_lo_fijo(
+    apex_roles: RolesDb,
+) -> None:
+    """S10-D2 (P-ROL): `add_push_subscription` y `remove_push_subscription` con los privilegios
+    reales: `INSERT` y `UPDATE (disabled_at, disabled_reason, updated_at)`; `DELETE`, `TRUNCATE` y
+    el `UPDATE` de `endpoint`, llaves o `member_id` siguen negados (42501)."""
+    from sqlalchemy.exc import DBAPIError
+
+    from app.modules.members import service as members_service
+    from app.modules.members.schemas import PushSubscriptionData
+    from tests.members._apoyo_push import AUTH, OTRAS, P256DH
+
+    a, b = _sembrar_socio_con_autorizacion(apex_roles), _sembrar_socio_con_autorizacion(apex_roles)
+    url = "https://fcm.googleapis.com/fcm/send/rol-api"
+    datos = PushSubscriptionData(url, P256DH, AUTH)
+
+    async def alta(sesion: AsyncSession, socio: UUID) -> bool:
+        return await members_service.add_push_subscription(sesion, socio, datos, by=SYSTEM_USER_ID)
+
+    async def baja(sesion: AsyncSession) -> None:
+        await members_service.remove_push_subscription(sesion, b, url, by=SYSTEM_USER_ID)
+
+    async def sqlstates(sesion: AsyncSession) -> list[str]:
+        sentencias = (
+            "DELETE FROM members.push_subscriptions",
+            "TRUNCATE members.push_subscriptions",
+            "UPDATE members.push_subscriptions SET endpoint = endpoint",
+            "UPDATE members.push_subscriptions SET p256dh = p256dh",
+            "UPDATE members.push_subscriptions SET auth = auth",
+            "UPDATE members.push_subscriptions SET member_id = member_id",
+            "UPDATE members.push_subscriptions SET created_by = created_by",
+            "UPDATE members.push_subscriptions SET user_agent = user_agent",
+        )
+        salida: list[str] = []
+        for sql in sentencias:
+            try:
+                async with sesion.begin_nested():
+                    await sesion.execute(text(sql))
+            except DBAPIError as error:
+                salida.append(str(getattr(error.orig, "sqlstate", "")))
+            else:
+                salida.append("")
+        return salida
+
+    try:
+        assert _como_api(apex_roles, lambda s: alta(s, a)) is True
+        assert _como_api(apex_roles, lambda s: alta(s, b)) is True  # mismas llaves: reemplaza
+        razones = consultar(
+            apex_roles.dsn(),
+            "SELECT member_id, disabled_reason FROM members.push_subscriptions ORDER BY created_at",
+        )
+        assert [(r["member_id"], r["disabled_reason"]) for r in razones] == [
+            (a, "replaced"),
+            (b, None),
+        ]
+        _como_api(apex_roles, baja)
+        assert (
+            consultar(
+                apex_roles.dsn(),
+                "SELECT disabled_reason FROM members.push_subscriptions WHERE member_id = $1",
+                b,
+            )[0]["disabled_reason"]
+            == "member"
+        )
+        assert _como_api(apex_roles, sqlstates) == ["42501"] * 8
+        assert OTRAS  # las llaves distintas se prueban en `tests/members/test_push_service.py`
+    finally:
+        propietario(
+            apex_roles,
+            "DELETE FROM members.push_subscriptions",
+            f"DELETE FROM members.members WHERE id IN ('{a}', '{b}')",
+        )

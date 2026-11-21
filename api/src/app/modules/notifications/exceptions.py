@@ -132,3 +132,11 @@ class ChannelDisabled(NotificationError):
     status = 409
     code = "channel_disabled"
     default_message = "El canal del aviso está deshabilitado."
+
+
+class PushUnavailable(NotificationError):
+    """El push web no está configurado (falta `VAPID_PUBLIC_KEY`): 503 `push_unavailable`."""
+
+    status = 503
+    code = "push_unavailable"
+    default_message = "Las notificaciones push no están disponibles."

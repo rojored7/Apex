@@ -51,6 +51,10 @@ CON_LIMITE = {
     # S10-C1 (US-189): resultados del socio, `portal-read` y `portal-write*`.
     ("get", "/api/v1/me/results"),
     ("post", "/api/v1/me/results"),
+    # S10-D2 (US-194): llave pública (`portal-read`), alta y baja (`portal-write*`).
+    ("get", "/api/v1/me/push-public-key"),
+    ("post", "/api/v1/me/push-subscription"),
+    ("delete", "/api/v1/me/push-subscription"),
     # S7-C4 (S7-D41): entrar al quiosco (por IP) y salir con la contraseña (tope por usuario).
     ("post", "/api/v1/auth/kiosk"),
     ("post", "/api/v1/auth/kiosk/exit"),

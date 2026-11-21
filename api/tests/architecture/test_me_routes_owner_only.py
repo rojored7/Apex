@@ -48,6 +48,10 @@ ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("POST", f"{API}/me/metrics"),
         ("GET", f"{API}/me/results"),
         ("POST", f"{API}/me/results"),
+        # S10-D2 (US-194): suscripción push propia y llave pública VAPID.
+        ("GET", f"{API}/me/push-public-key"),
+        ("POST", f"{API}/me/push-subscription"),
+        ("DELETE", f"{API}/me/push-subscription"),
     }
 )
 # Rutas fuera de `/me` que hoy admiten `member`: la sesión propia (S2-B3, allow_pending_password).

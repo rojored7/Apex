@@ -7,13 +7,13 @@ lo importa.
 - `list_`: el historial con filtros y `q` por nombre (`members.service.search_ids`).
 - `get`: un aviso (`NotificationNotFound`).
 - `list_for_member`: la pestaña del socio, incluidos los dados de baja; `MemberNotFound` si no
-  existe.
+  existe; con `statuses` (S10-D3) solo esos estados (el portal pide `sent`).
 Los nombres salen de `members.service.names_for` por lote; nunca se descifra nada.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, timedelta
 from typing import Any, Final
 from uuid import UUID
@@ -146,8 +146,16 @@ async def get(
 
 
 async def list_for_member(
-    session: AsyncSession, member_id: UUID, page: PageParams, *, whatsapp_enabled: bool = False
+    session: AsyncSession,
+    member_id: UUID,
+    page: PageParams,
+    *,
+    whatsapp_enabled: bool = False,
+    statuses: Collection[str] | None = None,
 ) -> Page[NotificationOut]:
+    """`statuses` (S10-D3) limita la lista a esos estados; sin él, todos (la pestaña del staff)."""
     await members_service.ensure_exists(session, member_id, include_deleted=True)
     consulta = select(Notification).where(Notification.member_id == member_id)
+    if statuses is not None:
+        consulta = consulta.where(Notification.status.in_(list(statuses)))
     return await _page(session, consulta, page, whatsapp_enabled)

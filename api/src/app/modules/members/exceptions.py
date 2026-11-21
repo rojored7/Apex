@@ -137,12 +137,13 @@ class InvalidField(MemberError):
 
 
 class ConsentRequired(MemberError):
-    """Activar el correo de un socio sin `data_consent_at` (S5-D211, Ley 1581): el opt-in no se
-    guarda sin base legal. 422; `whatsapp_link` sí se puede desactivar sin autorización."""
+    """Activar el correo o el push de un socio sin `data_consent_at` (S5-D211, Ley 1581): el opt-in
+    no se guarda sin base legal. 409 desde S10-D37 (era 422, S5-D211); desactivar un canal sí se
+    puede sin autorización."""
 
-    status = 422
+    status = 409
     code = "consent_required"
-    default_message = "El socio no autorizó el uso de sus datos; no se puede activar el correo."
+    default_message = "El socio no autorizó el uso de sus datos; no se puede activar este canal."
 
 
 class MemberContactUnreadable(MemberError):

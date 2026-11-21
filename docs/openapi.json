@@ -1096,7 +1096,8 @@
           "channel": {
             "enum": [
               "email",
-              "whatsapp_link"
+              "whatsapp_link",
+              "push"
             ],
             "title": "Channel",
             "type": "string"
@@ -1110,7 +1111,7 @@
         "type": "object"
       },
       "ChannelsOut": {
-        "description": "Preferencias explícitas, canales efectivos y si el socio tiene consentimiento.",
+        "description": "Preferencias explícitas, canales efectivos, si el socio tiene consentimiento y si tiene\nuna suscripción push viva (`has_push`, S10-D3).",
         "properties": {
           "channels": {
             "items": {
@@ -1130,6 +1131,10 @@
             "title": "Has Consent",
             "type": "boolean"
           },
+          "has_push": {
+            "title": "Has Push",
+            "type": "boolean"
+          },
           "member_id": {
             "format": "uuid",
             "title": "Member Id",
@@ -1140,7 +1145,8 @@
           "member_id",
           "channels",
           "effective",
-          "has_consent"
+          "has_consent",
+          "has_push"
         ],
         "title": "ChannelsOut",
         "type": "object"
@@ -2971,6 +2977,82 @@
         "title": "MeBenchmarkSeriesOut",
         "type": "object"
       },
+      "MeChannelIn": {
+        "additionalProperties": false,
+        "description": "`PATCH /me/channels`: un canal y si se activa. Cuerpo cerrado: sin `member_id`.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp_link",
+              "push"
+            ],
+            "title": "Channel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "active"
+        ],
+        "title": "MeChannelIn",
+        "type": "object"
+      },
+      "MeChannelOut": {
+        "description": "Un canal: la preferencia con su valor por defecto (`active`) y si rige hoy (`effective`).",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp_link",
+              "push"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "effective": {
+            "title": "Effective",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channel",
+          "active",
+          "effective"
+        ],
+        "title": "MeChannelOut",
+        "type": "object"
+      },
+      "MeChannelsOut": {
+        "description": "`GET` y `PATCH /me/channels`. `push` solo aparece con una suscripción viva; sin\nautorización de datos (`has_consent` falso) ningún canal rige y el socio debe pedirla en el\nbox (S10-D15).",
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/MeChannelOut"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "has_consent": {
+            "title": "Has Consent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channels",
+          "has_consent"
+        ],
+        "title": "MeChannelsOut",
+        "type": "object"
+      },
       "MeEmergencyContactIn": {
         "additionalProperties": false,
         "description": "Contacto de emergencia que escribe el socio (S10-D1, US-192).",
@@ -3260,6 +3342,54 @@
           "recorded_by_me"
         ],
         "title": "MeMetricOut",
+        "type": "object"
+      },
+      "MeNotificationOut": {
+        "description": "Un aviso recibido (solo `sent`). Sin estado, motivo, error, regla ni membresía.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "whatsapp_link"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "target_date": {
+            "format": "date",
+            "title": "Target Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target_date",
+          "channel",
+          "sent_at",
+          "body"
+        ],
+        "title": "MeNotificationOut",
         "type": "object"
       },
       "MeOut": {
@@ -6548,6 +6678,38 @@
           "offset"
         ],
         "title": "Page[MeMetricOut]",
+        "type": "object"
+      },
+      "Page_MeNotificationOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MeNotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[MeNotificationOut]",
         "type": "object"
       },
       "Page_MePaymentOut_": {
@@ -19454,6 +19616,178 @@
         ]
       }
     },
+    "/api/v1/me/channels": {
+      "get": {
+        "description": "Los canales de aviso del socio (US-193 CA3): correo, WhatsApp y, con una suscripción\nviva, push; cada uno con su valor y si rige hoy.",
+        "operationId": "my_channels_api_v1_me_channels_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeChannelsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "My Channels",
+        "tags": [
+          "portal"
+        ]
+      },
+      "patch": {
+        "description": "Activa o desactiva UN canal propio (US-193 CA4). 409 `consent_required` al activar correo o\npush sin autorización de datos; canal fuera de la lista o campo de más, 422.",
+        "operationId": "set_my_channel_api_v1_me_channels_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeChannelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeChannelsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflicto con el estado actual"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Petición inválida"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "Set My Channel",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
     "/api/v1/me/metrics": {
       "get": {
         "description": "Medidas propias en claro (US-191 CA2): tope de 50 por página (el service responde 422\n`limit` con más); las dos cubetas de reveal se consumen ANTES de descifrar.",
@@ -19657,6 +19991,114 @@
           }
         },
         "summary": "Add My Metric",
+        "tags": [
+          "portal"
+        ]
+      }
+    },
+    "/api/v1/me/notifications": {
+      "get": {
+        "description": "Los avisos recibidos (`sent`) del socio, del más reciente al más antiguo (US-193 CA1).",
+        "operationId": "my_notifications_api_v1_me_notifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MeNotificationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin sesión válida"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Sin permiso"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Petición inválida"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Demasiados intentos"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error inesperado"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable)"
+          }
+        },
+        "summary": "My Notifications",
         "tags": [
           "portal"
         ]

@@ -322,7 +322,7 @@ async def test_set_channels_rechaza_el_correo_activo_sin_consentimiento_sin_escr
             session, socio, [ChannelItem(channel=CORREO, active=True)], staff.id
         )
     await session.rollback()
-    assert (capturado.value.status, capturado.value.code) == (422, "consent_required")
+    assert (capturado.value.status, capturado.value.code) == (409, "consent_required")
     assert await preferencias_de(session, socio) == {}
 
 

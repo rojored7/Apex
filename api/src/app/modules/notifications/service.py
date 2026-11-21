@@ -111,6 +111,7 @@ __all__ = [
     "list_",
     "list_for_member",
     "list_rules",
+    "list_sent_for_member",
     "list_templates",
     "preview",
     "seed_defaults",
@@ -270,6 +271,15 @@ async def list_for_member(
     return await queries.list_for_member(
         session, member_id, page, whatsapp_enabled=await _whatsapp_enabled(session)
     )
+
+
+async def list_sent_for_member(
+    session: AsyncSession, member_id: UUID, page: PageParams
+) -> Page[NotificationOut]:
+    """Los avisos `sent` del socio para el portal (S10-D3, US-193): solo ese estado y sin evaluar
+    `can_whatsapp` (el portal no lo muestra); el portal proyecta sin `skip_reason` ni
+    `last_error`."""
+    return await queries.list_for_member(session, member_id, page, statuses=("sent",))
 
 
 async def _whatsapp_config(session: AsyncSession) -> WhatsappChannel:

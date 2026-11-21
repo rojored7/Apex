@@ -300,7 +300,7 @@ class OwnProfile(BaseModel):
 
 # S5-B5 (US-123; S5-D31) ------------------------------------------------------------------------
 
-ChannelName = Literal["email", "whatsapp_link"]
+ChannelName = Literal["email", "whatsapp_link", "push"]
 
 
 class ChannelItem(BaseModel):
@@ -328,12 +328,14 @@ class ChannelsPatch(BaseModel):
 
 
 class ChannelsOut(BaseModel):
-    """Preferencias explícitas, canales efectivos y si el socio tiene consentimiento."""
+    """Preferencias explícitas, canales efectivos, si el socio tiene consentimiento y si tiene
+    una suscripción push viva (`has_push`, S10-D3)."""
 
     member_id: UUID
     channels: list[ChannelItem]
     effective: list[str]
     has_consent: bool
+    has_push: bool
 
 
 # S10-D2 (US-194; S10-D36) ---------------------------------------------------------------------

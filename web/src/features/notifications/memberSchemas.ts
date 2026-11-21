@@ -9,9 +9,10 @@ import { NOTIFICATION_CHANNELS } from "./schemas";
 export const channelsOutSchema = z
   .object({
     member_id: z.string().min(1),
-    channels: z.array(z.object({ channel: z.enum(NOTIFICATION_CHANNELS), active: z.boolean() }).strict()),
+    channels: z.array(z.object({ channel: z.enum([...NOTIFICATION_CHANNELS, "push"]), active: z.boolean() }).strict()),
     effective: z.array(z.string()),
     has_consent: z.boolean(),
+    has_push: z.boolean(), // S10-D3: hay una suscripción push viva (el panel no la muestra)
   })
   .strict();
 export type ChannelsOutView = z.infer<typeof channelsOutSchema>;

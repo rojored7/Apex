@@ -13,11 +13,12 @@ export interface ChannelsFixture {
   channels: { channel: "email" | "whatsapp_link"; active: boolean }[];
   effective: string[];
   has_consent: boolean;
+  has_push: boolean;
 }
 
 /** Un socio con consentimiento y sin preferencias explícitas: efectivo solo WhatsApp (S5-D31). */
 export function channelsOut(overrides: Partial<ChannelsFixture> = {}): ChannelsFixture {
-  return { member_id: MEMBER_ID, channels: [], effective: ["whatsapp_link"], has_consent: true, ...overrides };
+  return { member_id: MEMBER_ID, channels: [], effective: ["whatsapp_link"], has_consent: true, has_push: false, ...overrides };
 }
 
 /** Los avisos del socio: las filas del historial, todas de este socio. */

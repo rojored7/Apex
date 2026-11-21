@@ -8,6 +8,7 @@ y sin modelos (`tests/architecture/test_read_modules.py`).
 
 from __future__ import annotations
 
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +21,8 @@ from app.core.security import MemberSession
 from app.modules.athletes import service as athletes_service
 from app.modules.athletes.schemas import MetricIn
 from app.modules.members import service as members_service
-from app.modules.members.schemas import OwnPatch, PushSubscriptionData
+from app.modules.members.exceptions import ConsentRequired, PushConsentRequired
+from app.modules.members.schemas import ChannelItem, ChannelsOut, OwnPatch, PushSubscriptionData
 from app.modules.memberships import service as memberships_service
 from app.modules.notifications import service as notifications_service
 from app.modules.payments import service as payments_service
@@ -31,10 +33,14 @@ from app.modules.portal.schemas import (
     MeAttemptOut,
     MeBenchmarkRowOut,
     MeBenchmarkSeriesOut,
+    MeChannelIn,
+    MeChannelOut,
+    MeChannelsOut,
     MeEmergencyContactOut,
     MeMetricCreatedOut,
     MeMetricIn,
     MeMetricOut,
+    MeNotificationOut,
     MePaymentOut,
     MeProfileOut,
     MeProfilePatch,
@@ -397,3 +403,74 @@ async def push_unsubscribe(
 def push_public_key(settings: Settings) -> MePushPublicKeyOut:
     """La llave pública VAPID; 503 `push_unavailable` si no está configurada."""
     return MePushPublicKeyOut(public_key=notifications_service.vapid_public_key(settings))
+
+
+# S10-D3 (US-193; S10-D37) ---------------------------------------------------------------------
+
+CHANNEL_ORDER: Final = ("email", "push", "whatsapp_link")
+"""Orden de la lista (alfabético, estable). `push` solo con una suscripción viva."""
+CHANNEL_DEFAULTS: Final = {"email": False, "push": False, "whatsapp_link": True}
+"""Valor de un canal sin fila: WhatsApp rige por defecto; correo y push son opt-in."""
+
+
+def _channels_out(salida: ChannelsOut) -> MeChannelsOut:
+    """Proyecta `ChannelsOut` (del staff) en la vista del socio: el valor de cada canal con su
+    defecto y si rige hoy; sin `member_id`."""
+    explicitos = {c.channel: c.active for c in salida.channels}
+    return MeChannelsOut(
+        channels=[
+            MeChannelOut(
+                channel=canal,
+                active=explicitos.get(canal, CHANNEL_DEFAULTS[canal]),
+                effective=canal in salida.effective,
+            )
+            for canal in CHANNEL_ORDER
+            if canal != "push" or salida.has_push
+        ],
+        has_consent=salida.has_consent,
+    )
+
+
+async def my_channels(session: AsyncSession, owner: MemberSession) -> MeChannelsOut:
+    """`GET /me/channels`: los canales del socio de la sesión."""
+    return _channels_out(await members_service.get_channels(session, owner.member_id))
+
+
+async def set_my_channel(
+    session: AsyncSession, owner: MemberSession, data: MeChannelIn
+) -> MeChannelsOut:
+    """`PATCH /me/channels`: activa o desactiva UN canal del socio de la sesión. 409
+    `consent_required` si activa correo o push sin autorización de datos (S10-D37)."""
+    try:
+        salida = await members_service.set_channels(
+            session,
+            owner.member_id,
+            [ChannelItem(channel=data.channel, active=data.active)],
+            owner.user_id,
+        )
+    except ConsentRequired:
+        # Mismo 409 `consent_required`, con el texto para el socio (S10-D15), no el del staff.
+        raise PushConsentRequired from None
+    return _channels_out(salida)
+
+
+async def my_notifications(
+    session: AsyncSession, owner: MemberSession, page: PageParams
+) -> Page[MeNotificationOut]:
+    """`GET /me/notifications`: solo los `sent`, proyectados sin estado, motivo ni error."""
+    pagina = await notifications_service.list_sent_for_member(session, owner.member_id, page)
+    return Page(
+        items=[
+            MeNotificationOut(
+                id=n.id,
+                target_date=n.target_date,
+                channel=n.channel,
+                sent_at=n.sent_at,
+                body=n.rendered_body,
+            )
+            for n in pagina.items
+        ],
+        total=pagina.total,
+        limit=pagina.limit,
+        offset=pagina.offset,
+    )

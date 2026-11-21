@@ -12,6 +12,10 @@ cuerpo lo lleva. Todas con `Cache-Control: no-store`.
   `portal-receipt-day`. Ajeno, anulado o inexistente: 404 `payment_not_found` sin auditar.
 - `GET` y `POST /me/metrics` (S10-B4, US-191 CA2 a CA4): medidas propias en claro (tope 50;
   `portal-reveal*`) y alta de peso y notas (`portal-write*`).
+- `GET` y `PATCH /me/channels` (S10-D3, US-193; `portal-read` y `portal-write*`): los canales
+  propios y su cambio de a UNO (`{channel, active}`, cuerpo cerrado); 409 `consent_required` al
+  activar correo o push sin autorización de datos. `GET /me/notifications` (`portal-read`): solo los
+  avisos `sent`, paginados, sin estado ni motivos internos.
 - `GET /me/push-public-key` (`portal-read`; 503 `push_unavailable`) y `POST` y `DELETE
   /me/push-subscription` (S10-D2, US-194; `portal-write*`): la suscripción push propia. 201 si es
   nueva y 200 si ya estaba igual; 409 `consent_required` o `push_endpoint_in_use`; 422 `field =
@@ -39,9 +43,12 @@ from app.modules.portal import service
 from app.modules.portal.schemas import (
     MeBenchmarkRowOut,
     MeBenchmarkSeriesOut,
+    MeChannelIn,
+    MeChannelsOut,
     MeMetricCreatedOut,
     MeMetricIn,
     MeMetricOut,
+    MeNotificationOut,
     MePaymentOut,
     MeProfileOut,
     MeProfilePatch,
@@ -279,3 +286,36 @@ async def unsubscribe_push(
     await enforce_user_limit(request, "portal-write-day", owner.user_id)
     await service.push_unsubscribe(session, owner, body)
     return Response(status_code=204)
+
+
+@router.get("/me/channels", response_model=MeChannelsOut)
+async def my_channels(request: Request, owner: OwnerDep, session: Session) -> MeChannelsOut:
+    """Los canales de aviso del socio (US-193 CA3): correo, WhatsApp y, con una suscripción
+    viva, push; cada uno con su valor y si rige hoy."""
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.my_channels(session, owner)
+
+
+@router.patch("/me/channels", response_model=MeChannelsOut, responses=responses_for(409, 422))
+async def set_my_channel(
+    request: Request, body: MeChannelIn, owner: OwnerDep, session: Session
+) -> MeChannelsOut:
+    """Activa o desactiva UN canal propio (US-193 CA4). 409 `consent_required` al activar correo o
+    push sin autorización de datos; canal fuera de la lista o campo de más, 422."""
+    await enforce_user_limit(request, "portal-write", owner.user_id)
+    await enforce_user_limit(request, "portal-write-day", owner.user_id)
+    return await service.set_my_channel(session, owner, body)
+
+
+@router.get(
+    "/me/notifications", response_model=Page[MeNotificationOut], responses=responses_for(422)
+)
+async def my_notifications(
+    request: Request,
+    owner: OwnerDep,
+    session: Session,
+    page: Annotated[PageParams, Depends()],
+) -> Page[MeNotificationOut]:
+    """Los avisos recibidos (`sent`) del socio, del más reciente al más antiguo (US-193 CA1)."""
+    await enforce_user_limit(request, "portal-read", owner.user_id)
+    return await service.my_notifications(session, owner, page)

@@ -5,16 +5,20 @@ la fachada `members/service.py`, que re-exporta estas tres funciones.
 
 - `channels_for(session, member_ids) -> dict[UUID, MemberChannelState]`: consentimiento y canales
   efectivos por lote (S5-D269),
-  UNA consulta a `members.member_channel_preferences`; un socio sin filas recibe los valores por
+  UNA consulta a `members.member_channel_preferences` y UNA a `members.push_subscriptions`
+  (las vivas, sin leer `endpoint` ni llaves; S10-D3: `push` solo rige con una viva); un socio sin
+  filas recibe los valores por
   defecto de `rules.effective_channels`. Un id que no existe no aparece en el resultado y uno
   dado de baja SÍ aparece: el llamador (`notifications`, B7 `generate`) trata la ausencia como
   "no contactable".
 - `get_channels(session, member_id) -> ChannelsOut`: también sobre un dado de baja (N-20).
 - `set_channels(session, member_id, items, by) -> ChannelsOut`: `lock_member` primero, 409
-  `member_deleted` si el socio tiene `deleted_at`, 422 `consent_required` si activa el correo sin
-  `data_consent_at` (S5-D211), upsert por `(member_id, channel)` y, si algo
+  `member_deleted` si el socio tiene `deleted_at`, 409 `consent_required` si activa el correo o el
+  push sin `data_consent_at` (S5-D211, S10-D37), upsert por `(member_id, channel)` y, si algo
   cambió, el evento `MemberUpdated(changed_fields=("channels",))` sin valores (S5-D210). La
   auditoría la escribe el oyente de `__audited__` con el socio como sujeto.
+- `push` se puede guardar activo sin suscripción viva (el staff también): no rige hasta que haya una
+  (`has_push_target`); la vista del socio lo oculta mientras tanto (S10-D3, revisión).
 - `get_channels` y `set_channels` corren solo bajo el rol del api (el worker no escribe
   `audit_log`; allí solo se usa `channels_for`).
 - No hace `commit()`: lo hace quien llama (el router por la dependencia de sesión).
@@ -34,21 +38,28 @@ from app.core import events
 from app.core.locks import lock_member
 from app.modules.members.changes import MemberUpdated
 from app.modules.members.exceptions import ConsentRequired, MemberDeleted, MemberNotFound
-from app.modules.members.models import Member, MemberChannelPreference
+from app.modules.members.models import Member, MemberChannelPreference, PushSubscription
 from app.modules.members.rules import effective_channels
 from app.modules.members.schemas import ChannelItem, ChannelsOut, MemberChannelState
 
 CHANNELS_FIELD: Final = "channels"
+OPT_IN_CHANNELS: Final = frozenset({"email", "push"})
+"""Canales de opt-in explícito: activarlos exige autorización de datos (S5-D211, S10-D37)."""
 
 
-def _efectivos(filas: Iterable[MemberChannelPreference], has_consent: bool) -> frozenset[str]:
+def _efectivos(
+    filas: Iterable[MemberChannelPreference], has_consent: bool, has_push: bool
+) -> frozenset[str]:
     activos = frozenset(f.channel for f in filas if f.active)
     inactivos = frozenset(f.channel for f in filas if not f.active)
-    return effective_channels(activos, inactivos, has_consent)
+    return effective_channels(activos, inactivos, has_consent, has_push_target=has_push)
 
 
 def _salida(
-    member_id: UUID, filas: Sequence[MemberChannelPreference], has_consent: bool
+    member_id: UUID,
+    filas: Sequence[MemberChannelPreference],
+    has_consent: bool,
+    has_push: bool,
 ) -> ChannelsOut:
     return ChannelsOut(
         member_id=member_id,
@@ -56,8 +67,9 @@ def _salida(
             ChannelItem(channel=f.channel, active=f.active)
             for f in sorted(filas, key=lambda fila: fila.channel)
         ],
-        effective=sorted(_efectivos(filas, has_consent)),
+        effective=sorted(_efectivos(filas, has_consent, has_push)),
         has_consent=has_consent,
+        has_push=has_push,
     )
 
 
@@ -68,6 +80,20 @@ async def _filas_de(session: AsyncSession, member_id: UUID) -> list[MemberChanne
         .execution_options(populate_existing=True)
     )
     return list((await session.scalars(consulta)).all())
+
+
+async def _con_push(session: AsyncSession, member_ids: Iterable[UUID]) -> frozenset[UUID]:
+    """Socios de `member_ids` con al menos una suscripción push viva: UNA consulta por lote
+    (S10-D3), sin leer `endpoint` ni llaves."""
+    ids = list(dict.fromkeys(member_ids))
+    if not ids:
+        return frozenset()
+    consulta = (
+        select(PushSubscription.member_id)
+        .where(PushSubscription.member_id.in_(ids), PushSubscription.disabled_at.is_(None))
+        .distinct()
+    )
+    return frozenset((await session.scalars(consulta)).all())
 
 
 async def channels_for(
@@ -94,8 +120,11 @@ async def channels_for(
     )
     for fila in (await session.scalars(consulta)).all():
         por_socio[fila.member_id].append(fila)
+    con_push = await _con_push(session, consentimiento.keys())
     return {
-        socio: MemberChannelState(tiene, _efectivos(por_socio.get(socio, []), tiene))
+        socio: MemberChannelState(
+            tiene, _efectivos(por_socio.get(socio, []), tiene, socio in con_push)
+        )
         for socio, tiene in consentimiento.items()
     }
 
@@ -107,7 +136,12 @@ async def get_channels(session: AsyncSession, member_id: UUID) -> ChannelsOut:
     ).all()
     if not consentimiento:
         raise MemberNotFound()
-    return _salida(member_id, await _filas_de(session, member_id), consentimiento[0][0] is not None)
+    return _salida(
+        member_id,
+        await _filas_de(session, member_id),
+        consentimiento[0][0] is not None,
+        member_id in await _con_push(session, [member_id]),
+    )
 
 
 async def set_channels(
@@ -122,8 +156,10 @@ async def set_channels(
         raise MemberNotFound()
     if socio.deleted_at is not None:
         raise MemberDeleted()
-    if socio.data_consent_at is None and any(i.channel == "email" and i.active for i in items):
-        raise ConsentRequired()  # S5-D211: el opt-in del correo no se guarda sin base legal
+    if socio.data_consent_at is None and any(
+        i.channel in OPT_IN_CHANNELS and i.active for i in items
+    ):
+        raise ConsentRequired()  # S5-D211, S10-D37: el opt-in no se guarda sin base legal
     filas = await _filas_de(session, member_id)
     por_canal = {f.channel: f for f in filas}
     cambio = False
@@ -144,4 +180,9 @@ async def set_channels(
         await events.emit(
             MemberUpdated(member_id=member_id, changed_fields=(CHANNELS_FIELD,)), session
         )
-    return _salida(member_id, list(por_canal.values()), socio.data_consent_at is not None)
+    return _salida(
+        member_id,
+        list(por_canal.values()),
+        socio.data_consent_at is not None,
+        member_id in await _con_push(session, [member_id]),
+    )

@@ -2,9 +2,9 @@
 // - GET y PATCH /members/{id}/channels: dos interruptores con su etiqueta de texto ("Correo" y "WhatsApp
 //   manual"); cada cambio guarda ese canal al momento y avisa "Preferencia guardada.".
 // - El correo es opt-in: solo se le escribe al socio si se activa aquí y si autorizó el uso de sus datos
-//   (S5-D211: un 422 `consent_required` se muestra con el mensaje del api y el interruptor no cambia).
+//   (S5-D211: un 409 `consent_required` (422 hasta S10-D37) se muestra con el mensaje del api y el interruptor no cambia).
 //   "Sin consentimiento no se avisa": sin esa autorización no sale ningún aviso por ningún canal.
-// - S5-D245: sin consentimiento el correo no se puede activar desde aquí (sí desactivar); el 422 del api es el respaldo.
+// - S5-D245: sin consentimiento el correo no se puede activar desde aquí (sí desactivar); el 409 del api es el respaldo.
 // - Un socio dado de baja es de solo lectura (N-20).
 // DESIGN-GAP: Socio_Ficha.html no dibuja el contenido de la pestaña Avisos (solo la tarjeta "Push activo");
 // en v0.2 no hay push ni Telegram para el socio, así que son dos interruptores y un resumen de "se le avisa por".

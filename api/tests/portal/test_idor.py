@@ -248,3 +248,48 @@ async def test_la_suscripcion_push_de_a_no_se_da_de_baja_ni_se_pisa_desde_b(
     assert con_socio.status_code == 422
     assert len(await vivas(session, dos_socios.a.member_id)) == 1
     assert await vivas(session, dos_socios.b.member_id) == []
+
+
+async def test_los_canales_y_avisos_de_b_no_aparecen_ni_cambian_desde_a(
+    app_http: AsyncClient, cabeceras: Cabeceras, dos_socios: DosSocios, session: AsyncSession
+) -> None:
+    """S10-D3: `GET /me/notifications` trae solo los `sent` de A (el cuerpo de B no sale),
+    `PATCH /me/channels` con el `member_id` de B en el cuerpo da 422 y con él en la cabecera cambia
+    solo a A: las preferencias de B no se tocan."""
+    from sqlalchemy import text
+
+    from tests.factories.notifications import make_notification, make_rule, make_template
+
+    regla = await make_rule(session, await make_template(session), channel="email")
+    await make_notification(
+        session, regla, member_id=dos_socios.b.member_id, status="sent", rendered_body="Cuerpo de B"
+    )
+    await session.execute(
+        text("UPDATE members.members SET data_consent_at = now() WHERE id = ANY(:ids)"),
+        {"ids": [dos_socios.a.member_id, dos_socios.b.member_id]},
+    )
+    await session.commit()
+    cab = cabeceras(dos_socios.a.usuario)
+    lista = await app_http.get("/api/v1/me/notifications", headers=cab)
+    assert (
+        lista.status_code == 200 and lista.json()["total"] == 0 and "Cuerpo de B" not in lista.text
+    )
+    ajeno = str(dos_socios.b.member_id)
+    en_cuerpo = await app_http.patch(
+        "/api/v1/me/channels",
+        json={"channel": "email", "active": True, "member_id": ajeno},
+        headers=cab,
+    )
+    assert en_cuerpo.status_code == 422
+    en_cabecera = await app_http.patch(
+        "/api/v1/me/channels",
+        json={"channel": "email", "active": True},
+        headers={**cab, "X-Member-Id": ajeno},
+    )
+    assert en_cabecera.status_code == 200
+    filas = (
+        await session.execute(
+            text("SELECT member_id FROM members.member_channel_preferences WHERE channel = 'email'")
+        )
+    ).all()
+    assert [f.member_id for f in filas] == [dos_socios.a.member_id]

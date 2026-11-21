@@ -1,7 +1,8 @@
 """`GET` y `PATCH /api/v1/members/{member_id}/channels` por HTTP (S5-B5, US-123; S5-D31, S5-D81,
 N-20, N-33). # Rojo B5
 
-- admin y coach: 200 con `ChannelsOut` (`member_id`, `channels`, `effective`, `has_consent`) y
+- admin y coach: 200 con `ChannelsOut` (`member_id`, `channels`, `effective`, `has_consent`,
+  `has_push`) y
   `Cache-Control: no-store`; sin filas y con autorización, `effective == ["whatsapp_link"]`;
 - `member` 403 `forbidden` y sin token 401 en las dos rutas; id inexistente 404 `member_not_found`;
 - un socio dado de baja: `GET` 200 y `PATCH` 409 `member_deleted` (N-20);
@@ -29,7 +30,7 @@ from tests.members._apoyo import MEMBERS, ruta_socio
 
 WA = "whatsapp_link"
 CORREO = "email"
-CAMPOS_CANALES = {"member_id", "channels", "effective", "has_consent"}
+CAMPOS_CANALES = {"member_id", "channels", "effective", "has_consent", "has_push"}
 LIMITE_DE_ESCRITURAS = 30  # notifications-write (S5-D81)
 LIMITE_DE_LECTURAS = 120  # staff-read
 
@@ -336,7 +337,7 @@ async def test_el_get_121_en_un_minuto_da_429_por_staff_read(
 # Consentimiento y duplicados (revisión de B5: S5-D211, LOW de base de datos) ----------------------
 
 
-async def test_el_patch_de_correo_activo_sin_consentimiento_da_422_consent_required(
+async def test_el_patch_de_correo_activo_sin_consentimiento_da_409_consent_required(
     app_http: AsyncClient,
     usuario_real: CrearUsuario,
     cabeceras: Cabeceras,
@@ -351,7 +352,7 @@ async def test_el_patch_de_correo_activo_sin_consentimiento_da_422_consent_requi
         json={"items": [{"channel": CORREO, "active": True}]},
         headers=cabeceras(admin),
     )
-    assert r.status_code == 422, r.text
+    assert r.status_code == 409, r.text
     assert r.json()["error"]["code"] == "consent_required"
     lectura = await app_http.get(ruta_canales(socio_id), headers=cabeceras(admin))
     assert lectura.json()["channels"] == []

@@ -432,3 +432,29 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 ### Gates (`TEST_DATABASE_URL` de `apex_test`, un pytest a la vez; sin `slice-gate.sh`, pytest directo por carpetas)
 - `tests/members` 986, `tests/portal`+`notifications`+`audit` 1.195, `tests/migrations` 1.557 (+1 corregida: `test_0014` suma la tabla a `POSTERIORES_A_0014`), `tests/architecture` 977 (+3 corregidas: tamaño de función de `add_push_subscription` partida en ayudas, `MissingGreenlet` de la prueba nueva, arista `portal -> notifications`). Tras las correcciones de la revisión: `members`+`portal`+`test_0014`+`test_0049`+`test_db_grants` 1.577 y `architecture`/rol api/rol worker en verde. `-m "not perf"`. `ruff check`, `ruff format --check` y `mypy src` limpios.
 - P-MIG: `apex-db-1` migrada a `0049_members_push_subscriptions` por el arranque del api (`up -d --no-build --force-recreate api worker`, `src` va montado); `/health` con `migrations ok` y `crypto ok`; bandera quitada. Sin `downgrade` en `apex-db-1`. `dbsetup` (grants en la base de desarrollo) NO se corrió: es de VP2. `pywebpush` no entra (D6). `docs/openapi.json` y `types.ts` regenerados (solo altas).
+
+## S10-D3 · Canales y avisos del socio (US-193; `0050`; S10-D37; S10-P14; 2026-11-21)
+
+### Paso 0
+- Bandera `apex-migracion.flag`, `$DC stop api worker` y volcado `docs/scratch/sprint-10-antes-0050.dump` (5.109.450 bytes, ignorado por git). `apex-db-1` en `0049_members_push_subscriptions`.
+
+### Rojo (seis archivos nuevos; sin `slice-gate`, `pytest` directo)
+- 53 fallas y 8 errores. Motivos literales: 28 `TypeError: effective_channels() got an unexpected keyword argument 'has_push_target'`; 30 `404` en las tres rutas nuevas; 10 `CommandError: Can't locate revision identified by '0050_channel_prefs_push'`; 8 `ValidationError` de `ChannelItem` (`push` fuera del `Literal`); `assert (422, 'consent_required') == (409, 'consent_required')`. Defecto de la prueba corregido: faltaba `bus_listo` (`CryptoUnavailable`).
+- `test_email_off_next_run.py` (3) quedó VERDE sobre HEAD: `generate` y `sending` ya usaban `channels_for`; es guarda de regresión, no rojo. Prueba el camino completo (apagar antes de generar: `skipped`/`canal_desactivado_socio`; apagar con un `pending`: no se envía; encendido: se envía).
+
+### Verde
+- `0050_channel_prefs_push`: el CHECK admite `push`; `downgrade` borra las filas `push` (interruptor del socio) y la auditoría queda intacta.
+- `members`: `CHANNELS`, `ChannelName` y el CHECK del modelo con `push`; `effective_channels(..., *, has_push_target=False)`; `channels_for` suma UNA consulta por lote a `push_subscriptions` (vivas, sin `endpoint` ni llaves); `ChannelsOut.has_push`; `set_channels` pide autorización para `email` y `push`.
+- [DECISIÓN DE DISEÑO] `ConsentRequired` pasa de 422 a 409 (S10-D37: «409 `consent_required`»); es el mismo código y lo cubre el front por `code`. Se actualizaron `test_channels_service`, `test_channels_router` y el comentario del front.
+- `notifications`: `queries.list_for_member(statuses=...)` y `service.list_sent_for_member` (solo `sent`, sin `can_whatsapp`).
+- `portal`: `GET` y `PATCH /me/channels` (`MeChannelIn` cerrado, `StrictBool`; `push` solo se lista con suscripción viva; `portal-read` y `portal-write*`) y `GET /me/notifications` (`MeNotificationOut {id, target_date, channel, sent_at, body}`; `portal-read`). El 409 del socio lleva el texto «Firma tu autorización de datos en el box para activar esto».
+- Catálogos: `ME_ROUTES` (21), `CON_LIMITE`, `RUTAS_SIN_Q_S10`, `test_idor` (+1). `docs/openapi.json` y `types.ts` regenerados (dos exportaciones idénticas); el front sumó `has_push` y `push` a `channelsOutSchema` (la respuesta del staff lo trae y el esquema es estricto).
+
+### Revisiones
+- `database-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (justificación del `DELETE` del `downgrade` contradictoria): corregido, docstring y prueba dicen lo mismo y que la auditoría no se toca. MEDIUM 2 (segunda consulta en `set_channels` aunque no se toque push): NO es defecto, es una consulta indexada por el parcial `ix_push_subscriptions_member_live` y la salida necesita `has_push` siempre. LOW: imports privados de la prueba (corregido), `.keys()` explícito (corregido); el chequeo de la definición tras el `downgrade` ya lo cubre el `insert push` rechazado (aceptado).
+- `security-reviewer`: sin CRITICAL ni HIGH. MEDIUM 1 (mensaje del staff al socio): corregido, el portal relanza el 409 con el texto del socio (prueba). MEDIUM 2 (`push=true` sin suscripción, el staff lo puede guardar): NO es defecto, no rige sin suscripción (`has_push_target`); documentado en `channels.py`. LOW 3 (`MeNotificationOut.channel` es un `Literal` de dos): aceptado, `notifications` solo admite esos dos por CHECK; D5 (`0051`) lo amplía con `push`. LOW 4 (`whatsapp_link` activo por defecto sin autorización): aceptado, `effective` y `has_consent` viajan juntos; el front muestra `effective`. LOW 5: contrato regenerado.
+
+### Gates
+- Completas (`apex_test`, una a la vez, `-m "not perf"`): `members`+`portal` 1.212 (4 fallas del router de staff por `has_push` corregidas), `notifications`+`migrations` 2.145, `architecture` 981 (+1 corregida: `RUTAS_SIN_Q_S10`), web `tsc`, lint, `types.contract` y 1.288 pruebas de notificaciones y socios. `ruff`, formato y `mypy` limpios.
+- `slice-gate.sh notifications` (984) y `portal` (1.010) verdes; sello `members`: ver abajo.
+- Sello `slice-gate.sh members` verde (1.017). P-MIG: `apex-db-1` migrada a `0050_channel_prefs_push` por el arranque del api (`up -d --no-build --force-recreate api worker`); `/health` con `migrations ok` y `crypto ok`; CHECK con tres canales; bandera quitada. Sin `downgrade` en `apex-db-1`.

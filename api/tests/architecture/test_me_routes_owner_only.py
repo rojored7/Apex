@@ -52,6 +52,10 @@ ME_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("GET", f"{API}/me/push-public-key"),
         ("POST", f"{API}/me/push-subscription"),
         ("DELETE", f"{API}/me/push-subscription"),
+        # S10-D3 (US-193): canales y avisos recibidos.
+        ("GET", f"{API}/me/channels"),
+        ("PATCH", f"{API}/me/channels"),
+        ("GET", f"{API}/me/notifications"),
     }
 )
 # Rutas fuera de `/me` que hoy admiten `member`: la sesión propia (S2-B3, allow_pending_password).

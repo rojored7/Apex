@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.core.validators import EmailAddress, SafeText
 
@@ -339,3 +339,45 @@ class MePushPublicKeyOut(BaseModel):
     """La llave pública VAPID (no es secreta)."""
 
     public_key: str
+
+
+# S10-D3 (US-193; S10-D37) ---------------------------------------------------------------------
+
+MeChannelName = Literal["email", "whatsapp_link", "push"]
+"""Canales que el socio elige. Telegram es solo del equipo (N-34): no está."""
+
+
+class MeChannelIn(BaseModel):
+    """`PATCH /me/channels`: un canal y si se activa. Cuerpo cerrado: sin `member_id`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channel: MeChannelName
+    active: StrictBool
+
+
+class MeChannelOut(BaseModel):
+    """Un canal: la preferencia con su valor por defecto (`active`) y si rige hoy (`effective`)."""
+
+    channel: MeChannelName
+    active: bool
+    effective: bool
+
+
+class MeChannelsOut(BaseModel):
+    """`GET` y `PATCH /me/channels`. `push` solo aparece con una suscripción viva; sin
+    autorización de datos (`has_consent` falso) ningún canal rige y el socio debe pedirla en el
+    box (S10-D15)."""
+
+    channels: list[MeChannelOut]
+    has_consent: bool
+
+
+class MeNotificationOut(BaseModel):
+    """Un aviso recibido (solo `sent`). Sin estado, motivo, error, regla ni membresía."""
+
+    id: UUID
+    target_date: date
+    channel: Literal["email", "whatsapp_link"]
+    sent_at: datetime | None
+    body: str

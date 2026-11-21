@@ -832,6 +832,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Channels
+         * @description Los canales de aviso del socio (US-193 CA3): correo, WhatsApp y, con una suscripción
+         *     viva, push; cada uno con su valor y si rige hoy.
+         */
+        get: operations["my_channels_api_v1_me_channels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set My Channel
+         * @description Activa o desactiva UN canal propio (US-193 CA4). 409 `consent_required` al activar correo o
+         *     push sin autorización de datos; canal fuera de la lista o campo de más, 422.
+         */
+        patch: operations["set_my_channel_api_v1_me_channels_patch"];
+        trace?: never;
+    };
     "/api/v1/me/metrics": {
         parameters: {
             query?: never;
@@ -851,6 +877,26 @@ export interface paths {
          * @description Alta de una medida propia (US-191 CA3 y CA4): solo `measured_on`, `weight_g` y `notes`.
          */
         post: operations["add_my_metric_api_v1_me_metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Notifications
+         * @description Los avisos recibidos (`sent`) del socio, del más reciente al más antiguo (US-193 CA1).
+         */
+        get: operations["my_notifications_api_v1_me_notifications_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2820,11 +2866,12 @@ export interface components {
              * Channel
              * @enum {string}
              */
-            channel: "email" | "whatsapp_link";
+            channel: "email" | "whatsapp_link" | "push";
         };
         /**
          * ChannelsOut
-         * @description Preferencias explícitas, canales efectivos y si el socio tiene consentimiento.
+         * @description Preferencias explícitas, canales efectivos, si el socio tiene consentimiento y si tiene
+         *     una suscripción push viva (`has_push`, S10-D3).
          */
         ChannelsOut: {
             /** Channels */
@@ -2833,6 +2880,8 @@ export interface components {
             effective: string[];
             /** Has Consent */
             has_consent: boolean;
+            /** Has Push */
+            has_push: boolean;
             /**
              * Member Id
              * Format: uuid
@@ -3573,6 +3622,46 @@ export interface components {
             truncated: boolean;
         };
         /**
+         * MeChannelIn
+         * @description `PATCH /me/channels`: un canal y si se activa. Cuerpo cerrado: sin `member_id`.
+         */
+        MeChannelIn: {
+            /** Active */
+            active: boolean;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp_link" | "push";
+        };
+        /**
+         * MeChannelOut
+         * @description Un canal: la preferencia con su valor por defecto (`active`) y si rige hoy (`effective`).
+         */
+        MeChannelOut: {
+            /** Active */
+            active: boolean;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp_link" | "push";
+            /** Effective */
+            effective: boolean;
+        };
+        /**
+         * MeChannelsOut
+         * @description `GET` y `PATCH /me/channels`. `push` solo aparece con una suscripción viva; sin
+         *     autorización de datos (`has_consent` falso) ningún canal rige y el socio debe pedirla en el
+         *     box (S10-D15).
+         */
+        MeChannelsOut: {
+            /** Channels */
+            channels: components["schemas"]["MeChannelOut"][];
+            /** Has Consent */
+            has_consent: boolean;
+        };
+        /**
          * MeEmergencyContactIn
          * @description Contacto de emergencia que escribe el socio (S10-D1, US-192).
          */
@@ -3681,6 +3770,31 @@ export interface components {
             recorded_by_me: boolean;
             /** Weight G */
             weight_g: number | null;
+        };
+        /**
+         * MeNotificationOut
+         * @description Un aviso recibido (solo `sent`). Sin estado, motivo, error, regla ni membresía.
+         */
+        MeNotificationOut: {
+            /** Body */
+            body: string;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "email" | "whatsapp_link";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Sent At */
+            sent_at: string | null;
+            /**
+             * Target Date
+             * Format: date
+             */
+            target_date: string;
         };
         /**
          * MeOut
@@ -4833,6 +4947,17 @@ export interface components {
         Page_MeMetricOut_: {
             /** Items */
             items: components["schemas"]["MeMetricOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[MeNotificationOut] */
+        Page_MeNotificationOut_: {
+            /** Items */
+            items: components["schemas"]["MeNotificationOut"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -11607,6 +11732,158 @@ export interface operations {
             };
         };
     };
+    my_channels_api_v1_me_channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeChannelsOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_my_channel_api_v1_me_channels_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeChannelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeChannelsOut"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     my_metrics_api_v1_me_metrics_get: {
         parameters: {
             query?: {
@@ -11726,6 +12003,83 @@ export interface operations {
             };
             /** @description Conflicto con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Petición inválida */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error inesperado */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Base de datos ocupada (busy) o custodio de llaves no disponible (crypto_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_notifications_api_v1_me_notifications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_MeNotificationOut_"];
+                };
+            };
+            /** @description Sin sesión válida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Sin permiso */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

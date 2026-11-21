@@ -392,13 +392,19 @@ def validate_member_patch(patch: MemberPatch, today: date) -> None:
 
 
 def effective_channels(
-    active: frozenset[str], inactive: frozenset[str], has_consent: bool
+    active: frozenset[str],
+    inactive: frozenset[str],
+    has_consent: bool,
+    *,
+    has_push_target: bool = False,
 ) -> frozenset[str]:
     """Canales por los que se avisa al socio (S5-D31, N-33, S4B-D77).
 
     Sin autorización de datos (`has_consent` falso) no se avisa por ningún canal. Con ella,
     `whatsapp_link` rige salvo una fila explícita inactiva; `email` exige una fila activa
-    (opt-in). `active` e `inactive` son los canales con fila explícita.
+    (opt-in). `push` (S10-D3) exige además una suscripción viva (`has_push_target`): sin ella la
+    preferencia queda guardada pero no rige. `active` e `inactive` son los canales con fila
+    explícita.
     """
     if not has_consent:
         return frozenset()
@@ -407,6 +413,8 @@ def effective_channels(
         canales.add("whatsapp_link")
     if "email" in active:
         canales.add("email")
+    if "push" in active and has_push_target:
+        canales.add("push")
     return frozenset(canales)
 
 

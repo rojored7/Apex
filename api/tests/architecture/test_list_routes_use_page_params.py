@@ -51,6 +51,7 @@ RUTAS_SIN_Q_S10: frozenset[str] = frozenset(
         "GET /api/v1/me/benchmarks",
         "GET /api/v1/me/metrics",
         "GET /api/v1/me/results",
+        "GET /api/v1/me/notifications",
     }
 )
 """S10-B2/B3 (US-188, US-191): las listas del socio (pagos, récords, RMs, benchmarks) paginan y

@@ -55,6 +55,10 @@ CON_LIMITE = {
     ("get", "/api/v1/me/push-public-key"),
     ("post", "/api/v1/me/push-subscription"),
     ("delete", "/api/v1/me/push-subscription"),
+    # S10-D3 (US-193): canales (`portal-read`, `portal-write*`) y avisos recibidos (`portal-read`).
+    ("get", "/api/v1/me/channels"),
+    ("patch", "/api/v1/me/channels"),
+    ("get", "/api/v1/me/notifications"),
     # S7-C4 (S7-D41): entrar al quiosco (por IP) y salir con la contraseña (tope por usuario).
     ("post", "/api/v1/auth/kiosk"),
     ("post", "/api/v1/auth/kiosk/exit"),

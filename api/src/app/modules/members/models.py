@@ -104,11 +104,12 @@ class Member(CommonColumnsMixin, SoftDeleteMixin, Base):
     )
 
 
-CHANNELS: tuple[str, ...] = ("email", "whatsapp_link")
+CHANNELS: tuple[str, ...] = ("email", "whatsapp_link", "push")
 
 
 class MemberChannelPreference(CommonColumnsMixin, Base):
-    """Preferencia explícita de un canal de aviso de un socio (S5-B5, D31; migración `0016`).
+    """Preferencia explícita de un canal de aviso de un socio (S5-B5, D31; migración `0016`;
+    `push` desde `0050`, S10-D3).
 
     Sin fila rige el valor por defecto de `rules.effective_channels`. `__audited__` con
     `__audit_subject__ = "member_id"`: la fila de auditoría lleva el socio como sujeto.
@@ -116,7 +117,7 @@ class MemberChannelPreference(CommonColumnsMixin, Base):
 
     __tablename__ = "member_channel_preferences"
     __table_args__ = (
-        CheckConstraint("channel IN ('email', 'whatsapp_link')", name="channel"),
+        CheckConstraint("channel IN ('email', 'whatsapp_link', 'push')", name="channel"),
         UniqueConstraint(
             "member_id", "channel", name="uq_member_channel_preferences_member_id_channel"
         ),

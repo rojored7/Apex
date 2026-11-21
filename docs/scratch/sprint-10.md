@@ -664,3 +664,22 @@ Rama `feat/sprint-10-portal-socio`, HEAD de partida `5b3f1f8`. Head de Alembic d
 - `slice-gate.sh core/backup_sign tests/core/test_backup_sign.py` (no sellante): corrió con 7 fallos medidos (2 de fixtures, 5 de arquitectura), todos corregidos y repasados en verde. Sello `worker` con `test_backup_sign_job`, `test_0053`, `test_db_grants`, `test_worker_role_paths` y `test_triggers_siempre_activos`: 1.504 pasan.
 - Completas: `tests/worker` 403 pasan y 4 omitidas; `tests/crypto` en dos tandas 252 + 746 pasan y 75 omitidas; `tests/migrations` 1.655 + 4 corregidos; `tests/architecture` 1.037 pasan. `ruff`, formato y `mypy` (324) limpios. Tras la revisión se repitieron `test_backup_sign`, `test_backup_sign_job`, `test_adr_docs` y `test_crypto_bus_importers`: 94 pasan.
 - `$DC up -d --no-build --force-recreate api worker`: `alembic current` = `0053_crypto_backup_signatures (head)`; `/health` ok (`migrations: ok`, `crypto: ok`, `backup: attention` de siempre); api y worker `healthy`. El worker corrió `backup_sign` al arrancar: sin `BACKUP_SIGN_PUBKEY` en desarrollo, `omitida`. Bandera quitada.
+
+## S10-G3 · verificación en `backup_check`, `sign-backup` y `verify-backup` (US-196, tercera parte; S10-D17, S10-D56; 2026-11-21)
+
+### Rojo (medido antes del código)
+- 32 fallos: 19 de CLI (`No such command 'sign-backup'`), 5 de `evaluate` (`TypeError`: `bus_ok` desconocido), 7 de `backup_check` (`KeyError: 'firma_bus'`, `firma_bus` fuera de `DETAIL_KEYS`) y 1 de retiro (`DID NOT RAISE signatures_reference_key`).
+
+### Verde
+- `backup_check`: `evaluate(..., bus_ok)` (False da `corrupt`; True y ausente no pesan), `check_files` público, `_firma_del_bus` (sin keyring; `session.begin()` y no `commit()`, para respetar el pin `test_backup_check_no_escribe_sql_ni_pide_candados`; el único efecto es la fila `verify` del bus), alerta `backup_bus_signature_missing` solo con llave activa (`backup_sign.signing_key_active`), detalle `firma_bus` (entra a `DETAIL_KEYS`).
+- `cli_ops/backup_signature.py` (93 líneas) y `cli_ops/backup_verify.py` (65): dos archivos en lugar de uno por el `TOPE_CLI_OPS` de 150; los helpers comunes viven en `cli_manifest.py` (`backup_manifest_path`, `vetted_backup_manifest`). `verify-backup`: 0, 1, 2 y 3; sin keyring ni custodio.
+- `core/crypto/service.py` (555 líneas, tope 593): `_signatures_reference` cuenta también `crypto.backup_signatures`.
+- Desviaciones: archivo de pruebas nuevo `tests/worker/test_backup_check_bus.py` (`test_backup_check.py` ya medía 852); `core/jobs.py`, `core/backup_sign.py` y `cli_manifest.py` tocados (fuera de la lista del plan, por necesidad); `test_app_layer_importers` suma los dos importadores de `cli_manifest`; tres pruebas existentes suman `firma_bus`.
+- Docs: `respaldo-y-restauracion.md` (sección nueva) y `CLAUDE.md`.
+
+### Revisión (`security-reviewer`)
+- Sin CRITICAL ni HIGH. MEDIUM: `sign-backup` salía 0 («sin novedades») con una fila inválida de la misma llave; corregido (comprueba con `check_manifest` y sale 1) con prueba nueva. LOW: `verify-backup` sin `--as` (solo lectura; actor técnico, aceptable); `sign-backup` no mira archivos (documentado en la ayuda; ADR-008); alerta diaria mientras falte la firma (comportamiento de S10-D90, no se deduplica); caída de la base hace fallar el job (coherente con los demás jobs).
+
+### Gates
+- `slice-gate.sh cli tests/cli/test_backup_signature_cli.py` (primero 2 fallos de arquitectura, corregidos): verde. Completas: `tests/worker` 420 pasan; `tests/cli` 753; `tests/crypto` 491 + 509; `tests/architecture` 1.037. `ruff`, formato y `mypy` (326) limpios.
+- `up -d --no-build --force-recreate worker` y `--run-once backup_check`: `result = stale` (el respaldo del 2026-11-13, sin cambios), `firma_bus = 0`, `firma_verificada = 0` (sin `BACKUP_SIGN_PUBKEY` en desarrollo) y sin alerta del bus (sin llave `backup.signature`).

@@ -290,3 +290,37 @@ def test_el_manifiesto_serializado_a_mano_tambien_se_parsea() -> None:
     texto = json.dumps(_valido())
     assert parse_manifest(texto.encode("utf-8")) is not None
     assert iso_z(NOW) == "2026-10-21T12:00:00Z"
+
+
+# S10-G3 (US-196; S10-D17, S10-D56): la firma del bus en `evaluate` -------------------------------
+#
+# `bus_ok=False` es «hay filas de firma del bus y ninguna verifica»: el juego es `corrupt`.
+# `None` es «no se comprobó o no hay firma»: no pesa (la ausencia alerta, no cambia el estado).
+# `True` tampoco cambia nada. La prioridad `missing > corrupt > undecryptable > stale` se conserva.
+
+
+def test_una_firma_del_bus_invalida_es_corrupt() -> None:
+    assert evaluate(_manifiesto(), NOW, files_ok=True, sizes_ok=True, bus_ok=False) == "corrupt"
+
+
+@pytest.mark.parametrize("bus_ok", [True, None])
+def test_una_firma_del_bus_valida_o_ausente_no_cambia_el_estado(bus_ok: bool | None) -> None:
+    assert evaluate(_manifiesto(), NOW, files_ok=True, sizes_ok=True, bus_ok=bus_ok) == "ok"
+    assert (
+        evaluate(_manifiesto(verify="skipped"), NOW, files_ok=True, sizes_ok=True, bus_ok=bus_ok)
+        == "ok_unverified"
+    )
+
+
+def test_missing_gana_a_una_firma_del_bus_invalida() -> None:
+    assert evaluate(_manifiesto(), NOW, files_ok=False, sizes_ok=None, bus_ok=False) == "missing"
+
+
+def test_una_firma_del_bus_invalida_gana_a_undecryptable_y_a_stale() -> None:
+    viejo = _manifiesto(NOW - timedelta(hours=30), verify="failed")
+    assert evaluate(viejo, NOW, files_ok=True, sizes_ok=True, bus_ok=False) == "corrupt"
+    assert evaluate(viejo, NOW, files_ok=True, sizes_ok=True, bus_ok=True) == "undecryptable"
+
+
+def test_sin_el_argumento_el_comportamiento_es_el_de_siempre() -> None:
+    assert evaluate(_manifiesto(), NOW, files_ok=True, sizes_ok=True) == "ok"

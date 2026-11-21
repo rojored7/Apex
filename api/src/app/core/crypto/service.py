@@ -503,13 +503,19 @@ async def count_audit_blobs(session: AsyncSession, key_id: UUID) -> int:
 
 _SIGNATURES = table("signatures", column("key_id"), schema="audit")
 """`audit.signatures` por nombre (sin importar `core/audit_sign`): solo se cuenta `key_id`."""
+_BACKUP_SIGNATURES = table("backup_signatures", column("key_id"), schema="crypto")
+"""`crypto.backup_signatures` por nombre (S10-G3; sin importar `core/backup_sign`)."""
 
 
 async def _signatures_reference(session: AsyncSession, key_id: UUID) -> bool:
-    cuantas = await session.scalar(
-        select(func.count()).select_from(_SIGNATURES).where(_SIGNATURES.c.key_id == key_id)
-    )
-    return int(cuantas or 0) > 0
+    """Alguna firma (de la cadena o de un respaldo) se hizo con esa llave (S10-D56)."""
+    for tabla in (_SIGNATURES, _BACKUP_SIGNATURES):
+        cuantas = await session.scalar(
+            select(func.count()).select_from(tabla).where(tabla.c.key_id == key_id)
+        )
+        if int(cuantas or 0) > 0:
+            return True
+    return False
 
 
 async def retire_key(

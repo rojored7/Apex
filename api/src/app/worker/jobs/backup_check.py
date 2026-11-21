@@ -15,6 +15,10 @@ archivo más del juego.
 `run(ctx)` devuelve `JobResult(ok=status in {"ok", "ok_unverified"}, status=status,
 details={archivos, edad_horas, tamano_bytes, verificado, firma_verificada[, snapshot]})`, todo
 entero (`DETAIL_KEYS`); `snapshot` (0/1) solo aparece si el manifiesto trae la entrada.
+`firma_bus` (S10-G3, S10-D17): 1 si la firma del bus del manifiesto (`core.backup_sign`) es válida,
+0 si falta o es inválida. Inválida (hay fila y no verifica) -> `corrupt`; ausente con llave de
+`backup.signature` -> alerta `backup_bus_signature_missing` sin cambiar el estado; ausente sin
+llave -> solo el detalle. No carga keyring: verifica con la pública de la fila.
 El log `backup_check finished` lleva el nombre del juego (fecha y hora UTC, sin datos
 personales) y nunca la ruta, `upload_error` ni el `sha256` completo (S4B-D70). Si las últimas
 7 corridas (incluida la actual) son `ok_unverified`, avisa `backup_unhealthy` (S4B-D87). El aviso
@@ -36,6 +40,7 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from app.core.alerts import alert
+from app.core.backup_sign import check_manifest, signing_key_active
 from app.core.config import get_settings
 from app.core.crypto.bus import verified_manifest_bytes
 from app.core.crypto.file_digest import digest_file
@@ -71,6 +76,7 @@ __all__ = [
     "Manifest",
     "ManifestFile",
     "OpenbaoSnapshot",
+    "check_files",
     "evaluate",
     "get_settings",
     "parse_manifest",
@@ -228,10 +234,13 @@ def evaluate(
     *,
     files_ok: bool | None,
     sizes_ok: bool | None,
+    bus_ok: bool | None = None,
 ) -> BackupStatus:
     """Estado del juego (pura). `files_ok`: todos los archivos existen (`False` -> `missing`);
     `sizes_ok`: tamaño y `sha256` en reposo coinciden con el manifiesto (`False` -> `corrupt`);
-    `None`: no se comprobó y no pesa. Además: `created_at` a más de 5 min en el futuro, `name` que
+    `None`: no se comprobó y no pesa. `bus_ok=False` (hay firma del bus y ninguna verifica, S10-D17)
+    es `corrupt`; `True` y `None` (ausente) no pesan. Además: `created_at` a más de 5 min en el
+    futuro, `name` que
     no coincide con `created_at` (UTC) o `size_bytes > MAX_BACKUP_BYTES` -> `corrupt`;
     `verify == "failed"` -> `undecryptable`; edad >= 24 h -> `stale`; `verify == "skipped"` ->
     `ok_unverified`; si no, `ok`."""
@@ -241,6 +250,7 @@ def evaluate(
     creado = manifest.created_at.astimezone(UTC)
     incoherente = (
         sizes_ok is False
+        or bus_ok is False
         or creado - now_utc > FUTURE_TOLERANCE
         or not manifest.name.endswith(creado.strftime("-%Y%m%d-%H%M%S"))
         or any(f.size_bytes > MAX_BACKUP_BYTES for f in manifest.files)
@@ -325,6 +335,28 @@ async def _comprobar_archivos(carpeta: Path, manifest: Manifest) -> tuple[bool, 
     return all(e for e, _ in resultados), all(c for e, c in resultados if e)
 
 
+async def check_files(carpeta: Path, manifest: Manifest) -> tuple[bool | None, bool | None]:
+    """`(files_ok, sizes_ok)` del juego; si el manifiesto no es coherente no toca el disco y da
+    `(None, False)`. Lo usan el job y `verify-backup`."""
+    if not _juego_coherente(manifest):  # no se toca el disco con nombres que no se justifican
+        return None, False
+    return await _comprobar_archivos(carpeta, manifest)
+
+
+async def _firma_del_bus(ctx: JobContext, manifest: Manifest, datos: bytes) -> bool | None:
+    """`True` válida, `False` inválida (hay filas y ninguna verifica) y `None` ausente. La ausente
+    con llave activa avisa `backup_bus_signature_missing` (S10-D17); sin llave solo el detalle.
+    Sin keyring ni proveedor: verifica con la pública de la fila de `crypto_keys`."""
+    # `begin()` confirma al salir: el único efecto es la fila `verify` de `crypto_ops` que deja
+    # el bus; el job no escribe nada propio.
+    async with ctx.session_factory() as sesion, sesion.begin():
+        resultado = await check_manifest(sesion, datos, name=manifest.name)
+        con_llave = resultado == "missing" and await signing_key_active(sesion)
+    if con_llave:
+        alert("backup_bus_signature_missing", job=NAME, result="missing")
+    return None if resultado == "missing" else resultado == "valid"
+
+
 async def _racha_sin_verificar(ctx: JobContext) -> bool:
     """`True` si las últimas `UNVERIFIED_STREAK` corridas, la actual incluida, fueron
     `ok_unverified` (la actual aún figura `running`: el runner la cierra después)."""
@@ -351,8 +383,8 @@ def _informar(status: BackupStatus, nombre: str | None, detalles: dict[str, Any]
 
 async def _manifiesto(
     carpeta: Path, pubkey: str | None
-) -> tuple[Manifest | None, bool | None, bool]:
-    """`(manifiesto, firma, hay_manifiesto)`. Con llave, el manifiesto sale de los bytes que el bus
+) -> tuple[Manifest | None, bool | None, bytes | None]:
+    """`(manifiesto, firma, bytes)`. Con llave, el manifiesto sale de los bytes que el bus
     leyó UNA vez y verificó (S5-D178: sin segunda lectura); sin ella no se verifica y queda dicho en
     el log. `firma` es `None` sin llave, `True` verificada y `False` ausente o mala: entonces solo
     se distingue `missing` (ni siquiera hay un manifiesto legible) de `corrupt`, sin usar su
@@ -363,12 +395,12 @@ async def _manifiesto(
             extra={"job": NAME},
         )
         crudo = await asyncio.to_thread(_leer_manifiesto, carpeta)
-        return (None if crudo is None else parse_manifest(crudo)), None, True
+        return (None if crudo is None else parse_manifest(crudo)), None, crudo
     firmado = await asyncio.to_thread(verified_manifest_bytes, carpeta / "latest.json", pubkey)
     if firmado is not None:
-        return parse_manifest(firmado), True, True
+        return parse_manifest(firmado), True, firmado
     crudo = await asyncio.to_thread(_leer_manifiesto, carpeta)  # solo para clasificar
-    return (None if crudo is None else parse_manifest(crudo)), False, crudo is not None
+    return (None if crudo is None else parse_manifest(crudo)), False, crudo
 
 
 async def run(ctx: JobContext) -> JobResult:
@@ -376,7 +408,7 @@ async def run(ctx: JobContext) -> JobResult:
     ajustes = get_settings()
     carpeta = Path(ajustes.BACKUP_DIR)
     juegos = await asyncio.to_thread(_contar_juegos, carpeta)
-    manifest, firma, _ = await _manifiesto(carpeta, ajustes.BACKUP_SIGN_PUBKEY)
+    manifest, firma, datos = await _manifiesto(carpeta, ajustes.BACKUP_SIGN_PUBKEY)
     if manifest is None or not manifest.name.startswith("apex-"):
         detalles: dict[str, Any] = {"archivos": juegos}
         _informar("missing", None, detalles)
@@ -385,18 +417,17 @@ async def run(ctx: JobContext) -> JobResult:
         detalles = {"archivos": juegos, "firma_verificada": 0}
         _informar("corrupt", manifest.name, detalles)
         return _resultado("corrupt", detalles)
-    if _juego_coherente(manifest):
-        files_ok, sizes_ok = await _comprobar_archivos(carpeta, manifest)
-    else:  # no se toca el disco con nombres que el manifiesto no puede justificar
-        files_ok, sizes_ok = None, False
+    files_ok, sizes_ok = await check_files(carpeta, manifest)
+    bus_ok = await _firma_del_bus(ctx, manifest, datos or b"")  # `datos` existe con manifiesto
     ahora = ctx.clock.now_utc()
-    status = evaluate(manifest, ahora, files_ok=files_ok, sizes_ok=sizes_ok)
+    status = evaluate(manifest, ahora, files_ok=files_ok, sizes_ok=sizes_ok, bus_ok=bus_ok)
     detalles = {
         "archivos": juegos,
         "edad_horas": max(0, math.floor((ahora - manifest.created_at).total_seconds() / 3600)),
         "tamano_bytes": sum(f.size_bytes for f in manifest.files),
         "verificado": 1 if manifest.verify == "ok" else 0,
         "firma_verificada": 1 if firma else 0,
+        "firma_bus": 1 if bus_ok else 0,
     }
     if manifest.openbao_snapshot is not None:
         detalles["snapshot"] = 1 if manifest.openbao_snapshot.verified else 0

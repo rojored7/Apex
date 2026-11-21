@@ -9,7 +9,7 @@ escribe el CLI (`tests/cli/test_retire_key_cli.py`); aquí se prueba el servicio
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,9 +17,12 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.audit import AuditEntry
+from app.core.backup_sign import BackupSignature
 from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.crypto import bus
 from app.core.crypto.errors import CryptoError
+from app.core.crypto.local_provider import LocalFileProvider
+from app.core.crypto.models import CryptoKey
 from app.core.crypto.service import (
     InvalidTransition,
     count_audit_blobs,
@@ -49,6 +52,7 @@ from tests.crypto._rotacion_flujo import (
     todo_se_lee,
     un_lote,
 )
+from tests.crypto.conftest import fila_sign
 
 pytestmark = pytest.mark.usefixtures("reloj")
 
@@ -418,3 +422,58 @@ async def test_retire_key_cuenta_los_objetos_del_puerto_y_se_niega_con_pendiente
     else:
         assert await _retirar(rotacion_lista, v1.id, 0) == 0
         assert await _estado(rotacion_lista) == [(1, "retired"), (2, "active")]
+
+
+# S10-G3 (US-196; S10-D56): una llave con firmas de respaldo no se retira ----------------------
+
+
+async def _llave_de_respaldo(
+    fabrica: Fabrica, proveedor: LocalFileProvider, *, con_firmas: bool
+) -> UUID:
+    """Una fila `sign` de `backup.signature` en `decrypt_only` y, con `con_firmas`, una fila de
+    `crypto.backup_signatures` que la referencia (el contenido de la firma no importa aquí)."""
+    async with fabrica() as sesion:
+        with actor_scope(SYSTEM_USER_ID):
+            llave = await fila_sign(sesion, proveedor, "backup.signature", state="decrypt_only")
+            if con_firmas:
+                sesion.add(
+                    BackupSignature(
+                        manifest_name="apex-20261121-020000",
+                        manifest_sha256="ab" * 32,
+                        manifest_created_at=datetime(2026, 11, 21, 2, 0, tzinfo=UTC),
+                        signature="x",
+                        key_id=llave.id,
+                        algorithm="ML-DSA-65",
+                        payload_version=1,
+                        signed_at=datetime(2026, 11, 21, 7, 0, tzinfo=UTC),
+                        created_by=SYSTEM_USER_ID,
+                    )
+                )
+            await sesion.commit()
+        return llave.id
+
+
+async def _estado_de(fabrica: Fabrica, key_id: UUID) -> str:
+    async with fabrica() as sesion:
+        return str(await sesion.scalar(select(CryptoKey.state).where(CryptoKey.id == key_id)))
+
+
+async def test_una_llave_de_respaldo_con_firmas_no_se_retira(
+    rotacion_lista: Fabrica, proveedor_local: LocalFileProvider
+) -> None:
+    llave = await _llave_de_respaldo(rotacion_lista, proveedor_local, con_firmas=True)
+
+    with pytest.raises(ValueError, match="signatures_reference_key"):
+        await _retirar(rotacion_lista, llave, 0)
+
+    assert await _estado_de(rotacion_lista, llave) == "decrypt_only"
+
+
+async def test_una_llave_de_respaldo_sin_firmas_se_retira_como_hoy(
+    rotacion_lista: Fabrica, proveedor_local: LocalFileProvider
+) -> None:
+    llave = await _llave_de_respaldo(rotacion_lista, proveedor_local, con_firmas=False)
+
+    assert await _retirar(rotacion_lista, llave, 0) == 0
+
+    assert await _estado_de(rotacion_lista, llave) == "retired"

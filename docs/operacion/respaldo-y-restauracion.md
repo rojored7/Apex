@@ -131,6 +131,16 @@ Escribe la frase. `kek.bin` debe pesar exactamente 32 bytes. Con `umask 077` que
 - [ ] Se restauró un respaldo en una base de prueba y se reveló un documento.
 - [ ] Otra persona siguió esta guía sin ayuda y llegó al mismo resultado (nombre y fecha: ____________).
 
+## Firma del bus sobre el manifiesto (S10-G3, US-196)
+
+Además de minisign, el manifiesto (`latest.json`) lleva una segunda firma, hecha por el bus de criptografía con la clase `backup.signature` (ML-DSA-65, o Ed25519 si OpenBao no la ofrece). Cubre el digest de los bytes exactos del manifiesto, que a su vez trae el `sha256` de cada archivo del juego. Se guarda en la base (`crypto.backup_signatures`, solo se agrega), no en la carpeta de respaldos. La llave nace con `tools init-keys --data-class backup.signature --as <correo>`; el worker firma a las 07:00 (`backup_sign`, solo si minisign avaló el manifiesto) y `backup_check` la verifica justo después.
+
+- **`firma_bus` en el detalle de `backup_check`:** `1` válida; `0` ausente o inválida. Una firma inválida (hay fila y no verifica) deja el juego en `corrupt`. Una firma ausente con la llave creada avisa `backup_bus_signature_missing` al equipo y NO cambia el estado de `/health` (minisign sigue verificando, S10-D17); sin llave, solo queda el `0` en el detalle.
+- **Firmar a mano:** `docker compose --profile tools run --rm tools sign-backup [--manifest /data/backups/latest.json] --as <correo>`. Misma función que el job. Sale 0 si firmó o no había novedades, 1 si minisign no avala el manifiesto o la firma falló, 2 con el custodio sellado (desellar OpenBao), sin `BACKUP_SIGN_PUBKEY` o con un `--manifest` que no se llame `latest.json`.
+- **Verificar un respaldo:** `docker compose --profile tools run --rm tools verify-backup [--manifest <ruta>/latest.json]`. Solo lectura y sin custodio. Comprueba minisign, el tamaño y `sha256` de cada archivo y la firma del bus. Sale 0 si todo es válido; 1 si algo no verifica (minisign mala, archivo alterado o ausente, firma del bus inválida); 3 si minisign y archivos están bien y no hay firma del bus.
+- **El 3 es lo esperado tras restaurar:** la firma del respaldo N se escribe a las 07:00, después del respaldo de las 02:00, así que queda dentro del respaldo N+1. Tras restaurar N, `verify-backup` responde 3 para N; las firmas de N-1 y anteriores sí están. `verify-backup` en verde es requisito antes de `rewrap-keys` y es la comprobación diaria; no sustituye a minisign.
+- **Una llave con firmas de respaldo no se retira:** `retire-key` responde `signatures_reference_key` mientras exista alguna fila de `crypto.backup_signatures` con ese `key_id`, como con las firmas de la cadena.
+
 ## Prueba de restauración con adjuntos (S6-C5, US-151)
 
 `infra/tests/restore_e2e.sh` (sección 5) comprueba que los adjuntos sobreviven al respaldo y a la restauración. En el smoke de producción (`scripts/ci/prod-smoke.sh`, que antes cambia la contraseña inicial del admin, porque el seed la deja con cambio obligatorio y las subidas responderían 403, y le pasa `E2E_ADMIN_PASSWORD` y `E2E_WEB_PORT`) hace esto, sobre `apex-smoke`:

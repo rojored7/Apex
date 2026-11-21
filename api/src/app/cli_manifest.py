@@ -26,6 +26,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditEntry
+from app.core.backup_sign import read_verified_manifest
 from app.core.config import Settings
 from app.core.crypto import service
 from app.core.crypto.bus import verified_manifest_bytes
@@ -35,6 +36,7 @@ from app.core.crypto.local_provider import kek_file_present
 from app.core.crypto.migration import MigrationInProgress, MigrationResult
 from app.core.crypto.service import RotationInProgress
 from app.core.db import DatabaseBusy, translate_busy
+from app.worker.jobs.backup_check import Manifest, parse_manifest
 
 MANIFEST_MAX_AGE: Final = timedelta(hours=24)
 MAX_MANIFEST_BYTES: Final = 1 << 20
@@ -284,3 +286,26 @@ def exit_after_failure(command: str, result: MigrationResult) -> NoReturn:
     mensaje = BASE_OCUPADA if result.error == "busy" else FALLO_REPETIR
     typer.echo(f"{command}: {mensaje}", err=True)
     raise typer.Exit(code=1)
+
+
+# Respaldo firmado por el bus (S10-G3: `sign-backup` y `verify-backup`) ---------------------------
+
+LATEST_NAME: Final = "latest.json"
+NO_PUBKEY: Final = "falta BACKUP_SIGN_PUBKEY: no hay con qué avalar el manifiesto"
+NOT_VETTED: Final = "minisign no avala el manifiesto (o no es un manifiesto válido)"
+
+
+def backup_manifest_path(settings: Settings, manifest: Path | None) -> Path | str:
+    """La ruta de `latest.json` (`--manifest` o `BACKUP_DIR/latest.json`) o el motivo, en texto
+    fijo, por el que el comando no puede seguir (uso: salida 2)."""
+    ruta = manifest if manifest is not None else Path(settings.BACKUP_DIR) / LATEST_NAME
+    if ruta.name != LATEST_NAME:
+        return f"--manifest debe llamarse {LATEST_NAME}"
+    return NO_PUBKEY if settings.BACKUP_SIGN_PUBKEY is None else ruta
+
+
+def vetted_backup_manifest(ruta: Path, pubkey: str) -> tuple[Manifest, bytes] | None:
+    """El manifiesto y SUS bytes (una sola lectura) si minisign los avala; si no, `None`."""
+    datos = read_verified_manifest(ruta.parent, pubkey)
+    manifiesto = None if datos is None else parse_manifest(datos)
+    return None if datos is None or manifiesto is None else (manifiesto, datos)

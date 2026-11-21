@@ -12,6 +12,8 @@ import typer
 
 from app.cli_ops import (
     attachments_check,
+    backup_signature,
+    backup_verify,
     cbom,
     derive_records,
     generate_sessions,
@@ -50,3 +52,5 @@ def register_ops(app: typer.Typer) -> None:
     vapid_keys.register(app)  # S10-D6 (US-194, M-7)
     push_interval.register(app)  # S10-D7 (US-194, S10-D4)
     cbom.register(app)  # S10-Q1 (US-197, S10-D57)
+    backup_signature.register(app)  # S10-G3 (US-196, S10-D56)
+    backup_verify.register(app)  # S10-G3

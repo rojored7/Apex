@@ -119,6 +119,7 @@ async def test_el_juego_de_las_siete_verificado_es_ok_con_details_enteros(
         "tamano_bytes": juego.total_bytes,
         "archivos": 2,
         "firma_verificada": 0,
+        "firma_bus": 0,
     }
     assert set(fila.details) - {"attempts"} <= DETAIL_KEYS
     assert all(type(v) is int for k, v in fila.details.items() if k != "attempts")

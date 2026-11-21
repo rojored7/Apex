@@ -115,6 +115,21 @@ def read_verified_manifest(carpeta: Path, pubkey: str) -> bytes | None:
     return verified_manifest_bytes(carpeta / "latest.json", pubkey)
 
 
+async def signing_key_active(session: AsyncSession) -> bool:
+    """Hay una fila `sign` activa de `backup.signature` (solo lectura, sin keyring). Distingue una
+    firma ausente por falta de llave (instalación sin `init-keys`) de una ausente con llave."""
+    cuantas = await session.scalar(
+        select(func.count())
+        .select_from(CryptoKey)
+        .where(
+            CryptoKey.purpose == "sign",
+            CryptoKey.data_class == SIGNATURE_CLASS,
+            CryptoKey.state == "active",
+        )
+    )
+    return int(cuantas or 0) > 0
+
+
 async def _filas_del_digest(session: AsyncSession, digest: str) -> Sequence[BackupSignature]:
     resultado = await session.scalars(
         select(BackupSignature)

@@ -321,6 +321,7 @@ async def test_detail_keys_es_el_conjunto_cerrado_del_plan() -> None:
                 "tamano_bytes",
                 "verificado",
                 "firma_verificada",
+                "firma_bus",
                 "snapshot",
                 # S5-B8 (S5-D35): `notify`
                 "generados",

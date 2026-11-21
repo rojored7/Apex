@@ -73,6 +73,8 @@ DETAIL_KEYS: Final[frozenset[str]] = frozenset(
         # S5-B13 (S5-D170): firma del manifiesto verificada (0/1) e instantánea de OpenBao (0/1).
         "firma_verificada",
         "snapshot",
+        # S10-G3 (S10-D17): firma del bus del manifiesto (1 válida; 0 ausente o inválida).
+        "firma_bus",
         # S5-B8 (S5-D35): `notify`; todos enteros (`sin_reglas` y `sellado` son 0 o 1).
         "generados",
         "ya_renovaron",

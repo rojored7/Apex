@@ -4007,3 +4007,16 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - **El api no lee `crypto.backup_signatures`.** Es así por diseño: solo el worker y `tools` la usan, y `/health` lee el estado por `backup_check`. Anotado en ADR-008.
 - **El mismo digest con otro nombre.** Es imposible: el nombre va dentro de los bytes firmados del manifiesto (`apex-backup-sig-v1`).
 - Sin `BACKUP_SIGN_PUBKEY` en desarrollo el job deja `omitida = 1`. La llave nace con `init-keys --data-class backup.signature`, y G3 lo prueba.
+
+**S10-D91 · K0: formato `apxk1` congelado (2026-11-21, `699db84`).**
+- **Formato.** `apxk1 || enc (1.088) || ct (48) || tag (32)`, 1.173 bytes en total.
+- **`info`.** `apx-dek-wrap-kem-v1\n<key_id>\n<kem_id>`.
+- **Etiqueta.** HMAC-SHA-256 con `K_auth` derivada por HKDF de la semilla; se comprueba antes de desencapsular.
+- **Vector.** `api/tests/fixtures/crypto/kem_wrap_v1.json`, con SHA-256 `24cd48501835ac2f49bbb0b60f3b8b6457a54b7226bf41bb1e7f0392bd415193`. Va en ADR-009 y en `test_kem.py`.
+- **Firmas.** `kem_seal` y `kem_open` reciben `kem_id`, porque el `info` lo exige (H-1).
+- **Revisión de Fable.** 0 CRITICAL y 0 HIGH. Ningún hallazgo cambió bytes. Tres MEDIUM de texto quedan escritos en ADR-009 y se reclasifican como LOW documentados:
+  - una semilla sirve para dos usos, separados por HKDF con etiqueta propia;
+  - el vector no tiene una implementación cruzada independiente, porque solo hay una biblioteca con ML-KEM en el stack;
+  - HPKE con ML-KEM no está en el RFC 9180.
+- **Pendiente con dueño K2 (MEDIUM).** La envoltura clásica de la semilla `kem` se ata a su fila, con el AAD o la referencia de su `id`.
+- **Pendiente con dueño K1.** Agregar `kem.py` a la lista de `core/crypto` de `CLAUDE.md`.

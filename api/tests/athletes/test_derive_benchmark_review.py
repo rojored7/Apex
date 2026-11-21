@@ -119,7 +119,7 @@ async def test_event_depth_exceeded_en_el_tramo_benchmark_se_relanza(
 # MEDIUM-1 (c): auditoría y cadena ----------------------------------------------------------------
 
 
-async def test_tras_un_fallo_blando_del_benchmark_queda_una_sola_auditoria_y_la_cadena_verifica(
+async def test_tras_un_fallo_del_suscriptor_quedan_los_dos_records_auditados_y_la_cadena_verifica(
     session: AsyncSession, alertas: AlertasCapturadas
 ) -> None:
     e, _bench, wod = await _escena(session)
@@ -134,16 +134,20 @@ async def test_tras_un_fallo_blando_del_benchmark_queda_una_sola_auditoria_y_la_
     await session.commit()
 
     filas = await records_de(session, e.socio_id)
-    assert [f["kind"] for f in filas] == ["rm"]
-    assert await session.scalar(cuenta) == (antes or 0) + 1, "solo la fila `insert` del RM"
-    de_rm = await session.scalar(
-        text(
-            "SELECT count(*) FROM audit.audit_log WHERE table_name = 'athletes.personal_records' "
-            "AND action = 'insert' AND record_id = :i"
-        ),
-        {"i": filas[0]["id"]},
-    )
-    assert de_rm == 1
+    # S10-D8: la emisión va FUERA del savepoint; el suscriptor roto ya no borra el benchmark.
+    assert sorted(f["kind"] for f in filas) == ["benchmark", "rm"]
+    assert await session.scalar(cuenta) == (antes or 0) + 2, "una fila `insert` por récord"
+    assert alertas.de("athletes_event_skipped") == [{"error_type": "RuntimeError"}]
+    for fila in filas:
+        de_fila = await session.scalar(
+            text(
+                "SELECT count(*) FROM audit.audit_log "
+                "WHERE table_name = 'athletes.personal_records' "
+                "AND action = 'insert' AND record_id = :i"
+            ),
+            {"i": fila["id"]},
+        )
+        assert de_fila == 1
     with actor_scope(SYSTEM_USER_ID):
         vista = await run_verification(session, source="cli", by=SYSTEM_USER_ID)
     assert vista.ok is True

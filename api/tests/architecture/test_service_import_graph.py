@@ -118,6 +118,8 @@ ALLOWED_EDGES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("memberships", "settings"),
         # S5-B7 (S5-D47): la generación lee `members` (canales, nombres) y `memberships`
         # (candidatos, renovados) en un solo nivel; S5-B8 (S5-D212): `settings` por `sending.py`.
+        # S10-D8 (S10-D42): `records.py` lee el récord por `athletes.service.record_notice`.
+        ("notifications", "athletes"),
         ("notifications", "members"),
         ("notifications", "memberships"),
         ("notifications", "settings"),
@@ -647,7 +649,7 @@ def test_notifications_depende_de_members_y_memberships_a_nivel_de_modulo() -> N
     `NotificationCandidate`) ni imports perezosos. Desde S5-B10 (S5-D47) solo `dashboard` la
     importa (`today_count`)."""
     arriba, perezosas = _grafo_real()
-    assert arriba["notifications"] == {"members", "memberships", "settings"}
+    assert arriba["notifications"] == {"athletes", "members", "memberships", "settings"}
     assert perezosas["notifications"] == set()
     assert {a for a, destinos in arriba.items() if "notifications" in destinos} == {
         "dashboard",

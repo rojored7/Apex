@@ -68,11 +68,12 @@ async def test_la_primera_corrida_crea_dos_plantillas_y_cinco_reglas(
     session: AsyncSession, admin: UsuarioPrueba
 ) -> None:
     resultado = await _sembrar(session, admin)
-    assert resultado == SeedResult(templates_created=2, rules_created=5)
+    assert resultado == SeedResult(templates_created=3, rules_created=6)
     nombres = (await session.execute(text(f"SELECT name FROM {T_PLANTILLAS}"))).scalars().all()  # noqa: S608
-    assert sorted(nombres) == sorted([SOON, EXPIRED])
+    assert sorted(nombres) == sorted([SOON, EXPIRED, "Récord nuevo"])
     esperadas = [(d.trigger, d.offset_days, CHANNEL, d.template, True) for d in DEFAULT_RULES]
-    assert await _reglas(session) == sorted(esperadas, key=lambda r: r[1])
+    esperadas.append(("personal_record_set", 0, "push", "Récord nuevo", True))  # S10-D8
+    assert sorted(await _reglas(session)) == sorted(esperadas)
 
 
 async def test_los_textos_sembrados_solo_usan_variables_validas(
@@ -101,7 +102,7 @@ async def test_la_segunda_corrida_no_crea_ni_cambia_nada(
     auditoria = len(await filas_de_auditoria(session, T_REGLAS))
     resultado = await _sembrar(session, admin)
     assert resultado == SeedResult(templates_created=0, rules_created=0)
-    assert await contar(session, T_PLANTILLAS) == 2 and await contar(session, T_REGLAS) == 5
+    assert await contar(session, T_PLANTILLAS) == 3 and await contar(session, T_REGLAS) == 6
     despues = (
         await session.execute(
             text(f"SELECT id, updated_at FROM {T_PLANTILLAS} ORDER BY id")  # noqa: S608
@@ -115,8 +116,8 @@ async def test_la_siembra_queda_auditada_con_un_insert_por_fila_a_nombre_del_act
     session: AsyncSession, admin: UsuarioPrueba
 ) -> None:
     await _sembrar(session, admin)
-    assert await filas_de_auditoria(session, T_PLANTILLAS) == [("insert", admin.id)] * 2
-    assert await filas_de_auditoria(session, T_REGLAS) == [("insert", admin.id)] * 5
+    assert await filas_de_auditoria(session, T_PLANTILLAS) == [("insert", admin.id)] * 3
+    assert await filas_de_auditoria(session, T_REGLAS) == [("insert", admin.id)] * 6
 
 
 async def test_una_plantilla_editada_por_el_admin_no_se_pisa(
@@ -126,7 +127,7 @@ async def test_una_plantilla_editada_por_el_admin_no_se_pisa(
         session, name=SOON, subject="Mi asunto", body="Mi cuerpo {nombre}"
     )
     resultado = await _sembrar(session, admin)
-    assert resultado == SeedResult(templates_created=1, rules_created=5)
+    assert resultado == SeedResult(templates_created=2, rules_created=6)
     fila = (
         (
             await session.execute(
@@ -154,7 +155,7 @@ async def test_una_regla_desactivada_no_se_reactiva_ni_se_duplica(
     )
     resultado = await _sembrar(session, admin)
     assert resultado == SeedResult(templates_created=0, rules_created=0)
-    assert await contar(session, T_REGLAS) == 5
+    assert await contar(session, T_REGLAS) == 6
     activas = await session.scalar(
         text(f"SELECT count(*) FROM {T_REGLAS} WHERE offset_days = 7 AND is_active")  # noqa: S608
     )
@@ -166,8 +167,8 @@ async def test_una_regla_activa_con_la_misma_clave_y_otro_nombre_cuenta_como_exi
 ) -> None:
     await make_rule(session, name="Mi aviso propio", trigger="membership_expiring", offset_days=-3)
     resultado = await _sembrar(session, admin)
-    assert resultado.rules_created == 4
-    assert await contar(session, T_REGLAS) == 5
+    assert resultado.rules_created == 5
+    assert await contar(session, T_REGLAS) == 6
     clave = await session.scalar(
         text(
             f"SELECT count(*) FROM {T_REGLAS} "  # noqa: S608
@@ -194,8 +195,8 @@ async def test_dos_siembras_concurrentes_crean_una_sola_vez(
                 raise
 
     resultados = await asyncio.gather(sembrar(primera), sembrar(segunda))
-    assert sorted((r.templates_created, r.rules_created) for r in resultados) == [(0, 0), (2, 5)]
-    assert await contar(primera, T_PLANTILLAS) == 2 and await contar(primera, T_REGLAS) == 5
+    assert sorted((r.templates_created, r.rules_created) for r in resultados) == [(0, 0), (3, 6)]
+    assert await contar(primera, T_PLANTILLAS) == 3 and await contar(primera, T_REGLAS) == 6
 
 
 async def test_un_choque_residual_de_integridad_se_traduce_a_un_error_de_dominio(

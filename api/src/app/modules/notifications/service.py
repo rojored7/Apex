@@ -4,8 +4,9 @@ módulos, el worker y el CLI.
 - Plantillas: `list_templates`, `get_template`, `create_template` (409 `template_name_taken`),
   `update_template`, `preview`.
 - Reglas: `list_rules`, `get_rule`, `create_rule` y `update_rule` (409 `duplicate_active_rule`).
-- `seed_defaults(session) -> SeedResult`: dos plantillas y cinco reglas por defecto (S5-D25),
-  idempotente y auditada. Las plantillas se igualan por nombre y las reglas por
+- `seed_defaults(session) -> SeedResult`: tres plantillas y seis reglas por defecto (S5-D25; la de
+  récord por push, S10-D8), idempotente y auditada. Las plantillas se igualan por nombre y las
+  reglas por
   `(trigger, offset_days, channel)` sin mirar nombre ni estado (S5-D214): lo que ya existe no se
   toca, no se reactiva y no se duplica. Solo inserta; la auditoría la escribe el listener.
 - S5-B7 (US-124, US-127 a US-130): `generate_today` (avisos del día, idempotente), `today_list`,
@@ -33,7 +34,7 @@ from app.core.context import get_actor
 from app.core.pagination import Page, PageParams
 from app.modules.members import service as members_service
 from app.modules.members.service import Contact
-from app.modules.notifications import queries, sending
+from app.modules.notifications import queries, records, sending
 from app.modules.notifications.channels.base import NotificationChannel
 from app.modules.notifications.channels.email import EmailChannel
 from app.modules.notifications.channels.webpush import WebPushChannel
@@ -62,7 +63,6 @@ from app.modules.notifications.models import (
 )
 from app.modules.notifications.queries import today_count
 from app.modules.notifications.rules import (
-    DEFAULT_CHANNEL,
     DEFAULT_RULES,
     DEFAULT_TEMPLATES,
     can_skip,
@@ -92,9 +92,12 @@ from app.modules.notifications.templates import (
 )
 from app.modules.notifications.whatsapp import build_link
 from app.modules.settings import service as settings_service
-from app.modules.settings.schemas import ChannelsSettings, SectionKey, WhatsappChannel
+from app.modules.settings.schemas import WhatsappChannel
 
 logger = logging.getLogger("app.notifications")
+
+# S10-D8: el aviso de récord se suscribe a los eventos de `athletes` al importarse la fachada.
+records.subscribe_handlers()
 
 SEED_LOCK_SQL: Final = "SELECT pg_advisory_xact_lock(hashtext(:k))"
 SEED_LOCK_KEY: Final = "apex:seed:notifications"
@@ -163,14 +166,14 @@ async def _seed(session: AsyncSession, actor: UUID) -> SeedResult:
     claves = {tuple(f) for f in (await session.execute(claves_q)).all()}
     reglas_creadas = 0
     for definida in DEFAULT_RULES:
-        if (definida.trigger, definida.offset_days, DEFAULT_CHANNEL) in claves:
+        if (definida.trigger, definida.offset_days, definida.channel) in claves:
             continue
         session.add(
             NotificationRule(
                 name=definida.name,
                 trigger=definida.trigger,
                 offset_days=definida.offset_days,
-                channel=DEFAULT_CHANNEL,
+                channel=definida.channel,
                 template_id=ids[definida.template],
                 is_active=True,
                 created_by=actor,
@@ -287,10 +290,7 @@ async def list_sent_for_member(
 
 
 async def _whatsapp_config(session: AsyncSession) -> WhatsappChannel:
-    valor = await settings_service.get(session, SectionKey.channels)
-    if not isinstance(valor, ChannelsSettings):
-        raise TypeError("channels")
-    return valor.whatsapp
+    return (await settings_service.channels(session)).whatsapp
 
 
 async def _locked(session: AsyncSession, notification_id: UUID) -> Notification:

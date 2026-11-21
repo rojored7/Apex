@@ -56,7 +56,6 @@ from app.modules.notifications.models import (
 )
 from app.modules.notifications.schemas import GenerateResult
 from app.modules.settings import service as settings_service
-from app.modules.settings.schemas import ChannelsSettings, SectionKey
 
 logger = logging.getLogger("app.notifications")
 
@@ -104,9 +103,7 @@ def vence_text(end_date: date) -> str:
 async def _enabled_channels(session: AsyncSession) -> dict[str, bool]:
     """`settings.channels` → `email`, `whatsapp_link` y `push` habilitados (S5-D265a, S10-D41; sin
     fila, apagado)."""
-    valor = await settings_service.get(session, SectionKey.channels)
-    if not isinstance(valor, ChannelsSettings):
-        raise TypeError("channels")
+    valor = await settings_service.channels(session)
     return {
         "email": valor.email.enabled,
         "whatsapp_link": valor.whatsapp.enabled,

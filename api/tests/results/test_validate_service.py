@@ -15,10 +15,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import events
 from app.core.context import actor_scope
 from app.core.errors import DomainError
-from app.modules.athletes.events import PersonalRecordSet
+from app.modules.athletes import derive
 from app.modules.results import service
 from app.modules.results.events import WodResultRecorded, WodResultValidated
 from app.modules.results.exceptions import ResultNotFound, ResultNotPending
@@ -81,15 +80,17 @@ async def test_validar_deriva_el_rm_con_el_validador_como_actor(session: AsyncSe
 
 
 async def test_un_fallo_forzado_en_athletes_no_revierte_la_validacion(
-    session: AsyncSession,
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     e = await escena_carga(session)
     pendiente = await enviar_pendiente(session, e, seconds=None, load_g=100_000)
 
-    async def _fallo(evento: PersonalRecordSet, sesion: AsyncSession) -> None:
+    def _fallo(*_a: Any, **_k: Any) -> Any:
         raise RuntimeError("fallo forzado dentro del savepoint")
 
-    events.subscribe(PersonalRecordSet, _fallo)
+    monkeypatch.setattr(
+        derive, "_record_of", _fallo
+    )  # S10-D8: la emisión ya va fuera del savepoint
     await _validar(session, e, pendiente.id)
 
     assert (await _fila(session, pendiente.id))["status"] == "validated"

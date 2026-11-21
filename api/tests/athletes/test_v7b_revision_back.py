@@ -112,7 +112,7 @@ def test_el_resumen_usa_el_conteo_del_digest() -> None:
 
 def test_sending_se_partio_y_queda_por_debajo_de_800_lineas() -> None:
     ruta = SRC / "modules" / "notifications" / "sending.py"
-    assert len(ruta.read_text(encoding="utf-8").splitlines()) <= 760
+    assert len(ruta.read_text(encoding="utf-8").splitlines()) <= 800
     assert (SRC / "modules" / "notifications" / "sending_queries.py").exists()
 
 

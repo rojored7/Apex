@@ -95,7 +95,7 @@ from app.modules.notifications.sending_queries import (
     lock_eligible,
 )
 from app.modules.settings import service as settings_service
-from app.modules.settings.schemas import ChannelsSettings, SectionKey
+from app.modules.settings.schemas import ChannelsSettings
 
 logger = logging.getLogger("app.notifications")
 
@@ -268,10 +268,7 @@ async def _tx(sf: SessionFactory) -> AsyncIterator[AsyncSession]:
 
 async def _channels_config(sf: SessionFactory) -> ChannelsSettings:
     async with sf() as session:
-        valor = await settings_service.get(session, SectionKey.channels)
-    if not isinstance(valor, ChannelsSettings):
-        raise TypeError("channels")
-    return valor
+        return await settings_service.channels(session)
 
 
 async def _close_as_skipped(

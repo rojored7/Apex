@@ -87,6 +87,8 @@ PRIVATE_HELPERS: Final[dict[str, frozenset[str]]] = {
             "whatsapp",
             "sending",
             "sending_email",
+            "sending_push",
+            "records",
             "sending_queries",
             "events",
         }

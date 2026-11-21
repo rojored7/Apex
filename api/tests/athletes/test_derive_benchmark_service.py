@@ -282,7 +282,7 @@ async def _falla_en_benchmark(evento: PersonalRecordSet, sesion: AsyncSession) -
         raise RuntimeError("fallo forzado en el récord de benchmark")
 
 
-async def test_el_fallo_en_benchmark_es_blando_y_no_deja_record(
+async def test_el_fallo_del_suscriptor_en_benchmark_es_blando_y_deja_el_record(
     app_http: AsyncClient,
     usuario_real: CrearUsuario,
     cabeceras: Cabeceras,
@@ -299,11 +299,13 @@ async def test_el_fallo_en_benchmark_es_blando_y_no_deja_record(
 
     assert resultado.status_code == 201, resultado.text
     assert await _resultados(session, e.socio_id) == 1
-    assert await records_de(session, e.socio_id) == []
-    assert alertas.de("athletes_derive_skipped") == [{"error_type": "RuntimeError"}]
+    # S10-D8: la emisión va fuera del savepoint; el récord queda y el fallo es del aviso.
+    assert [f["kind"] for f in await records_de(session, e.socio_id)] == ["benchmark"]
+    assert alertas.de("athletes_event_skipped") == [{"error_type": "RuntimeError"}]
+    assert alertas.de("athletes_derive_skipped") == []
 
 
-async def test_un_fallo_en_el_segundo_record_no_deshace_el_primero_ni_el_resultado(
+async def test_un_fallo_del_suscriptor_en_el_segundo_record_no_borra_ninguno(
     app_http: AsyncClient,
     usuario_real: CrearUsuario,
     cabeceras: Cabeceras,
@@ -321,11 +323,11 @@ async def test_un_fallo_en_el_segundo_record_no_deshace_el_primero_ni_el_resulta
     assert resultado.status_code == 201, resultado.text
     assert await _resultados(session, e.socio_id) == 1
     filas = await records_de(session, e.socio_id)
-    assert [(f["kind"], f["value_g"]) for f in filas] == [("rm", 100_000)]
-    assert alertas.de("athletes_derive_skipped") == [{"error_type": "RuntimeError"}]
+    assert sorted(f["kind"] for f in filas) == ["benchmark", "rm"]
+    assert alertas.de("athletes_event_skipped") == [{"error_type": "RuntimeError"}]
 
 
-async def test_un_fallo_en_el_primer_record_no_impide_el_de_benchmark(
+async def test_un_fallo_del_suscriptor_en_el_primer_record_no_borra_ninguno(
     app_http: AsyncClient,
     usuario_real: CrearUsuario,
     cabeceras: Cabeceras,
@@ -347,8 +349,8 @@ async def test_un_fallo_en_el_primer_record_no_impide_el_de_benchmark(
 
     assert resultado.status_code == 201, resultado.text
     filas = await records_de(session, e.socio_id)
-    assert [(f["kind"], f["load_g"]) for f in filas] == [("benchmark", 100_000)]
-    assert alertas.de("athletes_derive_skipped") == [{"error_type": "RuntimeError"}]
+    assert sorted(f["kind"] for f in filas) == ["benchmark", "rm"]
+    assert alertas.de("athletes_event_skipped") == [{"error_type": "RuntimeError"}]
 
 
 async def test_base_ocupada_en_el_benchmark_da_503_y_no_guarda_ni_el_rm(

@@ -297,6 +297,7 @@ def test_personal_record_set_solo_lleva_ids_codigos_cerrados_y_fecha() -> None:
         "benchmark_id",
         "source",
         "achieved_on",
+        "restored",  # S10-D8: la reposición no avisa
     }
     tipos = typing.get_type_hints(evento)
     assert typing.get_origin(tipos["kind"]) is Literal
@@ -326,3 +327,17 @@ def test_wod_result_superseded_solo_lleva_ids() -> None:
     from uuid import UUID
 
     assert all(tipos[c] is UUID for c in campos - {"occurred_at"})
+
+
+def test_los_eventos_de_record_solo_llevan_ids_fechas_y_codigos() -> None:
+    """S10-D8 (S10-D42): ni el valor ni el nombre del movimiento viajan en el evento; `restored`
+    es un booleano y `PersonalRecordInvalidated` solo lleva los dos ids."""
+    from app.modules.athletes.events import PersonalRecordInvalidated, PersonalRecordSet
+
+    assert {c.name for c in dataclasses.fields(PersonalRecordInvalidated)} == {
+        "occurred_at",
+        "record_id",
+        "member_id",
+    }
+    assert typing.get_type_hints(PersonalRecordSet)["restored"] is bool
+    assert violaciones(PersonalRecordSet) == [] and violaciones(PersonalRecordInvalidated) == []

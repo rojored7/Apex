@@ -181,10 +181,12 @@ class DefaultRule:
     trigger: str
     offset_days: int
     template: str
+    channel: str = "whatsapp_link"
 
 
 SOON_NAME: Final = "Vence pronto"
 EXPIRED_NAME: Final = "Venció"
+RECORD_NAME: Final = "Récord nuevo"
 DEFAULT_CHANNEL: Final = "whatsapp_link"
 
 DEFAULT_TEMPLATES: Final[dict[str, tuple[str, str]]] = {
@@ -197,6 +199,10 @@ DEFAULT_TEMPLATES: Final[dict[str, tuple[str, str]]] = {
         "Hola {nombre}, tu plan {plan} venció el {vence} (hace {dias} días). "
         "Renuévalo cuando quieras.",
     ),
+    RECORD_NAME: (
+        "¡Récord nuevo!",
+        "{nombre}, nuevo récord en {movimiento}: {marca}. ¡Sigue así!",
+    ),
 }
 """Nombre → (asunto, cuerpo). Solo variables válidas; `{dias}` va sin signo (S5-D213)."""
 
@@ -206,4 +212,5 @@ DEFAULT_RULES: Final[tuple[DefaultRule, ...]] = (
     DefaultRule("Venció hace 1 día", "membership_expired", 1, EXPIRED_NAME),
     DefaultRule("Venció hace 7 días", "membership_expired", 7, EXPIRED_NAME),
     DefaultRule("Venció hace 15 días", "membership_expired", 15, EXPIRED_NAME),
+    DefaultRule("Récord nuevo", RECORD_TRIGGER, 0, RECORD_NAME, channel="push"),  # S10-D8
 )

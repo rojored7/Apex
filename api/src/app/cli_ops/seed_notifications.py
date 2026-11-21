@@ -1,6 +1,7 @@
 """`seed-notifications [--as <correo>]` (S5-B6, US-120 y US-121; S5-D25, S5-D97).
 
-Siembra las dos plantillas y las cinco reglas por defecto con `notifications.service.seed_defaults`.
+Siembra las tres plantillas y las seis reglas por defecto (la sexta, S10-D8, es el aviso de récord
+por push) con `notifications.service.seed_defaults`.
 Idempotente (la segunda corrida no crea nada) y auditada a nombre de `--as` o del usuario técnico.
 `cli seed` (primer seed) la invoca también dentro de su transacción. Imprime solo dos números:
 plantillas y reglas creadas. Con `ENV=production` exige `--as` y rechaza `--db-timeouts off`.

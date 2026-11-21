@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.athletes import derive
 from app.modules.athletes.derive import RederiveResult
-from app.modules.athletes.events import PersonalRecordSet
+from app.modules.athletes.events import PersonalRecordInvalidated, PersonalRecordSet
 from app.modules.athletes.metrics import (
     add_metric,
     list_metrics,
@@ -18,8 +18,15 @@ from app.modules.athletes.metrics import (
     void_metric,
 )
 from app.modules.athletes.models import PersonalRecord
-from app.modules.athletes.reads import benchmark_series, list_benchmarks, list_rms, summary
+from app.modules.athletes.reads import (
+    benchmark_series,
+    list_benchmarks,
+    list_rms,
+    record_notice,
+    summary,
+)
 from app.modules.athletes.records import add_record, invalidate_manual_record, list_records
+from app.modules.athletes.schemas import RecordNotice
 from app.modules.wods import service as wods_service
 
 
@@ -55,7 +62,9 @@ wods_service.set_records_probe(records_probe)
 derive.subscribe_handlers()
 
 __all__ = [
+    "PersonalRecordInvalidated",
     "PersonalRecordSet",
+    "RecordNotice",
     "RederiveResult",
     "add_metric",
     "add_record",
@@ -66,6 +75,7 @@ __all__ = [
     "list_metrics_revealed",
     "list_records",
     "list_rms",
+    "record_notice",
     "records_probe",
     "rederive_member",
     "reveal_metric",

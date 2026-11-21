@@ -4,15 +4,16 @@ Derivar falla en BLANDO: un fallo dentro del savepoint se revierte, se registra 
 (ids solo en el log), se alerta SIN ids y el resultado se confirma. Una alerta que falla nunca
 revierte el resultado. Solo «base ocupada» (SQLSTATE de `BUSY_SQLSTATES`) sale como 503 `busy`.
 
-El fallo se fuerza con un suscriptor de `PersonalRecordSet`: el contrato (S9-D42) pone la emisión
-DENTRO del savepoint, así que su excepción cae en el `except` del handler.
+El fallo se fuerza con `derive._record_of` (S10-D8: `PersonalRecordSet` ya se emite FUERA del
+savepoint, así que un suscriptor roto no sirve para fallar la derivación; ver
+`test_emit_outside_savepoint.py`).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -30,8 +31,7 @@ from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.crypto.local_provider import LocalFileProvider
 from app.core.crypto.provider import configure_provider
 from app.core.security import create_access_token, register_principal_loader
-from app.modules.athletes import alerts
-from app.modules.athletes.events import PersonalRecordSet
+from app.modules.athletes import alerts, derive
 from app.modules.results.events import WodResultRecorded
 from tests.athletes._apoyo_derivar import (
     AlertasCapturadas,
@@ -47,12 +47,21 @@ from tests.results._apoyo import escena, registrar
 BLANDO = pytest.mark.usefixtures("reloj", "bus_listo")
 
 
-async def _fallo_forzado(evento: PersonalRecordSet, sesion: AsyncSession) -> None:
+_ORIGINAL = derive._record_of
+
+
+def _roto(*_a: Any, **_k: Any) -> Any:
     raise RuntimeError("fallo forzado dentro del savepoint")
 
 
 def _forzar_fallo() -> None:
-    events.subscribe(PersonalRecordSet, _fallo_forzado)
+    derive._record_of = _roto  # type: ignore[assignment]
+
+
+@pytest.fixture(autouse=True)
+def _restaurar_record_of() -> Iterator[None]:
+    yield
+    derive._record_of = _ORIGINAL
 
 
 def _ids_en_el_log(caplog: pytest.LogCaptureFixture) -> str:

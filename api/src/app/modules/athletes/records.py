@@ -417,7 +417,8 @@ async def invalidate_manual_record(
     `record_already_invalidated`. Luego, por ORM (auditoría `update` con el actor), pone
     `invalidated_reason = manual_error`, `invalidated_at` y `updated_at` con `clock_timestamp()`
     (S9-D52) e `invalidated_by`, y repone el mejor con la misma regla que la derivación (S9-D11).
-    Devuelve el `RecordOut` invalidado. Sin evento nuevo ni texto libre."""
+    Devuelve el `RecordOut` invalidado. Emite `PersonalRecordInvalidated` (S10-D8) antes de
+    reponer."""
     record = await _manual_to_invalidate(session, member_id, record_id, by=by, role=role)
     ahora = (await session.execute(select(func.clock_timestamp()))).scalar_one()
     record.invalidated_at = ahora
@@ -425,6 +426,7 @@ async def invalidate_manual_record(
     record.invalidated_reason = "manual_error"
     record.invalidated_by = by
     await session.flush()
+    await derive.emit_invalidated(session, member_id, record.id)  # S10-D8: cierra el aviso
     objetivo = _objective_of(record)
     await derive.restore_after_manual(
         session, member_id, kind=objetivo.kind, target_id=objetivo.target_id

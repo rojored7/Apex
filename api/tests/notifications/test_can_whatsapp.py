@@ -207,19 +207,19 @@ async def test_una_pagina_llama_una_vez_a_whatsapp_ready_y_lee_la_configuracion_
     llamadas_ready: list[set[Any]] = []
     lecturas_config: list[Any] = []
     real_ready = members_service.whatsapp_ready
-    real_get = settings_service.get
+    real_channels = settings_service.channels  # S10-D88: la lectura de `channels` es la tolerante
 
     async def espia_ready(sesion: AsyncSession, ids: Any) -> Any:
         pedidos = set(ids)
         llamadas_ready.append(pedidos)
         return await real_ready(sesion, pedidos)
 
-    async def espia_get(sesion: AsyncSession, key: Any) -> Any:
-        lecturas_config.append(key)
-        return await real_get(sesion, key)
+    async def espia_get(sesion: AsyncSession) -> Any:
+        lecturas_config.append("channels")
+        return await real_channels(sesion)
 
     monkeypatch.setattr(members_service, "whatsapp_ready", espia_ready)
-    monkeypatch.setattr(settings_service, "get", espia_get)
+    monkeypatch.setattr(settings_service, "channels", espia_get)
 
     pagina = await service.list_(session, NotificationFilters(), PAGINA)
 

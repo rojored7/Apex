@@ -309,7 +309,10 @@ def test_los_privados_de_notifications_son_los_de_b7() -> None:
     `notifications` y solo ese módulo los importa; `service.py` es la fachada."""
     esperados = {"rules", "templates", "rules_crud", "generate", "queries", "whatsapp"}
     assert (
-        frozenset(esperados | {"sending", "sending_email", "sending_queries", "events"})
+        frozenset(
+            esperados
+            | {"sending", "sending_email", "sending_push", "records", "sending_queries", "events"}
+        )
         == (PRIVATE_HELPERS["notifications"])
     )
     for archivo in PRIVATE_HELPERS["notifications"]:

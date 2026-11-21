@@ -361,3 +361,37 @@ def test_expirations_no_define_handlers() -> None:
     assert {"recompute_statuses", "_recompute_member", "_apply_to_member"} <= funciones
     assert handlers(fuente) == []
     assert {f for f in funciones if f.startswith("on_")} == set()
+
+
+# S10-D8 (S10-D42): los handlers de `notifications` sobre los eventos de récord. Lista exacta, sin
+# candados (el emisor ya tiene `lock_member`; cerrar un aviso es un UPDATE por ORM sin
+# `with_for_update`) y suscritos al importar la fachada.
+
+RECORDS = Path(__file__).resolve().parents[2] / "src/app/modules/notifications/records.py"
+HANDLERS_DE_RECORD: frozenset[str] = frozenset(
+    {"on_personal_record_invalidated", "on_personal_record_set"}
+)
+
+
+def test_los_handlers_de_record_son_exactamente_dos() -> None:
+    assert handlers(RECORDS.read_text(encoding="utf-8")) == sorted(HANDLERS_DE_RECORD)
+
+
+def test_los_handlers_de_record_no_piden_candados() -> None:
+    fuente = RECORDS.read_text(encoding="utf-8")
+    assert violaciones(fuente) == []
+    assert "pg_advisory" not in fuente and "for update" not in fuente.lower()
+
+
+def test_notifications_suscribe_los_dos_handlers_de_record() -> None:
+    from app.core import events
+    from app.modules.athletes.events import PersonalRecordInvalidated, PersonalRecordSet
+    from app.modules.notifications import service  # noqa: F401  (el import suscribe)
+
+    def nombres(tipo: type) -> list[str]:
+        return [f"{h.__module__}.{h.__qualname__}" for h in events.subscribers_for(tipo)]
+
+    assert "app.modules.notifications.records.on_personal_record_set" in nombres(PersonalRecordSet)
+    assert "app.modules.notifications.records.on_personal_record_invalidated" in nombres(
+        PersonalRecordInvalidated
+    )

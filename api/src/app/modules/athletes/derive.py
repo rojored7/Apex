@@ -32,7 +32,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Final, Literal
+from typing import Final, Literal, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -44,7 +44,7 @@ from app.core.context import get_actor
 from app.core.db import DatabaseBusy, is_connection_error, translate_busy, violated_constraint
 from app.core.events import EventDepthExceeded
 from app.modules.athletes.alerts import safe_alert
-from app.modules.athletes.events import PersonalRecordSet
+from app.modules.athletes.events import PersonalRecordInvalidated, PersonalRecordSet
 from app.modules.athletes.models import PersonalRecord
 from app.modules.athletes.queries import current_benchmark, current_rm, result_ids_with_record
 from app.modules.athletes.rules import (
@@ -98,16 +98,17 @@ class _ManualSource:
     result_id: UUID | None = None
 
 
-_Source = WodResultValidated | WodResultVoided | _ManualSource
+_Source = WodResultValidated | WodResultVoided | WodResultSuperseded | _ManualSource
 
 
 def _skip(event: _Source, error: Exception) -> None:
     """Fallo blando (S9-D30): ids solo en el log; la alerta, sin ids y en su propio `try`."""
     datos = {"member_id": str(event.member_id), "error_type": type(error).__name__}
-    if event.result_id is None:  # la reposición tras invalidar un manual: no hay resultado
+    result_id = getattr(event, "result_id", None)
+    if result_id is None:  # la reposición tras invalidar un manual: no hay resultado
         logger.warning("athletes: reposición omitida", extra=datos)
     else:
-        datos["result_id"] = str(event.result_id)
+        datos["result_id"] = str(result_id)
         logger.warning("athletes: derivación omitida", extra=datos)
     safe_alert("athletes_derive_skipped", error_type=type(error).__name__)
 
@@ -164,46 +165,53 @@ def _possible(event: _Source, plan: _Plan, kind: RecordKind) -> bool:
         return False
 
 
-async def _insert(draft: RecordDraft, member_id: UUID, by: UUID, session: AsyncSession) -> None:
+async def _insert(
+    draft: RecordDraft, member_id: UUID, by: UUID, session: AsyncSession, *, restored: bool = False
+) -> PersonalRecordSet:
+    """Inserta el récord y DEVUELVE su evento sin emitirlo (S10-D8): lo emite quien llama DESPUÉS
+    de cerrar el savepoint del tramo, así un suscriptor roto no borra el récord."""
     record = _record_of(draft, member_id, by)
     session.add(record)
     await session.flush()
-    await events.emit(
-        PersonalRecordSet(
-            record_id=record.id,
-            member_id=member_id,
-            kind=draft.kind,
-            movement_id=draft.movement_id,
-            benchmark_id=draft.benchmark_id,
-            source="derived",
-            achieved_on=draft.achieved_on,
-        ),
-        session,
+    return PersonalRecordSet(
+        record_id=record.id,
+        member_id=member_id,
+        kind=draft.kind,
+        movement_id=draft.movement_id,
+        benchmark_id=draft.benchmark_id,
+        source="derived",
+        achieved_on=draft.achieved_on,
+        restored=restored,
     )
 
 
-async def _derive_rm(plan: _Plan, session: AsyncSession) -> None:
+async def _derive_rm(plan: _Plan, session: AsyncSession) -> PersonalRecordSet | None:
     mark, meta = plan.mark, plan.meta
     if meta.primary_movement_id is None:  # lo garantiza derive_rm; el tipo lo exige
-        return
+        return None
     current = await current_rm(session, mark.member_id, meta.primary_movement_id)
     draft = derive_rm(mark, meta, current)
-    if draft is not None:
-        await _insert(draft, mark.member_id, plan.by, session)
+    if draft is None:
+        return None
+    return await _insert(draft, mark.member_id, plan.by, session)
 
 
-async def _derive_benchmark(plan: _Plan, session: AsyncSession) -> None:
+async def _derive_benchmark(plan: _Plan, session: AsyncSession) -> PersonalRecordSet | None:
     mark, meta = plan.mark, plan.meta
     if meta.benchmark_id is None:  # lo garantiza derive_benchmark; el tipo lo exige
-        return
+        return None
     current = await current_benchmark(session, mark.member_id, meta.benchmark_id, meta.score_type)
     draft = derive_benchmark(mark, meta, current)
-    if draft is not None:
-        await _insert(draft, mark.member_id, plan.by, session)
+    if draft is None:
+        return None
+    return await _insert(draft, mark.member_id, plan.by, session)
 
 
 async def _guarded[T](
-    event: _Source, session: AsyncSession, work: Callable[[], Awaitable[T]]
+    event: _Source,
+    session: AsyncSession,
+    work: Callable[[], Awaitable[T]],
+    skip: Callable[[_Source, Exception], None] | None = None,
 ) -> T | None:
     """Corre `work` en SU savepoint (S9-D57, S9-D58): lo que sale de aquí es el valor o `None`
     si fue un no-op o un fallo blando. Se re-lanzan `DatabaseBusy`, `EventDepthExceeded` y todo
@@ -218,12 +226,46 @@ async def _guarded[T](
             raise
         if isinstance(error, IntegrityError) and violated_constraint(error) == UQ_RESULT_KIND:
             return None  # el evento llegó dos veces: no-op, sin alerta (US-181 CA6)
-        _skip(event, error)
+        (skip or _skip)(event, error)
     except Exception as error:
         if is_connection_error(error):  # un `OSError` de conexión pelado no es un `DBAPIError`
             raise
-        _skip(event, error)
+        (skip or _skip)(event, error)
     return None
+
+
+def _skip_event(source: _Source, error: Exception) -> None:
+    """Fallo blando de un suscriptor de los eventos de récord (S10-D8): el récord y el resultado
+    quedan; ids solo en el log y la alerta, sin ids y en su propio `try`."""
+    logger.warning(
+        "athletes: aviso de récord omitido",
+        extra={"member_id": str(source.member_id), "error_type": type(error).__name__},
+    )
+    safe_alert("athletes_event_skipped", error_type=type(error).__name__)
+
+
+async def _emit_after(
+    source: _Source,
+    session: AsyncSession,
+    evento: PersonalRecordSet | PersonalRecordInvalidated | None,
+) -> None:
+    """Emite el evento de récord FUERA del savepoint del tramo y en el suyo propio (S10-D8,
+    S10-D42): si un suscriptor falla, lo suyo se revierte y el récord queda. Misma clasificación
+    que `_guarded`: «ocupado», `EventDepthExceeded` y un fallo de conexión se re-lanzan; el resto
+    es fallo blando con alerta `athletes_event_skipped`."""
+    if evento is None:
+        return
+    await _guarded(source, session, lambda: events.emit(evento, session), _skip_event)
+
+
+async def emit_invalidated(session: AsyncSession, source_member_id: UUID, record_id: UUID) -> None:
+    """`PersonalRecordInvalidated` tras invalidar un récord (S10-D8): lo usa también la invalidación
+    manual de `records.py`. Fuera de todo savepoint del récord y con fallo blando."""
+    await _emit_after(
+        _ManualSource(source_member_id),
+        session,
+        PersonalRecordInvalidated(record_id=record_id, member_id=source_member_id),
+    )
 
 
 async def on_wod_result_validated(event: WodResultValidated, session: AsyncSession) -> None:
@@ -235,9 +277,13 @@ async def on_wod_result_validated(event: WodResultValidated, session: AsyncSessi
     if plan is None:
         return
     if _possible(event, plan, "rm"):
-        await _guarded(event, session, lambda: _derive_rm(plan, session))
+        await _emit_after(
+            event, session, await _guarded(event, session, lambda: _derive_rm(plan, session))
+        )
     if _possible(event, plan, "benchmark"):
-        await _guarded(event, session, lambda: _derive_benchmark(plan, session))
+        await _emit_after(
+            event, session, await _guarded(event, session, lambda: _derive_benchmark(plan, session))
+        )
     if plan.mark.supersedes_id is not None:  # S9-D10: la marca corrige a otra
         await _restore_superseded(event, session, plan.mark)
 
@@ -253,6 +299,13 @@ def _target_of(kind: str, movement_id: UUID | None, benchmark_id: UUID | None) -
     return None  # la forma de la tabla (CHECK) lo impide
 
 
+class _Touched(NamedTuple):
+    """Un récord invalidado: su objetivo y su id (el id viaja en `PersonalRecordInvalidated`)."""
+
+    objective: Objective
+    record_id: UUID
+
+
 async def _invalidate(
     session: AsyncSession,
     *,
@@ -260,7 +313,7 @@ async def _invalidate(
     result_id: UUID,
     reason: Literal["superseded", "voided"],
     by_result: UUID | None,
-) -> list[Objective]:
+) -> list[_Touched]:
     """Invalida por ORM (S9-D42) los récords `derived` VIVOS de ese resultado: lee las filas
     (`uq_personal_records_result_kind`), asigna `invalidated_at` y `updated_at` con el
     `clock_timestamp()` de la base (S9-D52: el reloj de la aplicación puede ir detrás del
@@ -292,8 +345,12 @@ async def _invalidate(
         fila.invalidated_by = actor
         fila.invalidated_by_result_id = by_result
     await session.flush()
-    tocados = (_target_of(f.kind, f.movement_id, f.benchmark_id) for f in filas)
-    return [t for t in tocados if t is not None]
+    salida: list[_Touched] = []
+    for f in filas:
+        objetivo = _target_of(f.kind, f.movement_id, f.benchmark_id)
+        if objetivo is not None:
+            salida.append(_Touched(objetivo, f.id))
+    return salida
 
 
 def _draft_from_mark(mark: ResultMark, target: Objective) -> RecordDraft:
@@ -351,7 +408,9 @@ async def _candidate_marks(
     return marcas, ref.score_type
 
 
-async def _restore(session: AsyncSession, member_id: UUID, target: Objective) -> None:
+async def _restore(
+    session: AsyncSession, member_id: UUID, target: Objective
+) -> PersonalRecordSet | None:
     """Repone UN récord derivado con la mejor marca SIN récord, si supera al vigente (S9-D11)."""
     marcas, score_type = await _candidate_marks(session, member_id, target)
     if len(marcas) > RESTORE_MAX_MARKS:
@@ -360,20 +419,23 @@ async def _restore(session: AsyncSession, member_id: UUID, target: Objective) ->
             "athletes: reposición con tope; corrija con derive-records",
             extra={"member_id": str(member_id)},
         )
-        return
+        return None
     con_record = await result_ids_with_record(
         session, member_id, target.kind, [m.result_id for m in marcas]
     )
     candidatas = [m for m in marcas if m.result_id not in con_record]
     if not candidatas:
-        return
+        return None
     if target.kind == "rm":
         vigente = await current_rm(session, member_id, target.target_id)
     else:
         vigente = await current_benchmark(session, member_id, target.target_id, score_type or "")
     mejor = best_candidate(candidatas, kind=target.kind, score_type=score_type, current=vigente)
-    if mejor is not None:
-        await _insert(_draft_from_mark(mejor, target), member_id, get_actor(), session)
+    if mejor is None:
+        return None
+    return await _insert(
+        _draft_from_mark(mejor, target), member_id, get_actor(), session, restored=True
+    )
 
 
 async def _restore_best(
@@ -390,7 +452,8 @@ async def _restore_best(
     y a lo sumo `RESTORE_MAX_MARKS + 1` marcas: si hay más de `RESTORE_MAX_MARKS`, alerta
     `athletes_restore_capped` con `marcas=N` (sin ids) y NO repone."""
     target = Objective(kind, target_id)
-    await _guarded(event, session, lambda: _restore(session, member_id, target))
+    repuesto = await _guarded(event, session, lambda: _restore(session, member_id, target))
+    await _emit_after(event, session, repuesto)
 
 
 async def _superseded_targets(session: AsyncSession, mark: ResultMark) -> list[Objective]:
@@ -440,13 +503,15 @@ async def on_wod_result_superseded(event: WodResultSuperseded, session: AsyncSes
     """`WodResultSuperseded`: `_invalidate(result_id=old_result_id, reason="superseded",
     by_result=new_result_id)` (que hace `flush`); falla cerrado. No repone: lo hace
     `on_wod_result_validated` del nuevo al final, cuando tiene `supersedes_id` (S9-D10, S9-D11)."""
-    await _invalidate(
+    tocados = await _invalidate(
         session,
         member_id=event.member_id,
         result_id=event.old_result_id,
         reason="superseded",
         by_result=event.new_result_id,
     )
+    for tocado in tocados:
+        await emit_invalidated(session, event.member_id, tocado.record_id)
 
 
 async def on_wod_result_voided(event: WodResultVoided, session: AsyncSession) -> None:
@@ -459,13 +524,15 @@ async def on_wod_result_voided(event: WodResultVoided, session: AsyncSession) ->
         reason="voided",
         by_result=None,
     )
-    for objetivo in tocados:
+    for tocado in tocados:
+        await emit_invalidated(session, event.member_id, tocado.record_id)
+    for tocado in tocados:
         await _restore_best(
             event,
             session,
             member_id=event.member_id,
-            kind=objetivo.kind,
-            target_id=objetivo.target_id,
+            kind=tocado.objective.kind,
+            target_id=tocado.objective.target_id,
         )
 
 

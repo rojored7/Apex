@@ -621,3 +621,32 @@ def push_send_gate(
         return horario
 
     return puerta
+
+
+_channels_interval_alerted: list[bool] = [False]
+
+
+async def channels(session: AsyncSession) -> ChannelsSettings:
+    """`channels` para los consumidores de avisos (S10-D88): como `get`, pero un
+    `push.send_interval_s` fuera de cota (edición directa en la base) vale 300 igual que en la
+    puerta del push, con UNA alerta `push_interval_invalid` hasta que vuelva a leerse uno válido.
+    Cualquier otro error de validación sigue siendo estricto."""
+    fila = await _row(session, SectionKey.channels)
+    valor = copy.deepcopy(defaults_for(SectionKey.channels) if fila is None else dict(fila.value))
+    _, invalido = _read_push(valor)
+    if invalido:
+        previo = valor.get("push")
+        valor["push"] = {
+            **(previo if isinstance(previo, Mapping) else {}),
+            "send_interval_s": PUSH_INTERVAL_DEFAULT,
+        }
+        if not _channels_interval_alerted[0]:
+            logger.warning("settings: intervalo del push fuera de cota, se usa el de defecto")
+            try:
+                alert(PUSH_INTERVAL_INVALID_ALERT)
+            except Exception as error:  # un sink caído nunca rompe la lectura
+                logger.warning(
+                    "settings: alerta omitida", extra={"error_type": type(error).__name__}
+                )
+    _channels_interval_alerted[0] = invalido
+    return ChannelsSettings.model_validate(valor)

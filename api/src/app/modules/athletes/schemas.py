@@ -9,6 +9,7 @@ llaman sin HTTP) y salen como 422 con `field`. `MetricOut` nunca trae un valor: 
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -247,3 +248,22 @@ class OwnMetric(BaseModel):
     body_fat_pct: int | None
     notes: str | None
     recorded_by: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class RecordNotice:
+    """Lo que `notifications` lee de un récord vivo para armar el texto del push (S10-D8,
+    S10-D42): el nombre del movimiento o del benchmark y la marca, nunca datos del socio. No es un
+    esquema HTTP: lo entrega `athletes.service.record_notice`."""
+
+    member_id: UUID
+    kind: Literal["rm", "benchmark"]
+    name: str
+    score_type: str | None
+    value_g: int | None
+    level: str | None
+    seconds: int | None
+    rounds: int | None
+    reps: int | None
+    load_g: int | None
+    capped: bool

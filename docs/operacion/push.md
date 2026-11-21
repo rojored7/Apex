@@ -53,3 +53,12 @@ Cambiar el par invalida **todas** las suscripciones (el navegador las ata a la p
 ## 7. Migración `0052`
 
 `0052_notifications_record_target` deja `membership_id` nulo en los avisos, agrega `record_id` (aviso de récord), reemplaza la restricción única por dos índices únicos parciales, exige exactamente uno de los dos destinos y admite `push` en el canal. **No se puede bajar** con avisos de récord o con canal `push` (se perderían): restaure el volcado previo a la migración en lugar de bajar (los avisos son auditados y no se borran a mano).
+
+## 8. Aviso de récord nuevo (S10-D8)
+
+`seed-notifications` crea la plantilla «Récord nuevo» y la regla activa del disparador `personal_record_set` (canal `push`, desfase 0). Cuando un récord queda vigente (por validar un resultado o por un alta manual del coach) se crea **un** aviso `push` en la misma transacción; el worker lo envía en su siguiente tic. La reposición del mejor anterior (tras anular o corregir un resultado) **no** avisa.
+
+- El aviso nace `skipped` si `channels.push` está apagado (`canal_no_configurado`), si el socio no autorizó sus datos (`sin_consentimiento`), no tiene suscripción (`sin_suscripcion`) o apagó el canal (`canal_desactivado_socio`).
+- Si el récord se invalida (corrección, anulación o error manual) antes del envío, el aviso `pending` o `failed` pasa a `skipped` con `record_invalidado`. Uno ya `sent` no se toca.
+- Un fallo al crear el aviso nunca revierte el récord ni la validación: queda un registro con los ids y la alerta `notifications_record_skipped` (solo el tipo del error). Un fallo de un suscriptor de los eventos de récord deja la alerta `athletes_event_skipped`.
+- El texto («85 kg», «11:42 RX») se arma al crear el aviso; el evento y el worker nunca ven el valor.

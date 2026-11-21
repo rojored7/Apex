@@ -102,8 +102,8 @@ async def test_la_primera_corrida_siembra_dos_plantillas_y_cinco_reglas(
         monkeypatch=monkeypatch,
     )
     assert resultado.exit_code == 0, resultado.output
-    assert _numeros(resultado.output) == [2, 5], resultado.output
-    assert await _conteos(fabrica) == (2, len(DEFAULT_RULES))
+    assert _numeros(resultado.output) == [3, 6], resultado.output
+    assert await _conteos(fabrica) == (3, len(DEFAULT_RULES) + 1)
 
 
 async def test_la_segunda_corrida_no_cambia_nada_ni_audita(
@@ -116,7 +116,7 @@ async def test_la_segunda_corrida_no_cambia_nada_ni_audita(
     segunda = correr(app, args, "dev", base=settings_prueba, monkeypatch=monkeypatch)
     assert segunda.exit_code == 0, segunda.output
     assert _numeros(segunda.output) == [0, 0], segunda.output
-    assert await _conteos(fabrica) == (2, 5)
+    assert await _conteos(fabrica) == (3, 6)
     assert await _auditoria(fabrica) == auditoria
 
 
@@ -133,7 +133,7 @@ async def test_as_atribuye_las_filas_y_la_auditoria_a_esa_persona(
     )
     assert await _autores(fabrica) == {admin.id}
     auditoria = await _auditoria(fabrica)
-    assert len(auditoria) == 7 and {a for _, a, _ in auditoria} == {"insert"}
+    assert len(auditoria) == 9 and {a for _, a, _ in auditoria} == {"insert"}
     assert {u for _, _, u in auditoria} == {admin.id}
 
 
@@ -195,11 +195,11 @@ async def test_seed_tambien_siembra_plantillas_y_reglas(
     try:
         resultado = _runner.invoke(app, ["seed"])
         assert resultado.exit_code == 0, resultado.output
-        assert await _conteos(fabrica) == (2, 5)
+        assert await _conteos(fabrica) == (3, 6)
         assert await _autores(fabrica) == {SYSTEM_USER_ID}
         segundo = _runner.invoke(app, ["seed"])
         assert segundo.exit_code == 0, segundo.output
-        assert await _conteos(fabrica) == (2, 5)
+        assert await _conteos(fabrica) == (3, 6)
     finally:
         async with engine.begin() as conexion:
             for sql in (

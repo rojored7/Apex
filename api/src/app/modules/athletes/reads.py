@@ -42,6 +42,7 @@ from app.modules.athletes.schemas import (
     AttemptOut,
     BenchmarkRowOut,
     BenchmarkSeriesOut,
+    RecordNotice,
     RmOut,
     ScoreOut,
     SummaryRecordOut,
@@ -427,4 +428,47 @@ async def summary(session: AsyncSession, member_id: UUID) -> AthleteSummaryOut:
         benchmarks_with_attempts=len({m.benchmark_id for m in marcas if m.benchmark_id}),
         recent_records=salida,
         truncated=truncado,
+    )
+
+
+async def record_notice(session: AsyncSession, record_id: UUID) -> RecordNotice | None:
+    """El récord VIVO como dato plano para el texto del push (S10-D8, S10-D42; US-195): tipo,
+    nombre del movimiento o benchmark, marca y tipo de marca. `None` si no existe o ya está
+    invalidado (nadie avisa de un récord que dejó de valer). A lo sumo dos consultas, sin candados
+    y sin descifrar nada; nunca devuelve ni el nombre ni los datos del socio."""
+    fila = await session.scalar(
+        select(PersonalRecord).where(
+            PersonalRecord.id == record_id, PersonalRecord.invalidated_at.is_(None)
+        )
+    )
+    if fila is None or fila.kind not in ("rm", "benchmark"):
+        return None
+    score_type: str | None = None
+    if fila.kind == "rm" and fila.movement_id is not None:
+        movimiento = (await wods_service.movement_refs(session, {fila.movement_id})).get(
+            fila.movement_id
+        )
+        nombre = movimiento.name if movimiento else None
+    elif fila.benchmark_id is not None:
+        benchmark = (await wods_service.benchmark_refs(session, {fila.benchmark_id})).get(
+            fila.benchmark_id
+        )
+        nombre = benchmark.name if benchmark else None
+        score_type = benchmark.score_type if benchmark else None
+    else:
+        nombre = None
+    if nombre is None:
+        return None
+    return RecordNotice(
+        member_id=fila.member_id,
+        kind="rm" if fila.kind == "rm" else "benchmark",
+        name=nombre,
+        score_type=score_type,
+        value_g=fila.value_g,
+        level=fila.level,
+        seconds=fila.seconds,
+        rounds=fila.rounds,
+        reps=fila.reps,
+        load_g=fila.load_g,
+        capped=fila.capped,
     )

@@ -3984,3 +3984,9 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - **La segunda consulta de `set_channels` aunque push no cambie.** Va por el índice parcial `ix_push_subscriptions_member_live`, y la respuesta necesita `has_push` siempre.
 - **El personal puede guardar `push = true` para un socio sin suscripción.** No rige sin una suscripción viva (`has_push_target` en `effective_channels`): no se genera ningún envío. Queda documentado en `members/channels.py`.
 - `ConsentRequired` pasa a 409 según S10-D37. El front ya acepta `has_push` y `push` en `channelsOutSchema`.
+
+**S10-D87 · Revisión de D5 (2026-11-21).**
+- HIGH corregido: carrera entre crear una regla y editar su plantilla. `FOR SHARE` sobre la plantilla, con una prueba de concurrencia que falla sin el candado.
+- MEDIUM reclasificado como LOW. Una plantilla sin ninguna regla admite la unión de las variables de todos los disparadores, así que el error de una variable de récord en una plantilla de vencimiento aparece al asociarla a una regla, no antes. La validación por regla sí ocurre siempre.
+- Ventana entre `0051` y `0052`: una regla `push` se puede crear y no dispara hasta D6, porque `GENERABLE_CHANNELS` la filtra. D6 retira esa guarda, y una prueba lo exige.
+- Desviación del ciclo: en D5 las pruebas del front se escribieron junto con el código, sin medir el rojo. El rojo del backend sí se midió. Desde aquí, los slices del front miden su rojo.

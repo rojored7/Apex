@@ -4020,3 +4020,22 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
   - HPKE con ML-KEM no está en el RFC 9180.
 - **Pendiente con dueño K2 (MEDIUM).** La envoltura clásica de la semilla `kem` se ata a su fila, con el AAD o la referencia de su `id`.
 - **Pendiente con dueño K1.** Agregar `kem.py` a la lista de `core/crypto` de `CLAUDE.md`.
+
+**S10-D92 · K2: fila `kem` y envoltura `apxk1` (2026-11-21, `937e0ce`).**
+- Migración `0056`:
+  - propósito `kem`, CHECK de forma (L-10), CHECK `kem_public` y FK `wrap_key_id`;
+  - trigger `crypto_keys_check_wrap_ref`, que impide retirar una `kem` con DEK vivas;
+  - ADR-002, sección «1 ter».
+- La semilla no vive en el keyring: M-11.
+- El sellado usa la pública derivada de la semilla: H-1.
+- La semilla clásica va atada a su fila: S10-D91, cerrado.
+- **Desviación.** La `0056` se corrigió (el `FOR SHARE` del trigger) después de aplicarla en `apex-db-1`. Se aceptó porque:
+  - es una migración de esta rama, nunca publicada en ninguna versión;
+  - la base no tenía filas `kem`;
+  - se hizo `downgrade -1` y `upgrade head` para que la base de desarrollo tenga el cuerpo final.
+  La regla de no editar una migración aplicada sigue rigiendo para todo lo publicado (`0044` y anteriores).
+- **LOW aceptados.**
+  - La pública de la columna no se compara con la derivada: el sellado ya usa la derivada (H-1).
+  - `init-keys` responde «ya existe» sin abrir la semilla.
+  - Abrir la semilla no deja fila `unwrap`.
+  - Base de datos: READ COMMITTED, sin índice en `wrap_key_id` (pocas filas).

@@ -94,7 +94,7 @@ def _llave(
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "
         "provider, version, state, wrapped_material, public_key) VALUES "
         f"('{id_ or uuid4()}', '{SYSTEM}', '{purpose}', '{clase}', '{algoritmo}', 'local', "
-        f"{version}, '{estado}', '\\x01', {publica})"
+        f"{version}, '{estado}', '\\x6170787731', {publica})"
     )
 
 

@@ -2,7 +2,7 @@
 
 Parte pura (sin base): `WrappedDek` lleva `wrap_algorithm` (por omisión `A256GCMKW`, así que las
 construcciones de cuatro campos de hoy no cambian) y `wrap_key_id`; `verify_wrapped` abre solo las
-`A256GCMKW` con la KEK local y lanza `unsupported` ante una `ML-KEM-768` hasta K2.
+`A256GCMKW` con la KEK local; una `ML-KEM-768` se prueba por su cadena (K2, ver `test_kek_backup`).
 """
 
 from __future__ import annotations
@@ -10,9 +10,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import pytest
-
-from app.core.crypto.errors import CryptoError
 from app.core.crypto.kek_backup import WrappedDek, verify_wrapped
 from app.core.crypto.local_provider import LocalFileProvider
 
@@ -40,7 +37,10 @@ async def test_verify_wrapped_con_a256gcmkw_explicito_es_igual_que_por_omision(
     assert resultado.total == 2 and resultado.failed_key_ids == ()
 
 
-def test_verify_wrapped_con_una_fila_ml_kem_es_unsupported_hasta_k2(kek_tmp: Path) -> None:
+def test_verify_wrapped_con_una_fila_ml_kem_sin_su_kem_la_cuenta_como_fallida(
+    kek_tmp: Path,
+) -> None:
+    """S10-K2: ya no es `unsupported`; una `apxk1` cuya `kem` no está entre las filas no se abre."""
     fila = WrappedDek(
         "00000000-0000-0000-0000-000000000003",
         1,
@@ -50,10 +50,9 @@ def test_verify_wrapped_con_una_fila_ml_kem_es_unsupported_hasta_k2(kek_tmp: Pat
         "00000000-0000-0000-0000-0000000000aa",
     )
     kek = bytearray(kek_tmp.read_bytes())
-    with pytest.raises(CryptoError) as error:
-        verify_wrapped(kek, [fila])
-    assert error.value.code == "unsupported"
-    assert bytes(kek) == bytes(len(kek))  # la KEK queda en ceros aunque falle
+    resultado = verify_wrapped(kek, [fila])
+    assert resultado.total == 1 and resultado.failed_key_ids == (fila.key_id,)
+    assert bytes(kek) == bytes(len(kek))  # la KEK queda en ceros
 
 
 def _kek(ruta: Path) -> bytearray:

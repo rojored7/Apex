@@ -220,7 +220,8 @@ def _insertar_crypto_key(url: str) -> UUID:
         url,
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "
         "provider, version, state, wrapped_material) "
-        "VALUES ($1, $2, 'encrypt', 'prueba.cero_cat', 'A256GCM', 'local', 1, 'active', '\\x00')",
+        "VALUES ($1, $2, 'encrypt', 'prueba.cero_cat', 'A256GCM', 'local', 1, 'active', "
+        "'\\x6170787731')",
         fila,
         SYSTEM_USER_ID,
     )

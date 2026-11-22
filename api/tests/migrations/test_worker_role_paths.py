@@ -396,7 +396,7 @@ def test_apex_worker_firma_respaldos_sin_modificarlos_y_el_api_no_los_ve(
         apex_roles,
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
         f"provider, version, state, wrapped_material) VALUES ('{llave}', '{SYSTEM}', 'encrypt', "
-        "'test.g_dos_worker', 'A256GCM', 'local', 1, 'active', '\\x00')",
+        "'test.g_dos_worker', 'A256GCM', 'local', 1, 'active', '\\x6170787731')",
     )
 
     async def trabajo(fabrica: async_sessionmaker[AsyncSession]) -> int:

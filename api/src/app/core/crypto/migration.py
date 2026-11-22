@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import current_clock
 from app.core.context import actor_scope, batch_scope
 from app.core.crypto import oplog
-from app.core.crypto.envelope import ClassicEnvelope, Envelope, Sealed
+from app.core.crypto.envelope import CLASSIC_ALGORITHM, ClassicEnvelope, Envelope, Sealed
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.models import WRAPPED_PURPOSES, CryptoJob, CryptoKey
 from app.core.crypto.openbao_wire import parse_version
@@ -308,6 +308,16 @@ def _codigo(error: BaseException) -> str | None:
 # Migración y verificación ----------------------------------------------------------------------
 
 
+async def _sin_envolturas_kem(session_factory: SessionFactory) -> None:
+    """Mover la `kem` sin re-encapsular sus DEK dejaría `provider` incoherente (K4 lo hace)."""
+    consulta = (
+        select(func.count()).select_from(CryptoKey).where(CryptoKey.wrap_algorithm == "ML-KEM-768")
+    )
+    async with session_factory() as session:
+        if int(await session.scalar(consulta) or 0) > 0:
+            raise CryptoError("unsupported", "hay DEK ML-KEM-768: migrate-provider las mueve en K4")
+
+
 async def migrate_provider(
     session_factory: SessionFactory,
     *,
@@ -317,13 +327,15 @@ async def migrate_provider(
     actor: UUID,
     dry_run: bool = False,
 ) -> MigrationResult:
+    await _sin_envolturas_kem(session_factory)
     plan = plan_provider_migration(await listar_filas(session_factory), from_)
     if dry_run or not plan:
         return MigrationResult(len(plan), 0, 0)
     reenvoltura = Reenvoltura(
         lambda _fila: ClassicEnvelope(resolver(from_)),
         lambda _fila: ClassicEnvelope(resolver(to)),
-        lambda fila: fila.provider == from_,
+        # Las `apxk1` (ML-KEM-768) no son una envoltura clásica: las mueve K4, no este recorrido.
+        lambda fila: fila.provider == from_ and fila.wrap_algorithm in CLASSIC_ALGORITHM.values(),
     )
     job = await abrir_job(session_factory, "migrate_provider", len(plan), actor)
     return await recorrer_llaves(session_factory, job, plan, reenvoltura, actor=actor)

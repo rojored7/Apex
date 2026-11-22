@@ -435,7 +435,7 @@ export type VerifyStartedView = z.infer<typeof verifyStartedSchema>;
 // como material de llave, `wrapped_material`, una referencia `vault:` o el texto `error` de un trabajo, hace
 // la respuesta inválida y nunca llega al estado ni a la caché. El id de usuario tiene forma de UUID sin
 // exigir versión: el técnico del sistema (00000000-…-0001) no es un UUID RFC.
-export const KEY_PURPOSES = ["encrypt", "index", "sign"] as const;
+export const KEY_PURPOSES = ["encrypt", "index", "sign", "kem"] as const;
 export const KEY_STATES = ["active", "decrypt_only", "retired"] as const;
 export const KEY_PROVIDERS = ["local", "openbao"] as const;
 export const WRAP_ALGORITHMS = ["A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference"] as const;

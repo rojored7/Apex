@@ -15,13 +15,16 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.crypto.local_provider import LocalFileProvider
 from app.main import create_app
 from tests.conftest import Cabeceras, CrearUsuario
 from tests.crypto._bitacora import JOBS_URL, OPS_URL, sembrar_jobs, sembrar_ops
 from tests.crypto.conftest import KEYS_URL, llaves_mixtas
 
-CLAVES_PROHIBIDAS = frozenset({"wrapped_material", "key_ref", "material", "reference"})
-PREFIJOS_PROHIBIDOS = ("vault:", "apxw1", "local:", "apex-sign-audit")
+CLAVES_PROHIBIDAS = frozenset(
+    {"wrapped_material", "key_ref", "material", "reference", "public_key", "wrap_key_id", "seed"}
+)
+PREFIJOS_PROHIBIDOS = ("vault:", "apxw1", "apxk1", "local:", "apex-sign-audit")
 SCHEMA_REF = "#/components/schemas/"
 
 
@@ -149,3 +152,35 @@ async def test_respuestas_reales_de_ops_y_jobs_no_traen_claves_ni_valores_de_mat
         assert r.json()["items"], ruta
         assert problemas_en_json(r.json()) == [], ruta
         assert "SECRETO" not in r.text and "vault:" not in r.text, ruta
+
+
+async def test_la_fila_kem_aparece_en_el_inventario_sin_publica_ni_semilla(
+    app_http: AsyncClient,
+    session: AsyncSession,
+    bus_listo: object,
+    proveedor_local: LocalFileProvider,
+    usuario_real: CrearUsuario,
+    cabeceras: Cabeceras,
+) -> None:
+    """S10-K2 (M-11): la `kem` se lista (propósito `kem`, `ML-KEM-768`), pero ni su pública
+    ni su `wrap_key_id` ni la semilla envuelta salen en la respuesta."""
+    from tests.crypto._kem import crear_dek_kem, crear_kem
+
+    fila_kem, semilla = await crear_kem(session, proveedor_local)
+    await crear_dek_kem(
+        session, fila_kem, semilla, data_class="member.document", version=9, state="decrypt_only"
+    )
+    admin = await usuario_real("admin")
+
+    r = await app_http.get(KEYS_URL, headers=cabeceras(admin))
+
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    kems = [i for i in cuerpo["items"] if i["purpose"] == "kem"]
+    assert [(i["data_class"], i["algorithm"]) for i in kems] == [("key.wrap", "ML-KEM-768")]
+    assert any(i["wrap_algorithm"] == "ML-KEM-768" for i in cuerpo["items"])
+    assert problemas_en_json(cuerpo) == []
+    assert fila_kem.public_key not in r.text and str(fila_kem.id) not in {
+        str(i.get("wrap_key_id")) for i in cuerpo["items"]
+    }
+    assert "public_key" not in r.text and "wrap_key_id" not in r.text

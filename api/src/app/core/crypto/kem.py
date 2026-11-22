@@ -37,6 +37,8 @@ AUTH_INFO: Final = b"apx-dek-wrap-auth-v1"
 
 
 _FALLO: Final = "la envoltura no se pudo abrir"
+UNWRAP_MESSAGE: Final = _FALLO
+"""El mensaje único de todo fallo de apertura (lo reutiliza `envelope.KemWrapRejected`)."""
 
 
 def _fallo() -> CryptoError:

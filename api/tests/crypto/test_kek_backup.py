@@ -201,3 +201,98 @@ async def test_load_wrapped_solo_trae_las_filas_local(migracion_lista: Entorno) 
 
     async with e.fabrica() as sesion:
         assert await load_wrapped(sesion) == []
+
+
+def _kek_copia(ruta: Path) -> bytearray:
+    return bytearray(ruta.read_bytes())
+
+
+# S10-K2: la prueba de la KEK recorre la cadena `kem` -> DEK `apxk1` -----------------------------
+
+
+async def _cadena_kem(kek_tmp: Path, tmp_path: Path) -> list[WrappedDek]:
+    """Una `kem` local (semilla atada a su id) y dos DEK `apxk1`: una buena y una plantada."""
+    from uuid import uuid4
+
+    from app.core.crypto import kem
+    from app.core.crypto.envelope import seal_kem_seed
+
+    semilla_firma = tmp_path / "keys" / "sign2.key"
+    semilla_firma.write_bytes(os.urandom(32))
+    semilla_firma.chmod(0o600)
+    proveedor = LocalFileProvider(kek_tmp, semilla_firma)
+    semilla, kem_id = kem.new_seed(), uuid4()
+    sellada = await seal_kem_seed(proveedor, semilla, kem_id)
+    filas = [WrappedDek(str(kem_id), 1, "active", sellada.material, "A256GCMKW", None, "kem")]
+    for n, sembrada in enumerate((semilla, kem.new_seed())):  # la segunda la selló un atacante
+        key_id = uuid4()
+        material = kem.kem_seal(sembrada, os.urandom(32), key_id, kem_id)
+        filas.append(
+            WrappedDek(str(key_id), n + 1, "active", material, "ML-KEM-768", str(kem_id), "encrypt")
+        )
+    return filas
+
+
+async def test_verify_wrapped_abre_la_kem_con_la_kek_y_las_dek_apxk1_con_su_semilla(
+    kek_tmp: Path, tmp_path: Path
+) -> None:
+    filas = await _cadena_kem(kek_tmp, tmp_path)
+
+    resultado = verify_wrapped(_kek_copia(kek_tmp), filas[:2])
+
+    assert resultado == VerifyKekResult(total=2, failed_key_ids=())
+
+
+async def test_verify_wrapped_marca_la_dek_plantada_y_solo_esa(
+    kek_tmp: Path, tmp_path: Path
+) -> None:
+    filas = await _cadena_kem(kek_tmp, tmp_path)
+
+    resultado = verify_wrapped(_kek_copia(kek_tmp), filas)
+
+    assert resultado.total == 3 and resultado.failed_key_ids == (filas[2].key_id,)
+    assert resultado.ok is False
+
+
+async def test_verify_wrapped_con_otra_kek_falla_la_kem_y_las_dek_que_cuelgan_de_ella(
+    kek_tmp: Path, tmp_path: Path
+) -> None:
+    filas = await _cadena_kem(kek_tmp, tmp_path)
+
+    resultado = verify_wrapped(bytearray(os.urandom(32)), filas[:2])
+
+    assert sorted(resultado.failed_key_ids) == sorted(f.key_id for f in filas[:2])
+
+
+async def test_verify_wrapped_no_acepta_la_semilla_de_una_kem_copiada_a_otro_id(
+    kek_tmp: Path, tmp_path: Path
+) -> None:
+    from uuid import uuid4
+
+    filas = await _cadena_kem(kek_tmp, tmp_path)
+    copiada = WrappedDek(
+        str(uuid4()), 2, "decrypt_only", filas[0].wrapped_material, "A256GCMKW", None, "kem"
+    )
+
+    resultado = verify_wrapped(_kek_copia(kek_tmp), [copiada])
+
+    assert resultado.failed_key_ids == (copiada.key_id,)
+
+
+async def test_load_wrapped_incluye_la_fila_kem_local_y_sus_dek(
+    session: AsyncSession, proveedor_local: LocalFileProvider
+) -> None:
+    from tests.crypto._kem import crear_dek_kem, crear_kem
+
+    fila_kem, semilla = await crear_kem(session, proveedor_local)
+    fila, _ = await crear_dek_kem(
+        session, fila_kem, semilla, data_class="member.document", version=9
+    )
+
+    cargadas = {f.key_id: f for f in await load_wrapped(session)}
+
+    assert cargadas[str(fila_kem.id)].purpose == "kem"
+    assert cargadas[str(fila_kem.id)].wrap_algorithm == "A256GCMKW"
+    assert cargadas[str(fila.id)].wrap_algorithm == "ML-KEM-768"
+    assert cargadas[str(fila.id)].wrap_key_id == str(fila_kem.id)
+    assert "wrapped_material" not in repr(cargadas[str(fila.id)])

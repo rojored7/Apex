@@ -2,7 +2,12 @@
 // estado del custodio). Un valor que el front no conoce se muestra tal cual, nunca se inventa.
 import type { CryptoJobView, CryptoKeyView, CryptoVerb, JobKind, KeyProvider, KeyPurpose, ProviderState } from "./schemas";
 
-export const PURPOSE_LABELS: Readonly<Record<KeyPurpose, string>> = { encrypt: "Cifrado", index: "Índice ciego", sign: "Firma" };
+export const PURPOSE_LABELS: Readonly<Record<KeyPurpose, string>> = {
+  encrypt: "Cifrado",
+  index: "Índice ciego",
+  sign: "Firma",
+  kem: "Envoltura ML-KEM",
+};
 
 export const PROVIDER_LABELS: Readonly<Record<KeyProvider, string>> = { local: "Local", openbao: "OpenBao" };
 
@@ -42,7 +47,7 @@ export function providerNames(names: readonly string[]): string {
   return labels.length === 1 ? last : `${labels.slice(0, -1).join(", ")} y ${last}`;
 }
 
-/** «Rotar» solo en una llave activa de cifrado: ni índice ni firma (409 `purpose_not_rotatable`), ni una vieja. */
+/** «Rotar» solo en una llave activa de cifrado: ni índice ni firma ni la `kem` (no rota en v1.0) (409 `purpose_not_rotatable`), ni una vieja. */
 export function canRotate(key: Pick<CryptoKeyView, "state" | "purpose">): boolean {
   return key.state === "active" && key.purpose === "encrypt";
 }

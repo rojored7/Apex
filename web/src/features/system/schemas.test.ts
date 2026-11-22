@@ -240,3 +240,32 @@ describe("cryptoKeySchema · wrap_algorithm (S10-K1, S10-D49)", () => {
     expect(cryptoKeySchema.safeParse(sin).success).toBe(false);
   });
 });
+
+describe("cryptoKeySchema · propósito kem (S10-K2, S10-D50)", () => {
+  const KEM = {
+    id: "22222222-2222-4222-8222-222222222222",
+    purpose: "kem",
+    data_class: "key.wrap",
+    algorithm: "ML-KEM-768",
+    version: 1,
+    state: "active",
+    provider: "local",
+    wrap_algorithm: "A256GCMKW",
+    created_at: "2026-03-02T15:00:00Z",
+    rotated_at: null,
+    age_days: 1,
+    records_count: 0,
+  };
+
+  it("acepta la fila kem del inventario y rotula el propósito", async () => {
+    expect(cryptoKeySchema.safeParse(KEM).success).toBe(true);
+    const { PURPOSE_LABELS, canRotate } = await import("./cryptoLabels");
+    expect(PURPOSE_LABELS.kem).toBe("Envoltura ML-KEM");
+    expect(canRotate(KEM as Parameters<typeof canRotate>[0])).toBe(false);
+  });
+
+  it("rechaza un propósito desconocido y un campo de más (público, material)", () => {
+    expect(cryptoKeySchema.safeParse({ ...KEM, purpose: "otra" }).success).toBe(false);
+    expect(cryptoKeySchema.safeParse({ ...KEM, public_key: "AAAA" }).success).toBe(false);
+  });
+});

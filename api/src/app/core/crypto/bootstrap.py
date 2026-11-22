@@ -26,7 +26,7 @@ from app.core.crypto import oplog
 from app.core.crypto.envelope import envelope_for_new
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.keyring import Keyring, configure_keyring
-from app.core.crypto.models import CryptoKey
+from app.core.crypto.models import DEK_PURPOSES, CryptoKey
 from app.core.crypto.provider import KeyProvider, ProviderResolver
 from app.core.crypto.registry import encrypting_specs, indexing_specs
 
@@ -98,13 +98,13 @@ async def ensure_keys(
     keyring = Keyring()
     await keyring.load_all(session, resolver)
     hay_envueltas = await session.scalar(
-        select(func.count()).select_from(CryptoKey).where(CryptoKey.purpose != "sign")
+        select(func.count()).select_from(CryptoKey).where(CryptoKey.purpose.in_(DEK_PURPOSES))
     )
     if hay_envueltas and not any(k.purpose == "encrypt" for k in keyring.keys()):
         # L5 (S5-D200): hay llaves envueltas con la KEK (`encrypt` o `index`) y ninguna DEK de
         # cifrado abrió; crear otras sería envolver con una KEK que no es la de los datos. Las
         # filas `sign` no cuentan: guardan una referencia al proveedor (S6-A1), no material
-        # envuelto.
+        # envuelto; tampoco la `kem`, que guarda una semilla y no una DEK de cifrado (S10-K2).
         raise CryptoError("unwrap_failed", "ninguna DEK de cifrado existente se pudo abrir")
     if await _create_missing(session, provider):
         await keyring.load_all(session, resolver)

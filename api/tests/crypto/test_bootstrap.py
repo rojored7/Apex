@@ -170,3 +170,19 @@ async def test_una_base_con_solo_filas_sign_no_bloquea_la_creacion(
     with actor_scope(SYSTEM_USER_ID):
         keyring = await ensure_keys(sin_llaves, proveedor_local, lambda _n: proveedor_local)
     assert sorted(k.data_class for k in keyring.keys() if k.purpose == "encrypt") == CIFRADO
+
+
+async def test_una_base_con_solo_la_fila_kem_igual_crea_las_dek_de_cifrado(
+    sin_llaves: AsyncSession, proveedor_local: LocalFileProvider
+) -> None:
+    """S10-K2: `init-keys --data-class key.wrap` puede correr antes del primer arranque del api. La
+    `kem` guarda una semilla, no una DEK de cifrado: no cuenta como «hay llaves envueltas»."""
+    from tests.crypto._kem import crear_kem
+
+    fila_kem, _ = await crear_kem(sin_llaves, proveedor_local)
+
+    with actor_scope(SYSTEM_USER_ID):
+        keyring = await ensure_keys(sin_llaves, proveedor_local, lambda _n: proveedor_local)
+
+    assert keyring.active_for("encrypt", "member.document").purpose == "encrypt"
+    assert [r.id for r in keyring.kem_refs()] == [fila_kem.id]

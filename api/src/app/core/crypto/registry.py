@@ -27,6 +27,8 @@ class DataClassSpec:
     sign: bool
     value_type: ValueType
     columns: tuple[str, ...]
+    kem: bool = False
+    """Clase de la fila `kem` (ML-KEM-768, S10-D50): sin cifrado, índice ni firma."""
 
 
 _V01: tuple[DataClassSpec, ...] = (
@@ -49,6 +51,8 @@ _V01: tuple[DataClassSpec, ...] = (
     # S10-G1 (S10-D55): firma de los manifiestos de respaldo, ML-DSA-65 por omisión; su fila `sign`
     # la crea `init-keys --data-class backup.signature` (sin cifrado, índice ni columnas).
     DataClassSpec("backup.signature", False, None, True, "str", ()),
+    # S10-K2 (S10-D50): clase de la fila `kem`; la crea `init-keys --data-class key.wrap`.
+    DataClassSpec("key.wrap", False, None, False, "str", (), kem=True),
     # S6-D25: cifrado de los adjuntos sensibles; el blob textual se guarda en el objeto del
     # almacenamiento (no hay columna), por eso `columns=()`; sin índice ciego y sin firma.
     DataClassSpec("attachment.sensitive", True, None, False, "str", ()),

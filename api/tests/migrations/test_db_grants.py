@@ -579,7 +579,7 @@ def _crypto_key_insert() -> str:
     return (
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
         f"provider, version, state, wrapped_material) VALUES ('{uuid4()}', '{SYSTEM}', "
-        "'encrypt', 'prueba.cero_cat', 'A256GCM', 'local', 1, 'decrypt_only', '\\x00')"
+        "'encrypt', 'prueba.cero_cat', 'A256GCM', 'local', 1, 'decrypt_only', '\\x6170787731')"
     )
 
 
@@ -1419,7 +1419,7 @@ def test_s10_k1_las_columnas_de_envoltura_se_insertan_se_leen_y_no_se_actualizan
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
         "provider, version, state, wrapped_material, wrap_algorithm, wrap_key_id) VALUES "
         f"('{uuid4()}', '{SYSTEM}', 'encrypt', 'prueba.cero_k', 'A256GCM', 'local', 1, "
-        "'decrypt_only', '\\x00', 'A256GCMKW', NULL)"
+        "'decrypt_only', '\\x6170787731', 'A256GCMKW', NULL)"
     )
     assert intentar(como(apex_roles, "apex_api"), insert) is None
     lectura = "SELECT wrap_algorithm, wrap_key_id FROM crypto.crypto_keys"
@@ -2036,3 +2036,29 @@ def test_apex_backup_solo_lee_los_records_y_el_worker_nada(apex_roles: RolesDb) 
 
     assert tiene("apex_backup", "SELECT") and not tiene("apex_backup", "INSERT")
     assert not any(tiene("apex_worker", v) for v in ("SELECT", "INSERT", "UPDATE"))
+
+
+def test_s10_k2_apex_api_inserta_una_dek_ml_kem_y_no_cambia_su_wrap_key_id(
+    apex_roles: RolesDb,
+) -> None:
+    """S10-K2: el trigger de referencia hace `FOR SHARE` sobre la `kem` con el privilegio de quien
+    inserta; el api debe poder (UPDATE por columna) y no puede tocar `wrap_key_id` después."""
+    kem_id, dek_id = uuid4(), uuid4()
+    clase = "prueba.k_dos_grants"
+    propietario(
+        apex_roles,
+        "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
+        "provider, version, state, wrapped_material, public_key) VALUES "
+        f"('{kem_id}', '{SYSTEM}', 'kem', '{clase}', 'ML-KEM-768', 'local', 1, 'active', "
+        f"convert_to('apxw1' || repeat('0', 40), 'UTF8'), repeat('A', 1580))",
+    )
+    insert = (
+        "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
+        "provider, version, state, wrapped_material, wrap_algorithm, wrap_key_id) VALUES "
+        f"('{dek_id}', '{SYSTEM}', 'encrypt', '{clase}', 'A256GCM', 'local', 1, 'decrypt_only', "
+        "(convert_to('apxk1', 'UTF8') || decode(repeat('00', 1168), 'hex')), 'ML-KEM-768', "
+        f"'{kem_id}')"
+    )
+    assert intentar(como(apex_roles, "apex_api"), insert) is None
+    cambio = f"UPDATE crypto.crypto_keys SET wrap_key_id = NULL WHERE id = '{dek_id}'"  # noqa: S608
+    assert intentar(como(apex_roles, "apex_api"), cambio) is not None

@@ -17,6 +17,7 @@ FUNCIONES = (
     "guard_jobs_update",
     "forbid_backup_signature_mutation",  # 0053 (S10-G2): el head la trae
     "fill_wrap_algorithm",  # 0055 (S10-K1): el head la trae
+    "check_wrap_ref",  # 0056 (S10-K2): el head la trae
 )
 
 

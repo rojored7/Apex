@@ -1,6 +1,6 @@
 """La lista de propósitos con DEK envuelta vive en un solo lugar (S10-K1; S10-D49). # Rojo K1
 
-`core/crypto/models.py` declara `DEK_PURPOSES` y `WRAPPED_PURPOSES` (K2 le suma `kem`). Nadie más
+`core/crypto/models.py` declara `DEK_PURPOSES` y `WRAPPED_PURPOSES` (con `kem` desde K2). Nadie más
 escribe a mano `("encrypt", "index")`, en cualquier orden o contenedor, ni redefine un `PURPOSES`
 propio: un filtro por una tupla escrita a mano dejaría fuera la fila `kem` y `retire-local-kek`
 borraría la KEK que la protege (bloqueante 1 de la exploración). Control con una fuente falsa.
@@ -49,7 +49,7 @@ def test_models_declara_las_constantes_de_la_fuente_unica() -> None:
     from app.core.crypto import models
 
     assert models.DEK_PURPOSES == ("encrypt", "index")
-    assert models.WRAPPED_PURPOSES == models.DEK_PURPOSES  # K2 suma `kem`
+    assert models.WRAPPED_PURPOSES == (*models.DEK_PURPOSES, "kem")  # K2 suma la `kem`
     assert models.WRAP_ALGORITHMS == (
         "A256GCMKW",
         "transit-aes256-gcm96",

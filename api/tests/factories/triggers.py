@@ -83,7 +83,11 @@ CRYPTO_TRIGGERS: Final[dict[str, tuple[str, ...]]] = {
     "crypto.crypto_jobs": ("crypto_jobs_guard", "crypto_jobs_forbid_truncate"),
 }
 ROTACION_TRIGGERS: Final[dict[str, tuple[str, ...]]] = {
-    "crypto.crypto_keys": ("crypto_keys_guard_cierre", "crypto_keys_fill_wrap"),  # fill: 0055
+    "crypto.crypto_keys": (
+        "crypto_keys_guard_cierre",
+        "crypto_keys_fill_wrap",  # 0055
+        "crypto_keys_check_wrap_ref",  # 0056
+    ),
     "crypto.crypto_jobs": ("crypto_jobs_guard_insert", "crypto_jobs_guard_update"),
 }
 """Guardas por rol de `0024_crypto_rotation_from_api` (S6-R1): también `ENABLE ALWAYS`; las

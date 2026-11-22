@@ -67,6 +67,15 @@ async def _fila(
         version=1,
         state="active",
         wrapped_material=envuelta,
+        # `0056`: el algoritmo sigue a la forma del material (no al proveedor), así una columna
+        # `provider` incoherente con la envoltura sigue siendo insertable y falla al abrirla.
+        wrap_algorithm=(
+            "reference"
+            if purpose == "sign"
+            else "A256GCMKW"
+            if envuelta.startswith(b"apxw1")
+            else "transit-aes256-gcm96"
+        ),
         # `0021` (S6-D81): toda fila `sign` lleva su clave pública (base64 de 32 bytes).
         public_key="A" * 43 + "=" if purpose == "sign" else None,
         created_by=SYSTEM_USER_ID,

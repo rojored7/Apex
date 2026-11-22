@@ -5,7 +5,8 @@ La puerta única de envolver y abrir una DEK:
 - `ClassicEnvelope(provider)`: `seal` compone `provider.wrap` y declara `A256GCMKW` (local) o
   `transit-aes256-gcm96` (OpenBao), sin `wrap_key_id`; `open` compone `provider.unwrap`;
 - `Unwrapper(resolver).open_row(fila)` decide por `fila.wrap_algorithm` y nunca por `provider`;
-  la rama `ML-KEM-768` es `unsupported` hasta K2; `reference` (filas `sign`) no se abre;
+  la rama `ML-KEM-768` sin sesión es `unsupported` (K2 la abre con `session=`);
+  `reference` (filas `sign`) no se abre;
 - `envelope_for_new(creation)`: la envoltura de las DEK nuevas (hoy siempre la clásica).
 """
 
@@ -114,7 +115,7 @@ async def test_open_row_decide_por_el_algoritmo_y_no_por_el_proveedor(
     assert error.value.code == "unwrap_failed"
 
 
-async def test_la_rama_ml_kem_es_unsupported_hasta_k2(proveedor_local: LocalFileProvider) -> None:
+async def test_la_rama_ml_kem_sin_sesion_es_unsupported(proveedor_local: LocalFileProvider) -> None:
     fila = _fila(
         wrap_algorithm="ML-KEM-768",
         wrap_key_id=UUID(int=1),

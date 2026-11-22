@@ -38,6 +38,7 @@ from app.core.pagination import PageParams
 from app.main import load_module_services
 from tests.conftest import T0
 from tests.crypto.conftest import ReencryptorDoble, llaves_mixtas
+from tests.factories.crypto_material import APXW1
 from tests.factories.members import make_members
 from tests.factories.triggers import disable_user_sql, rearm_always_sql
 
@@ -242,7 +243,7 @@ async def test_records_count_es_nulo_para_firma_y_sin_columnas_ni_puerto(
         provider="local",
         version=1,
         state="active",
-        wrapped_material=b"x",
+        wrapped_material=APXW1,
         created_by=SYSTEM_USER_ID,
     )
     session.add(sin_clase)

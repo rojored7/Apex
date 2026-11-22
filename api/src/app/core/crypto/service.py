@@ -526,6 +526,16 @@ async def _signatures_reference(session: AsyncSession, key_id: UUID) -> bool:
     return False
 
 
+async def _wraps_live_deks(session: AsyncSession, kem_id: UUID) -> bool:
+    """Alguna DEK no retirada está envuelta con esa fila `kem` (`wrap_key_id`, S10-D50)."""
+    cuantas = await session.scalar(
+        select(func.count())
+        .select_from(CryptoKey)
+        .where(CryptoKey.wrap_key_id == kem_id, CryptoKey.state != "retired")
+    )
+    return int(cuantas or 0) > 0
+
+
 async def retire_key(
     session: AsyncSession, key_id: UUID, *, confirmed_audit_blobs: int, actor: UUID
 ) -> int:
@@ -533,6 +543,8 @@ async def retire_key(
     llave = await _lock_key(session, key_id)
     if llave.purpose == "sign" and await _signatures_reference(session, key_id):
         raise ValueError("signatures_reference_key: hay firmas con esa llave; no se retira")
+    if llave.purpose == "kem" and await _wraps_live_deks(session, key_id):
+        raise ValueError("wraps_reference_key: hay DEK envueltas con esa kem; no se retira")
     nuevo = next_key_state(llave.state, "retire", llave.purpose)
     pendientes = sum((await count_rows_by_key(session, key_id)).values())
     if pendientes:

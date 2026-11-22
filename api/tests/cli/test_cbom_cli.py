@@ -59,6 +59,8 @@ async def fabrica(engine: AsyncEngine) -> AsyncIterator[Fabrica]:
                     version=version,
                     state=estado,
                     wrapped_material=MATERIAL,
+                    # `0056`: la forma del material (`vault:v`) manda sobre el proveedor de la fila
+                    wrap_algorithm="reference" if proposito == "sign" else "transit-aes256-gcm96",
                     public_key="A" * 43 + "=" if proposito == "sign" else None,
                     created_by=SYSTEM_USER_ID,
                 )

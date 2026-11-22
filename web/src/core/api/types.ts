@@ -3053,7 +3053,7 @@ export interface components {
              * Purpose
              * @enum {string}
              */
-            purpose: "encrypt" | "index" | "sign";
+            purpose: "encrypt" | "index" | "sign" | "kem";
             /** Records Count */
             records_count: number | null;
             /** Rotated At */

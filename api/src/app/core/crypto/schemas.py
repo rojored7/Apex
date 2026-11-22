@@ -24,7 +24,7 @@ class CryptoKeyOut(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
     id: UUID
-    purpose: Literal["encrypt", "index", "sign"]
+    purpose: Literal["encrypt", "index", "sign", "kem"]
     data_class: str
     algorithm: str
     version: int
@@ -62,7 +62,7 @@ class KeysPage(Page[CryptoKeyOut]):
 class KeysFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    purpose: Literal["encrypt", "index", "sign"] | None = None
+    purpose: Literal["encrypt", "index", "sign", "kem"] | None = None
     state: Literal["active", "decrypt_only", "retired"] | None = None
     provider: Literal["local", "openbao"] | None = None
     data_class: str | None = None

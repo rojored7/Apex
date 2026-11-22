@@ -51,3 +51,17 @@ async def test_una_fila_sign_local_no_cuenta_como_kek_local(migracion_lista: Ent
             await sesion.commit()
 
     assert await _hay(migracion_lista) is False
+
+
+@pytest.mark.usefixtures("reloj")
+async def test_una_fila_kem_local_si_cuenta_como_kek_local(migracion_lista: Entorno) -> None:
+    """S10-K2: la semilla de la `kem` local está envuelta con la KEK local (`WRAPPED_PURPOSES`)."""
+    from tests.crypto._kem import crear_kem
+
+    await migrar_a_mano(migracion_lista)
+    assert await _hay(migracion_lista) is False
+    async with migracion_lista.fabrica() as sesion:
+        await crear_kem(sesion, migracion_lista.local)
+        await sesion.commit()
+
+    assert await _hay(migracion_lista) is True

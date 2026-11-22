@@ -51,7 +51,7 @@ VOCABULARIO = ("A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference")
 INSERT_BASE = (
     "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, provider, "
     "version, state, wrapped_material{extra_cols}) VALUES ('{id}', '{system}', '{purpose}', "
-    "'{clase}', '{algoritmo}', '{provider}', {version}, 'active', '\\x01'{extra_vals})"
+    "'{clase}', '{algoritmo}', '{provider}', {version}, 'active', {material}{extra_vals})"
 )
 
 
@@ -71,7 +71,11 @@ def _insert(
     if publica is not None:
         extra_cols += ", public_key"
         extra_vals += f", '{publica}'"
+    # `0056`: la forma del material sigue al algoritmo (apxw1 / vault:v / cualquiera en `sign`).
+    transit = provider == "openbao" or wrap_algorithm == "transit-aes256-gcm96"
+    material = "'vault:v1:x'" if transit and purpose != "sign" else "'\\x6170787731'"
     return INSERT_BASE.format(
+        material=material,
         extra_cols=extra_cols,
         id=uuid4(),
         system=SYSTEM_USER_ID,
@@ -176,14 +180,15 @@ def test_el_vocabulario_lo_fija_un_check_con_su_nombre(base: str) -> None:
         assert f"'{valor}'" in fila["def"]
 
 
-def test_el_vocabulario_acepta_los_cuatro_valores_y_rechaza_otros(base: str) -> None:
+def test_el_vocabulario_acepta_los_valores_y_rechaza_otros(base: str) -> None:
+    """`ML-KEM-768` también está en el vocabulario, pero con `0056` solo entra con su `kem`
+    (forma y `wrap_key_id`): lo cubre `test_0056_crypto_keys_purpose_kem.py`."""
     validos = [
         _pasos(_insert(wrap_algorithm="A256GCMKW", clase=f"{CLASE}_a")),
         _pasos(_insert(provider="openbao", wrap_algorithm="transit-aes256-gcm96", clase=CLASE)),
-        _pasos(_insert(wrap_algorithm="ML-KEM-768", clase=f"{CLASE}_c")),
         _pasos(_insert("sign", wrap_algorithm="reference", clase=f"{CLASE}_d", publica="pk")),
     ]
-    assert [estado for estado, _ in resultados(base, validos)] == [""] * 4
+    assert [estado for estado, _ in resultados(base, validos)] == [""] * 3
     estado, constraint = resultados(base, [_pasos(_insert(wrap_algorithm="otra"))])[0]
     assert (estado, constraint) == (CHECK_VIOLATION, "ck_crypto_keys_wrap_algorithm")
 
@@ -193,8 +198,8 @@ def test_wrap_algorithm_sin_material_falla_y_con_material_pasa(base: str) -> Non
     solo_algoritmo = "UPDATE crypto.crypto_keys SET wrap_algorithm = 'transit-aes256-gcm96'"
     solo_llave = "UPDATE crypto.crypto_keys SET wrap_key_id = gen_random_uuid()"
     con_material = (
-        "UPDATE crypto.crypto_keys SET provider = 'openbao', wrapped_material = '\\x02', "
-        "wrap_algorithm = 'transit-aes256-gcm96', wrap_key_id = gen_random_uuid()"
+        "UPDATE crypto.crypto_keys SET provider = 'openbao', wrapped_material = 'vault:v1:x', "
+        "wrap_algorithm = 'transit-aes256-gcm96'"
     )
     esperado = f"WHERE data_class = '{CLASE}'"
     r = resultados(
@@ -316,14 +321,21 @@ def test_el_set_constraints_deja_el_trigger_de_cierre_diferido_al_terminar(base:
 def test_downgrade_aborta_con_filas_ml_kem_y_no_cambia_nada(
     alembic_config: Config, base: str
 ) -> None:
-    antes = _version(base)
-    _ejecutar(base, _insert(wrap_algorithm="ML-KEM-768"))
-    with pytest.raises(Exception) as excepcion:
-        command.downgrade(alembic_config, PADRE)
-    mensaje = str(excepcion.value)
-    assert "ML-KEM-768" in mensaje and "1" in mensaje, mensaje
-    assert _version(base) == antes  # transaccional: nada quedó a medias
-    assert "wrap_algorithm" in columnas(base, TABLA)
+    """Con `0056` en el head una fila `ML-KEM-768` exige su `kem`; el aborto de `0054` se prueba
+    bajando antes a `0055` (sin la forma ni la FK), donde esa fila puede existir sola."""
+    try:
+        command.downgrade(alembic_config, HIJA)
+        antes = _version(base)
+        _ejecutar(base, _insert(wrap_algorithm="ML-KEM-768"))
+        with pytest.raises(Exception) as excepcion:
+            command.downgrade(alembic_config, PADRE)
+        mensaje = str(excepcion.value)
+        assert "ML-KEM-768" in mensaje and "1" in mensaje, mensaje
+        assert _version(base) == antes  # transaccional: nada quedó a medias
+        assert "wrap_algorithm" in columnas(base, TABLA)
+    finally:
+        _limpiar(base)
+        command.upgrade(alembic_config, "head")
 
 
 def test_downgrade_restaura_el_cuerpo_de_0025_y_quita_las_columnas_y_el_ciclo_vuelve(

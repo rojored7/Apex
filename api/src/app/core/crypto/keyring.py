@@ -22,8 +22,9 @@ from sqlalchemy import String, cast, func, literal_column, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import alerts
 from app.core.crypto import oplog
-from app.core.crypto.envelope import Unwrapper
+from app.core.crypto.envelope import KemWrapRejected, Unwrapper
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import KeyProvider, ProviderResolver, current_provider
@@ -52,8 +53,18 @@ class LoadedKey:
         return f"LoadedKey({self.purpose}:{self.data_class} v{self.version} {self.state})"
 
 
+@dataclass(frozen=True)
+class KemRef:
+    """De la fila `kem` el keyring guarda solo esto (M-11): la semilla no es una `LoadedKey`; el
+    `Unwrapper` la abre bajo demanda y la pone en ceros."""
+
+    id: UUID
+    public_key: str = field(repr=False)
+
+
 class Keyring:
     def __init__(self) -> None:
+        self._kems: dict[UUID, KemRef] = {}
         self._keys: dict[UUID, LoadedKey] = {}
         self._active: dict[tuple[str, str], LoadedKey] = {}
         self._marca_cargada: tuple[int, datetime | None, str | None] = (0, None, None)
@@ -68,6 +79,9 @@ class Keyring:
 
     def keys(self) -> list[LoadedKey]:
         return list(self._keys.values())
+
+    def kem_refs(self) -> list[KemRef]:
+        return list(self._kems.values())
 
     def get(self, key_id: UUID) -> LoadedKey | None:
         return self._keys.get(key_id)
@@ -93,7 +107,10 @@ class Keyring:
         return self._providers[name]
 
     async def _load_rows(self, session: AsyncSession, rows: list[CryptoKey]) -> None:
-        for fila in rows:
+        for fila in sorted(rows, key=lambda f: f.purpose != "kem"):  # la kem va primero
+            if fila.purpose == "kem":
+                self._register_kem(fila)  # pasa el filtro `classes`: abre las DEK de otras clases
+                continue
             if self._classes is not None and fila.data_class not in self._classes:
                 continue
             existente = self._keys.get(fila.id)
@@ -105,7 +122,13 @@ class Keyring:
                     # conserva en todos los estados porque la pública sigue verificando (Q27).
                     material = bytearray(fila.wrapped_material)
                 elif fila.state in LOADABLE_STATES:
-                    material = bytearray(await self._unwrapper.open_row(fila))
+                    try:
+                        material = bytearray(await self._unwrapper.open_row(fila, session=session))
+                    except KemWrapRejected:
+                        # H-1: una `apxk1` sin etiqueta válida no entra; alerta sin ids.
+                        alerts.alert("kem_wrap_rejected")
+                        logger.error("envoltura apxk1 rechazada: la fila no se carga")
+                        continue
                     self.provider = self.provider_for(fila.provider)  # solo tras abrir (S5-D192)
                     oplog.record(
                         "unwrap",
@@ -134,6 +157,12 @@ class Keyring:
             elif self._active.get(par) is existente:
                 del self._active[par]
 
+    def _register_kem(self, fila: CryptoKey) -> None:
+        if fila.state in LOADABLE_STATES and fila.public_key is not None:
+            self._kems[fila.id] = KemRef(fila.id, fila.public_key)
+        else:
+            self._kems.pop(fila.id, None)
+
     async def _marca(self, session: AsyncSession) -> tuple[int, datetime | None, str | None]:
         firma = func.string_agg(
             func.concat(cast(CryptoKey.id, String), ":", CryptoKey.state),
@@ -156,6 +185,7 @@ class Keyring:
         self._resolver = resolver
         self._classes = classes
         self._providers = {}
+        self._kems = {}
         filas = list((await session.scalars(select(CryptoKey).order_by(CryptoKey.version))).all())
         await self._load_rows(session, filas)
         self._marca_cargada = await self._marca(session)

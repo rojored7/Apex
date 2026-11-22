@@ -383,3 +383,50 @@ async def test_si_unlink_falla_tras_el_commit_sale_1_y_la_auditoria_queda(
     assert UNLINK_FALLO in resultado.output
     assert _kek(settings_custodia).is_file()
     assert len(await _auditoria(custodia)) == 1
+
+
+async def test_una_fila_kem_local_cuenta_como_llave_envuelta_con_la_kek_local(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin_custodia: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S10-K2: la semilla de la `kem` local está envuelta con la KEK local: `WRAPPED_PURPOSES` la
+    incluye, así que sin migrarla `retire-local-kek` se niega aunque las DEK ya estén en OpenBao."""
+    from uuid import uuid4
+
+    from app.core.context import SYSTEM_USER_ID, actor_scope
+    from app.core.crypto import kem
+    from app.core.crypto.envelope import seal_kem_seed
+    from app.core.crypto.models import CryptoKey
+
+    await _todo_listo(custodia, admin_custodia)
+    kem_id, semilla = uuid4(), kem.new_seed()
+    sellada = await seal_kem_seed(custodia.resolver()("local"), semilla, kem_id)
+    with actor_scope(SYSTEM_USER_ID):
+        async with custodia.fabrica() as sesion, sesion.begin():
+            sesion.add(
+                CryptoKey(
+                    id=kem_id,
+                    purpose="kem",
+                    data_class="key.wrap",
+                    algorithm="ML-KEM-768",
+                    provider="local",
+                    version=1,
+                    state="active",
+                    wrapped_material=sellada.material,
+                    wrap_algorithm=sellada.wrap_algorithm,
+                    public_key=kem.public_from_seed(semilla),
+                    created_by=SYSTEM_USER_ID,
+                )
+            )
+
+    resultado = _retirar(
+        settings_custodia, monkeypatch, admin_custodia, manifiesto_bueno(tmp_path), "--yes"
+    )
+
+    assert resultado.exit_code == 2, resultado.output
+    assert QUEDAN_LOCAL in resultado.output
+    assert _kek(settings_custodia).is_file()
+    assert await _auditoria(custodia) == []

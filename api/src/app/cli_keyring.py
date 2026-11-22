@@ -53,6 +53,8 @@ async def load_keyring(session: Any, resolver: ProviderResolver, *, persist: boo
             filas = await session.execute(
                 select(
                     CryptoKey.id,
+                    CryptoKey.purpose,
+                    CryptoKey.state,
                     CryptoKey.provider,
                     CryptoKey.wrap_algorithm,
                     CryptoKey.wrap_key_id,
@@ -62,7 +64,11 @@ async def load_keyring(session: Any, resolver: ProviderResolver, *, persist: boo
             abridor = Unwrapper(resolver)
             try:
                 for fila in filas.all():
-                    await abridor.open_row(fila)
+                    if fila.purpose == "kem":  # la semilla abre y su id coincide; no se conserva
+                        semilla = await abridor.open_kem_seed(fila)
+                        semilla[:] = bytes(len(semilla))
+                    else:
+                        await abridor.open_row(fila, session=session)
             except CryptoUnavailable as error:
                 typer.echo(f"crypto: {_RAZON[error.reason]}", err=True)
                 raise typer.Exit(code=2) from None

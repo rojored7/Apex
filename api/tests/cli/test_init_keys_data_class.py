@@ -175,7 +175,7 @@ async def _fila_sin_publica(engine: AsyncEngine, fabrica: Fabrica, publica: str 
         await conexion.execute(
             text(
                 f"ALTER TABLE crypto.crypto_keys ADD CONSTRAINT {CK} "
-                "CHECK ((purpose = 'sign') = (public_key IS NOT NULL)) NOT VALID"
+                "CHECK ((purpose IN ('sign', 'kem')) = (public_key IS NOT NULL)) NOT VALID"
             )
         )
 

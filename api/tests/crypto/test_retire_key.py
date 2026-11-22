@@ -477,3 +477,50 @@ async def test_una_llave_de_respaldo_sin_firmas_se_retira_como_hoy(
     assert await _retirar(rotacion_lista, llave, 0) == 0
 
     assert await _estado_de(rotacion_lista, llave) == "retired"
+
+
+# S10-K2 (S10-D50): una `kem` con DEK dependientes no se retira --------------------------------
+
+
+async def _kem_con_dependiente(
+    fabrica: Fabrica, proveedor: LocalFileProvider, *, estado_dek: str
+) -> tuple[UUID, UUID]:
+    from tests.crypto._kem import crear_dek_kem, crear_kem
+
+    async with fabrica() as sesion:
+        fila_kem, semilla = await crear_kem(sesion, proveedor, state="active")
+        fila, _ = await crear_dek_kem(
+            sesion, fila_kem, semilla, data_class="prueba.dek_kem", version=9, state=estado_dek
+        )
+        fila_kem.state = "decrypt_only"  # la kem no rota en v1.0: este estado lo deja el operador
+        await sesion.commit()
+        return fila_kem.id, fila.id
+
+
+@pytest.mark.parametrize("estado_dek", ["active", "decrypt_only"])
+async def test_una_kem_con_dek_dependientes_no_se_retira(
+    rotacion_lista: Fabrica, proveedor_local: LocalFileProvider, estado_dek: str
+) -> None:
+    kem_id, _ = await _kem_con_dependiente(rotacion_lista, proveedor_local, estado_dek=estado_dek)
+
+    with pytest.raises(ValueError, match="wraps_reference_key"):
+        await _retirar(rotacion_lista, kem_id, 0)
+
+    assert await _estado_de(rotacion_lista, kem_id) == "decrypt_only"
+
+
+async def test_una_kem_sin_dependientes_vivos_se_retira(
+    rotacion_lista: Fabrica, proveedor_local: LocalFileProvider
+) -> None:
+    kem_id, dek_id = await _kem_con_dependiente(
+        rotacion_lista, proveedor_local, estado_dek="decrypt_only"
+    )
+    async with rotacion_lista() as sesion:
+        await sesion.execute(
+            text("UPDATE crypto.crypto_keys SET state = 'retired' WHERE id = :i"), {"i": dek_id}
+        )
+        await sesion.commit()
+
+    assert await _retirar(rotacion_lista, kem_id, 0) == 0
+
+    assert await _estado_de(rotacion_lista, kem_id) == "retired"

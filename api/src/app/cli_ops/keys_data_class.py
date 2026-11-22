@@ -15,10 +15,9 @@ Con `ENV=production` exige `--as`.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Final, Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,9 +31,7 @@ from app.cli_base import (
 )
 from app.core import audit
 from app.core.config import Settings
-from app.core.crypto import oplog
-from app.core.crypto.bootstrap import DEK_LEN
-from app.core.crypto.envelope import envelope_for_new
+from app.core.crypto.class_rows import new_encrypt_row, new_kem_row
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import KeyProvider, current_provider
 from app.core.crypto.registry import REGISTRY
@@ -102,6 +99,8 @@ async def ensure_data_class(
         reject(rechazo, COMMAND)
     await lock_class_in_transaction(session, data_class)
     proveedor = current_provider()
+    if REGISTRY[data_class].kem:
+        return await _ensure_kem(session, data_class, actor)
     if not REGISTRY[data_class].sign:
         return await _ensure_encrypt(session, data_class, actor)
     filas = await _rows(session, "sign", data_class)
@@ -141,26 +140,20 @@ async def _ensure_encrypt(session: AsyncSession, data_class: str, actor: UUID) -
     activa = next((f for f in filas if f.state == "active"), None)
     if activa is not None:
         return DataClassReport("exists", activa.provider, activa.algorithm, "encrypt")
-    key_id, dek = uuid4(), bytearray(os.urandom(DEK_LEN))
-    try:
-        sellada = await envelope_for_new(current_provider()).seal(dek, key_id=key_id)
-    finally:
-        dek[:] = bytes(len(dek))
-    nueva = CryptoKey(
-        id=key_id,
-        purpose="encrypt",
-        data_class=data_class,
-        algorithm="A256GCM",
-        provider=sellada.provider,
-        version=max((f.version for f in filas), default=0) + 1,
-        state="active",
-        wrapped_material=sellada.material,
-        wrap_algorithm=sellada.wrap_algorithm,
-        wrap_key_id=sellada.wrap_key_id,
-        created_by=actor,
+    version = max((f.version for f in filas), default=0) + 1
+    return await _persist(
+        session, await new_encrypt_row(current_provider(), data_class, version, actor), actor
     )
-    oplog.record("wrap", data_class=data_class, key_id=nueva.id, key_version=nueva.version)
-    return await _persist(session, nueva, actor)
+
+
+async def _ensure_kem(session: AsyncSession, data_class: str, actor: UUID) -> DataClassReport:
+    """La fila `kem` de la clase `key.wrap` (S10-D50); sin rotación en v1.0."""
+    filas = await _rows(session, "kem", data_class)
+    activa = next((f for f in filas if f.state == "active"), None)
+    if activa is not None:
+        return DataClassReport("exists", activa.provider, activa.algorithm, "kem")
+    version = max((f.version for f in filas), default=0) + 1
+    return await _persist(session, await new_kem_row(current_provider(), version, actor), actor)
 
 
 async def run(
@@ -194,6 +187,6 @@ def data_class_error(data_class: str) -> str | None:
     """Rechazo previo y puro (sin `.env` ni base): la clase no existe, o ni se firma ni es una
     clase cifrada sin columnas (esas las crea el arranque)."""
     spec = REGISTRY.get(data_class)
-    if spec is None or not (spec.sign or (spec.encrypt and not spec.columns)):
-        return f"unknown_data_class: {data_class} no es una clase de firma ni de adjuntos"
+    if spec is None or not (spec.sign or spec.kem or (spec.encrypt and not spec.columns)):
+        return f"unknown_data_class: {data_class} no es una clase de firma, de adjuntos ni kem"
     return None

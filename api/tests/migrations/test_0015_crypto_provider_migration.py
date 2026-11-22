@@ -45,8 +45,8 @@ SYSTEM_USER_ID = UUID("00000000-0000-0000-0000-000000000001")
 CHECK_VIOLATION = "23514"  # `crypto.*` usa ERRCODE check_violation (0003)
 TABLA = "crypto.crypto_keys"
 GUARDAS = CRYPTO_TRIGGERS[TABLA]
-MATERIAL_VIEJO = b"\x01\x02\x03"
-MATERIAL_NUEVO = b"\x0a\x0b\x0c\x0d"
+MATERIAL_VIEJO = b"apxw1\x01\x02\x03"
+MATERIAL_NUEVO = b"apxw1\x0a\x0b\x0c\x0d"
 
 
 # Ayudas -----------------------------------------------------------------------------------------
@@ -100,8 +100,8 @@ def _insertar(
     _correr(
         url,
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "
-        "provider, version, state, wrapped_material, public_key) "
-        "VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9)",
+        "provider, version, state, wrapped_material, public_key, wrap_algorithm) "
+        "VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8, $9, $10)",
         llave.id,
         SYSTEM_USER_ID,
         purpose,
@@ -112,6 +112,8 @@ def _insertar(
         MATERIAL_VIEJO,
         # `0021` (S6-D81): las filas `sign` llevan su clave pública (base64 de 32 bytes).
         "A" * 43 + "=" if purpose == "sign" else None,
+        # `0056`: la forma del material sigue al algoritmo, no al proveedor.
+        "reference" if purpose == "sign" else "A256GCMKW",
     )
     return llave
 

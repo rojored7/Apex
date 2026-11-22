@@ -31,13 +31,22 @@ DE_FIRMA = {"audit.signature", "backup.signature"}
 DE_ADJUNTOS = {"attachment.sensitive"}
 DE_MEDIDAS = {"athlete.metric"}
 DE_ACCESO = {"auth.login_email"}  # S10-A2: correo de acceso de las cuentas `member`
+DE_ENVOLTURA = {
+    "key.wrap"
+}  # S10-K2 (S10-D50): clase de la fila `kem`; ni cifra, ni indexa, ni firma
 """S6-C1 (S6-D25): cifrado de los adjuntos sensibles; el blob vive en el objeto, sin columnas."""
 
 
 def test_las_cinco_clases_de_v01() -> None:
     assert (
         set(REGISTRY)
-        == set(ESPERADAS) | SIN_LLAVE | DE_FIRMA | DE_ADJUNTOS | DE_MEDIDAS | DE_ACCESO
+        == set(ESPERADAS)
+        | SIN_LLAVE
+        | DE_FIRMA
+        | DE_ADJUNTOS
+        | DE_MEDIDAS
+        | DE_ACCESO
+        | DE_ENVOLTURA
     )
     for nombre, (tipo, indice) in ESPERADAS.items():
         spec = get_spec(nombre)
@@ -123,3 +132,20 @@ def test_backup_signature_es_una_clase_de_firma_sin_columnas_ni_cifrado() -> Non
     assert {"audit.signature", "backup.signature"} <= {s.name for s in signing_specs()}
     assert "backup.signature" not in {s.name for s in encrypting_specs()}
     assert "backup.signature" not in {s.name for s in indexing_specs()}
+
+
+def test_key_wrap_es_la_clase_de_la_kem_y_no_cifra_ni_indexa_ni_firma() -> None:
+    spec = get_spec("key.wrap")
+    assert spec.kem is True
+    assert (spec.encrypt, spec.sign, spec.index_kind, spec.columns) == (False, False, None, ())
+    assert spec not in encrypting_specs() + indexing_specs() + signing_specs()
+    assert [s.name for s in REGISTRY.values() if s.kem] == ["key.wrap"]
+
+
+def test_la_clase_key_wrap_no_se_rota_en_v1_0() -> None:
+    """S10-D50: la `kem` no rota (sin columnas ni puerto, `rotation_not_supported`)."""
+    from app.core.crypto.service_pending import require_rotatable
+
+    with pytest.raises(CryptoError) as error:
+        require_rotatable("key.wrap")
+    assert error.value.code == "rotation_not_supported"

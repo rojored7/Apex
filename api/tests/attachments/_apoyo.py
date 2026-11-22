@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.context import actor_scope
 from app.modules.attachments import service
 from app.modules.attachments.models import Attachment
+from tests.factories.crypto_material import APXW1
 from tests.factories.files import en_trozos
 
 
@@ -105,7 +106,7 @@ async def llave_retirada(session: AsyncSession) -> UUID:
         {
             "id": llave,
             "por": uuid4(),
-            "material": bytes([1]),
+            "material": APXW1,
             "version": int(llave.int % 2_000_000_000) + 1,
         },
     )

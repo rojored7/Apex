@@ -110,7 +110,7 @@ def _llave(
     clase: str = CLASE,
     purpose: str = "encrypt",
     por: str = SYSTEM,
-    material: str = "\\x01",
+    material: str = "\\x6170787731",
     proveedor: str = "local",
 ) -> str:
     algoritmo = {"encrypt": "A256GCM", "index": "HMAC-SHA256", "sign": "Ed25519"}[purpose]

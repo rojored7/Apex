@@ -59,14 +59,18 @@ def _limpiar(url: str) -> None:
     )
 
 
-def _insert(purpose: str, provider: str, clase: str, extra: str = "") -> str:
+def _insert(
+    purpose: str, provider: str, clase: str, extra: str = "", material: str | None = None
+) -> str:
     algoritmo = {"encrypt": "A256GCM", "index": "HMAC-SHA256", "sign": "Ed25519"}[purpose]
+    # `0056`: la forma del material sigue al algoritmo que el trigger llena (proveedor)
+    material = material or ("'vault:v1:x'" if provider == "openbao" else "'\\x6170787731'")
     publica_col, publica_val = (", public_key", ", 'cGs='") if purpose == "sign" else ("", "")
     return (
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, provider, "
         f"version, state, wrapped_material{publica_col}{extra}) VALUES ('{uuid4()}', "
         f"'{SYSTEM_USER_ID}', '{purpose}', '{clase}', '{algoritmo}', '{provider}', 1, 'active', "
-        f"'\\x01'{publica_val}%s)"
+        f"{material}{publica_val}%s)"
     )
 
 
@@ -116,10 +120,12 @@ def test_un_insert_sin_la_columna_la_recibe_llenada(
 
 
 def test_un_valor_explicito_se_respeta(base: str) -> None:
+    material = "'\\x6170787731'"
     sql = (
-        _insert("encrypt", "local", CLASE, extra=", wrap_algorithm") % ", 'ML-KEM-768'"
+        _insert("encrypt", "openbao", CLASE, extra=", wrap_algorithm", material=material)
+        % ", 'A256GCMKW'"
     ) + " RETURNING wrap_algorithm"
-    assert asyncio.run(_devolver(base, sql)) == "ML-KEM-768"
+    assert asyncio.run(_devolver(base, sql)) == "A256GCMKW"  # el relleno daría `transit-...`
 
 
 def test_la_columna_es_not_null_y_un_update_a_nulo_falla(base: str) -> None:

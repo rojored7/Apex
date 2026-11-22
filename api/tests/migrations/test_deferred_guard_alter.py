@@ -20,7 +20,7 @@ SYSTEM = "00000000-0000-0000-0000-000000000001"
 PENDIENTES = "55006"  # object_in_use: cannot ALTER TABLE because it has pending trigger events
 TRIGGER = "crypto.crypto_keys_guard_cierre"
 ALTER = "ALTER TABLE crypto.crypto_keys ADD COLUMN sonda_w05 text"
-MATERIAL = "'\\x01'"
+MATERIAL = "'\\x6170787731'"
 
 
 @pytest.fixture
@@ -32,11 +32,12 @@ def _fila(
     purpose: str, provider: str, clase: str, algoritmo: str, publica: str | None = None
 ) -> str:
     public = "NULL" if publica is None else f"'{publica}'"
+    material = MATERIAL if provider == "local" else "'vault:v1:sonda'"  # forma de `0056`
     return (
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608 - valores fijos de la prueba
         "provider, version, state, wrapped_material, public_key) VALUES "
         f"('{uuid4()}', '{SYSTEM}', '{purpose}', '{clase}', '{algoritmo}', '{provider}', "
-        f"1, 'active', {MATERIAL}, {public})"
+        f"1, 'active', {material}, {public})"
     )
 
 

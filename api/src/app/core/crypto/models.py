@@ -17,12 +17,13 @@ importa; solo el bus, el keyring y `core/crypto/service.py`.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Final, Literal
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
     FetchedValue,
+    ForeignKey,
     Index,
     Integer,
     LargeBinary,
@@ -35,9 +36,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, CommonColumnsMixin
 
-KeyPurpose = Literal["encrypt", "index", "sign"]
+KeyPurpose = Literal["encrypt", "index", "sign", "kem"]
 KeyState = Literal["active", "decrypt_only", "retired"]
-Algorithm = Literal["A256GCM", "HMAC-SHA256", "Ed25519", "ML-DSA-65"]
+Algorithm = Literal["A256GCM", "HMAC-SHA256", "Ed25519", "ML-DSA-65", "ML-KEM-768"]
 Provider = Literal["local", "openbao"]
 WrapAlgorithm = Literal["A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference"]
 OpVerb = Literal[
@@ -48,9 +49,9 @@ OpPurpose = Literal["mask", "reveal", "notify", "auth_link", "export", "restore"
 JobKind = Literal["rotate", "reencrypt", "migrate_provider", "rewrap"]
 JobStatus = Literal["pending", "running", "done", "failed"]
 
-KEY_PURPOSES: tuple[str, ...] = ("encrypt", "index", "sign")
+KEY_PURPOSES: tuple[str, ...] = ("encrypt", "index", "sign", "kem")
 KEY_STATES: tuple[str, ...] = ("active", "decrypt_only", "retired")
-ALGORITHMS: tuple[str, ...] = ("A256GCM", "HMAC-SHA256", "Ed25519", "ML-DSA-65")
+ALGORITHMS: tuple[str, ...] = ("A256GCM", "HMAC-SHA256", "Ed25519", "ML-DSA-65", "ML-KEM-768")
 PROVIDERS: tuple[str, ...] = ("local", "openbao")
 WRAP_ALGORITHMS: tuple[str, ...] = ("A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference")
 """Cómo se envolvió `wrapped_material` (S10-D49): `A256GCMKW` es la `apxw1` del proveedor local,
@@ -60,9 +61,25 @@ referencia de las filas `sign`. Los lectores deciden el formato por esta columna
 DEK_PURPOSES: tuple[str, ...] = ("encrypt", "index")
 """Propósitos cuya fila guarda una DEK envuelta por la KEK. Única fuente: nadie más escribe la tupla
 (`tests/architecture/test_wrapped_purposes_single_source.py`)."""
-WRAPPED_PURPOSES: tuple[str, ...] = DEK_PURPOSES
-"""Propósitos con material envuelto que depende de la KEK; K2 le suma `kem`. Todo filtro de
+WRAPPED_PURPOSES: tuple[str, ...] = (*DEK_PURPOSES, "kem")
+"""Propósitos con material envuelto que depende de la KEK; incluye la `kem` desde K2. Todo filtro de
 custodia (`retire-local-kek`, `local_kek_present`, `load_wrapped`, el plan de migración) la usa."""
+KEM_PUBLIC_B64_LEN: Final = 1580
+"""Largo en base64 de la pública ML-KEM-768 de 1.184 bytes (`ck_crypto_keys_kem_public`)."""
+KEM_WRAPPED_LEN: Final = 1173
+"""`apxk1` (5) + `enc` (1.088) + `ct` (48) + etiqueta (32); formato congelado en K0 (ADR-009)."""
+WRAP_SHAPE_SQL: Final = (
+    "(wrap_algorithm = 'A256GCMKW' AND purpose IN ('encrypt', 'index', 'kem') "
+    "AND wrap_key_id IS NULL AND substring(wrapped_material FROM 1 FOR 5) = 'apxw1'::bytea) OR "
+    "(wrap_algorithm = 'transit-aes256-gcm96' AND purpose IN ('encrypt', 'index', 'kem') "
+    "AND wrap_key_id IS NULL AND substring(wrapped_material FROM 1 FOR 7) = 'vault:v'::bytea) OR "
+    "(wrap_algorithm = 'ML-KEM-768' AND purpose IN ('encrypt', 'index') "
+    "AND wrap_key_id IS NOT NULL AND length(wrapped_material) = 1173 "
+    "AND substring(wrapped_material FROM 1 FOR 5) = 'apxk1'::bytea) OR "
+    "(wrap_algorithm = 'reference' AND purpose = 'sign' AND wrap_key_id IS NULL)"
+)
+"""Forma del material por algoritmo (`ck_crypto_keys_wrap_shape`, S10-D49, L-10): una `kem` se
+envuelve con la KEK (clásica), nunca con ML-KEM, y `wrap_key_id` solo existe con `ML-KEM-768`."""
 OP_VERBS: tuple[str, ...] = (
     "encrypt",
     "decrypt",
@@ -102,13 +119,19 @@ class CryptoKey(CommonColumnsMixin, Base):
         CheckConstraint(
             "(purpose = 'encrypt' AND algorithm = 'A256GCM') OR "
             "(purpose = 'index' AND algorithm = 'HMAC-SHA256') OR "
-            "(purpose = 'sign' AND algorithm IN ('Ed25519', 'ML-DSA-65'))",
+            "(purpose = 'sign' AND algorithm IN ('Ed25519', 'ML-DSA-65')) OR "
+            "(purpose = 'kem' AND algorithm = 'ML-KEM-768')",
             name="purpose_algorithm",
         ),
         CheckConstraint(f"provider IN ({_in(PROVIDERS)})", name="provider"),
         CheckConstraint(f"wrap_algorithm IN ({_in(WRAP_ALGORITHMS)})", name="wrap_algorithm"),
         CheckConstraint(
-            "(purpose = 'sign') = (public_key IS NOT NULL)", name="sign_iff_public_key"
+            "(purpose IN ('sign', 'kem')) = (public_key IS NOT NULL)", name="sign_iff_public_key"
+        ),
+        CheckConstraint(WRAP_SHAPE_SQL, name="wrap_shape"),
+        CheckConstraint(
+            "purpose <> 'kem' OR length(public_key) = 1580",
+            name="kem_public",
         ),
         CheckConstraint("version > 0", name="version"),
         CheckConstraint(f"state IN ({_in(KEY_STATES)})", name="state"),
@@ -133,13 +156,15 @@ class CryptoKey(CommonColumnsMixin, Base):
     wrap_algorithm: Mapped[str] = mapped_column(Text, nullable=False, server_default=FetchedValue())
     """Cómo se envolvió el material (`0054`, `0055`): el trigger `crypto_keys_fill_wrap` la llena si
     el `INSERT` no la trae, y el `ORM` la omite si no se asigna (S10-D49)."""
-    wrap_key_id: Mapped[UUID | None] = mapped_column(nullable=True)
-    """La fila `kem` que protege la DEK cuando `wrap_algorithm = 'ML-KEM-768'` (K2); nula si no."""
+    wrap_key_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("crypto.crypto_keys.id"), nullable=True
+    )
+    """La fila `kem` que protege la DEK si `wrap_algorithm = 'ML-KEM-768'` (`0056`); nula si no."""
     rotated_at: Mapped[datetime | None] = mapped_column(nullable=True)
     rotated_by: Mapped[UUID | None] = mapped_column(nullable=True)
     public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     """Base64 de los 32 bytes de la clave pública Ed25519; obligatoria si `purpose = 'sign'`
-    (`0021`, S6-D81). No es secreta; inmutable por grants."""
+    (`0021`, S6-D81) y de la `kem` (1.184 bytes, `0056`). No es secreta; inmutable por grants."""
 
     def __repr__(self) -> str:  # sin wrapped_material
         return (

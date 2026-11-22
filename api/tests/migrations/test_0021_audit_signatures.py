@@ -32,6 +32,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 from tests.conftest import LIMPIAR_SIGNATURES
+from tests.factories.crypto_material import APXW1
 from tests.factories.triggers import disable_user_sql, rearm_always_sql
 from tests.migrations._apoyo_notificaciones import (
     CHECK_VIOLATION,
@@ -141,7 +142,7 @@ def _llave(**cambios: Any) -> dict[str, Any]:
         "provider": "local",
         "version": 1,
         "state": "active",
-        "wrapped_material": b"\x00" * 8,
+        "wrapped_material": APXW1,
     }
     fila.update(cambios)
     return fila

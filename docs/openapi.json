@@ -1509,7 +1509,8 @@
             "enum": [
               "encrypt",
               "index",
-              "sign"
+              "sign",
+              "kem"
             ],
             "title": "Purpose",
             "type": "string"

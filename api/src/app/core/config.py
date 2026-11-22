@@ -42,10 +42,11 @@ from pydantic_settings import (
 )
 
 from app.core import config_origin as _origin
+from app.core.config_crypto import CryptoSettingsFields
 from app.core.config_non_api import NON_API_ENV_VARS
 from app.core.config_ops import ops_secret_names
 from app.core.config_portal import vapid_problems
-from app.core.config_signing import DEFAULT_SIGNING_KEY_PATH, signing_path_problems
+from app.core.config_signing import signing_path_problems
 from app.core.config_storage import S3_REQUIRED, domain_problems, s3_problems
 
 _DSN = TypeAdapter(PostgresDsn)
@@ -110,7 +111,7 @@ def _anidadas(a: Path, b: Path) -> bool:
     return pa == pb or pa in pb.parents or pb in pa.parents
 
 
-class Settings(BaseSettings):
+class Settings(BaseSettings, CryptoSettingsFields):
     """Variables del api. Nombres en mayúsculas, iguales a los de `.env.example`."""
 
     model_config = SettingsConfigDict(
@@ -127,11 +128,7 @@ class Settings(BaseSettings):
     # Llaves (volumen keys). La existencia de los archivos se comprueba al cargarlos.
     JWT_PRIVATE_KEY_PATH: Path
     JWT_PUBLIC_KEY_PATH: Path | None = None
-    CRYPTO_PROVIDER: Literal["local", "openbao"]
-    CRYPTO_LOCAL_KEK_PATH: Path | None = None
-    # Llave Ed25519 de firma del bus (semilla cruda de 32 bytes); la crea `init-keys`. Vive en
-    # `sign/`, que solo montan el worker y tools; `.env` NO lleva la línea (S7-D23, ver validador).
-    CRYPTO_LOCAL_SIGNING_KEY_PATH: Path = DEFAULT_SIGNING_KEY_PATH
+    # Los campos `CRYPTO_*` viven en `config_crypto.py` (S10-D44) y se heredan del modelo base.
 
     # Aplicación.
     ENV: Literal["dev", "production"] = "production"  # falla cerrado: /docs solo con ENV=dev
@@ -234,7 +231,6 @@ class Settings(BaseSettings):
     # jamás viaja por el entorno. Obligatoria con `CRYPTO_PROVIDER=openbao`.
     OPENBAO_TOKEN_FILE: Path | None = None
     OPENBAO_TIMEOUT_S: int = Field(default=5, gt=0)
-    CRYPTO_RECOVERY_POLL_S: int = Field(default=20, gt=0)
     SMTP_HOST: str | None = None
     SMTP_PORT: int = Field(default=587, gt=0, le=65535)
     SMTP_USER: str | None = None

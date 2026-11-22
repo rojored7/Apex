@@ -101,7 +101,7 @@ async def _load(
     proveedor = current_provider()
     resolver = make_resolver(settings, creation=proveedor, with_signing=with_signing)
     if create_missing:
-        await ensure_keys(session, proveedor, resolver)
+        await ensure_keys(session, proveedor, resolver, wrap_alg=settings.CRYPTO_WRAP_ALG)
         return
     keyring = Keyring()
     await keyring.load_all(session, resolver, classes=classes)

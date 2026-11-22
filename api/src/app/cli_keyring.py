@@ -41,41 +41,60 @@ _RAZON = {
 }
 
 
-async def load_keyring(session: Any, resolver: ProviderResolver, *, persist: bool = True) -> None:
+async def _open_active_rows(session: Any, resolver: ProviderResolver) -> None:
+    """Abre cada fila `active` no `sign` (S4B-D62): una que no abre sale con 2, sin `INSERT`."""
+    filas = await session.execute(
+        select(
+            CryptoKey.id,
+            CryptoKey.purpose,
+            CryptoKey.state,
+            CryptoKey.provider,
+            CryptoKey.wrap_algorithm,
+            CryptoKey.wrap_key_id,
+            CryptoKey.wrapped_material,
+        ).where(CryptoKey.state == "active", CryptoKey.purpose != "sign")
+    )
+    abridor = Unwrapper(resolver)
+    try:
+        for fila in filas.all():
+            if fila.purpose == "kem":  # la semilla abre y su id coincide; no se conserva
+                semilla = await abridor.open_kem_seed(fila)
+                semilla[:] = bytes(len(semilla))
+            else:
+                await abridor.open_row(fila, session=session)
+    except CryptoUnavailable as error:
+        typer.echo(f"crypto: {_RAZON[error.reason]}", err=True)
+        raise typer.Exit(code=2) from None
+    except CryptoError:
+        typer.echo("crypto: unwrap_failed: una DEK activa no se abre con la KEK", err=True)
+        raise typer.Exit(code=2) from None
+
+
+async def load_keyring(
+    session: Any,
+    resolver: ProviderResolver,
+    *,
+    persist: bool = True,
+    wrap_alg: str = "classic",
+) -> None:
     """Bajo `SYSTEM_USER_ID`: abre cada DEK `active` existente (si una no se desenvuelve,
     `unwrap_failed`, salida 2 y ningún `INSERT`: S4B-D62) y luego `ensure_keys`; confirma solo
     si `ensure_keys` creó llaves (hay filas `wrap` pendientes) y `persist`, si no, deshace.
     `persist=False` (`import-members --dry-run`): las llaves faltantes viven solo en el keyring
-    del proceso y no se escribe nada, ni en `crypto_keys` ni en `crypto_ops`."""
+    del proceso y no se escribe nada, ni en `crypto_keys` ni en `crypto_ops`. `wrap_alg` es
+    `CRYPTO_WRAP_ALG` (S10-D51): solo cambia la envoltura de las DEK que `ensure_keys` deba crear;
+    sin fila `kem` activa y con `ML-KEM-768` sale 2 con `kem_missing` y ningún `INSERT`."""
     proveedor = current_provider()
     with actor_scope(SYSTEM_USER_ID):
         async with session.begin():
-            filas = await session.execute(
-                select(
-                    CryptoKey.id,
-                    CryptoKey.purpose,
-                    CryptoKey.state,
-                    CryptoKey.provider,
-                    CryptoKey.wrap_algorithm,
-                    CryptoKey.wrap_key_id,
-                    CryptoKey.wrapped_material,
-                ).where(CryptoKey.state == "active", CryptoKey.purpose != "sign")
-            )
-            abridor = Unwrapper(resolver)
+            await _open_active_rows(session, resolver)
             try:
-                for fila in filas.all():
-                    if fila.purpose == "kem":  # la semilla abre y su id coincide; no se conserva
-                        semilla = await abridor.open_kem_seed(fila)
-                        semilla[:] = bytes(len(semilla))
-                    else:
-                        await abridor.open_row(fila, session=session)
-            except CryptoUnavailable as error:
-                typer.echo(f"crypto: {_RAZON[error.reason]}", err=True)
+                await ensure_keys(session, proveedor, resolver, wrap_alg=wrap_alg)
+            except CryptoError as error:
+                if error.code != "kem_missing":
+                    raise
+                typer.echo(f"crypto: {error}", err=True)
                 raise typer.Exit(code=2) from None
-            except CryptoError:
-                typer.echo("crypto: unwrap_failed: una DEK activa no se abre con la KEK", err=True)
-                raise typer.Exit(code=2) from None
-            await ensure_keys(session, proveedor, resolver)
             creadas = any(fila.verb == "wrap" for fila in oplog.pending_rows())
             if not (persist and creadas):
                 await session.rollback()  # nada que guardar: sin filas `unwrap`

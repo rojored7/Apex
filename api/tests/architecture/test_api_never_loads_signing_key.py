@@ -4,8 +4,9 @@ AST: solo `worker/` y `cli*` pasan algo distinto de `False` a `with_signing` / `
 una variable, ni `1`, ni `**{...}` hacia las funciones que los declaran); el cierre de imports de
 `main.py` (con `importlib.import_module`, incluido el f-string de módulos) nunca lo hace ni alcanza
 `cli*` o `worker/`; `core/` y `modules/` nunca importan `app.cli*`; el proveedor local solo se
-construye en `provider.py`; `DEFAULT_SIGNING_KEY_PATH` solo lo importa `config.py`; y los únicos
-lectores de `CRYPTO_LOCAL_SIGNING_KEY_PATH` son los de la lista cerrada (E3).
+construye en `provider.py`; `DEFAULT_SIGNING_KEY_PATH` solo lo importan `config.py` y
+`config_crypto.py` (S10-D44); y los únicos lectores de `CRYPTO_LOCAL_SIGNING_KEY_PATH` son los de
+la lista cerrada (E3).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "app"
 FLAGS = {"with_signing", "signing_key"}
 LECTORES_DE_LA_VARIABLE = {
     "core/config.py",
+    "core/config_crypto.py",  # S10-K3 (S10-D44): los campos CRYPTO_* salieron de config.py
     "core/config_signing.py",
     "core/crypto/local_provider.py",
     "core/crypto/provider.py",
@@ -202,7 +204,11 @@ def test_el_valor_por_omision_de_la_ruta_solo_lo_usa_config() -> None:
         )
     }
 
-    assert usuarios <= {"core/config.py", "core/config_signing.py"}, sorted(usuarios)
+    assert usuarios <= {
+        "core/config.py",
+        "core/config_crypto.py",  # S10-K3 (S10-D44)
+        "core/config_signing.py",
+    }, sorted(usuarios)
 
 
 def _lee_la_variable(n: ast.AST) -> bool:

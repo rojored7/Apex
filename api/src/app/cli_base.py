@@ -180,7 +180,9 @@ async def crypto_runtime(
     from app.cli_keyring import load_keyring
 
     async with cli_runtime(settings, options) as session:
-        await load_keyring(session, resolver, persist=persist_keys)
+        await load_keyring(
+            session, resolver, persist=persist_keys, wrap_alg=settings.CRYPTO_WRAP_ALG
+        )
         yield session
 
 

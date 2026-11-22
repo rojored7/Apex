@@ -363,6 +363,8 @@ jobs:
         run: |
           cp .env.example .env
           cp .env.ops.example .env.ops
+          # S10-D51 (S10-D3, S10-D18): la envoltura ML-KEM nunca se activa en el stack de CI.
+          grep -qx 'CRYPTO_WRAP_ALG=classic' .env || { echo "::error::CRYPTO_WRAP_ALG debe valer classic"; exit 1; }
           SMOKE_KEEP=1 bash scripts/ci/compose-smoke.sh
       - name: restauración de punta a punta (S4B-B3a)
         # Con el stack del smoke arriba: export-kek (pty), run.sh, restore.sh con firma e inspección
@@ -419,6 +421,8 @@ jobs:
       - name: entorno y .env.seed efímero
         run: |
           cp .env.example .env
+          # S10-D51 (S10-D3, S10-D18): la envoltura ML-KEM nunca se activa en el stack de CI.
+          grep -qx 'CRYPTO_WRAP_ALG=classic' .env || { echo "::error::CRYPTO_WRAP_ALG debe valer classic"; exit 1; }
           # Perfil E2E de los límites del api (E5): topes altos solo en este job.
           sed -i -E \
             -e 's/^(LOGIN_IP_LIMIT|LOGIN_ACCOUNT_LIMIT|LOGIN_LOCK_AFTER|REFRESH_IP_LIMIT|RESET_IP_LIMIT|FORGOT_IP_LIMIT|LOGOUT_IP_LIMIT)=.*/\1=1000/' \

@@ -54,7 +54,7 @@ from app.core.context import SYSTEM_USER_ID
 from app.core.crypto import bus, oplog
 from app.core.crypto.bootstrap import DEK_LEN
 from app.core.crypto.discovery import ColumnRef, encrypted_columns
-from app.core.crypto.envelope import envelope_for_new
+from app.core.crypto.envelope import configured_wrap_alg, envelope_for_new_dek
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.keyring import current_keyring
 from app.core.crypto.mac import hmac_sha256_hex
@@ -229,19 +229,28 @@ async def _swap_key(
 ) -> tuple[CryptoKey, bytearray]:
     """`old` pasa a `decrypt_only` y nace la versión siguiente `active`; devuelve (nueva, DEK).
 
-    Quien llama deja la DEK en ceros al terminar (S5-D151)."""
+    Quien llama deja la DEK en ceros al terminar (S5-D151). La envoltura de la nueva sigue a
+    `CRYPTO_WRAP_ALG` (S10-D51) y se elige ANTES de tocar la llave vigente: sin fila `kem` activa
+    falla cerrado con `kem_missing` y `old` queda como estaba."""
     next_key_state(old.state, "rotate", old.purpose)
+    proveedor = _provider()
+    envoltura = await envelope_for_new_dek(
+        session,
+        proveedor,
+        current_keyring().resolver or (lambda _n: proveedor),
+        configured_wrap_alg(),
+    )
+    dek = bytearray(os.urandom(DEK_LEN))
+    nueva_id = uuid4()
+    try:  # se sella ANTES de tocar `old`: un custodio sellado o una `kem` que no abre no lo cambian
+        sellada = await envoltura.seal(dek, key_id=nueva_id)
+    except BaseException:
+        dek[:] = bytes(len(dek))
+        raise
     old.state = "decrypt_only"
     old.rotated_at = current_clock().now_utc()
     old.rotated_by = actor
     await session.flush()  # libera el índice único de la activa antes de insertar la nueva
-    dek = bytearray(os.urandom(DEK_LEN))
-    nueva_id = uuid4()
-    try:
-        sellada = await envelope_for_new(_provider()).seal(dek, key_id=nueva_id)
-    except BaseException:
-        dek[:] = bytes(len(dek))
-        raise
     nueva = CryptoKey(
         id=nueva_id,
         purpose=old.purpose,

@@ -853,6 +853,35 @@ def test_los_numeros_de_s5_exigen_mayor_que_cero(tmp_path: Path, nombre: str) ->
     _rechaza(tmp_path, nombre, **{nombre: "0"})
 
 
+# S10-K3 (S10-D51, S10-D18): CRYPTO_WRAP_ALG nace apagada.
+def test_crypto_wrap_alg_por_omision_es_la_envoltura_clasica(tmp_path: Path) -> None:
+    assert _cargar(tmp_path).CRYPTO_WRAP_ALG == "classic"
+
+
+def test_crypto_wrap_alg_acepta_ml_kem_768(tmp_path: Path) -> None:
+    assert _cargar(tmp_path, CRYPTO_WRAP_ALG="ML-KEM-768").CRYPTO_WRAP_ALG == "ML-KEM-768"
+
+
+@pytest.mark.parametrize("valor", ["ML-KEM-512", "ml-kem-768", "A256GCMKW", "hybrid"])
+def test_crypto_wrap_alg_rechaza_otros_valores_sin_eco(tmp_path: Path, valor: str) -> None:
+    error = _rechaza(tmp_path, "CRYPTO_WRAP_ALG", CRYPTO_WRAP_ALG=valor)
+    assert valor not in str(error)
+
+
+def test_los_campos_de_cifrado_viven_en_config_crypto_y_settings_los_hereda() -> None:
+    from app.core.config_crypto import CryptoSettingsFields
+
+    campos = set(CryptoSettingsFields.model_fields)
+    assert campos == {
+        "CRYPTO_PROVIDER",
+        "CRYPTO_LOCAL_KEK_PATH",
+        "CRYPTO_LOCAL_SIGNING_KEY_PATH",
+        "CRYPTO_RECOVERY_POLL_S",
+        "CRYPTO_WRAP_ALG",
+    }
+    assert campos <= set(Settings.model_fields)
+
+
 def test_smtp_sin_ningun_campo_es_valido_y_deja_el_correo_apagado(tmp_path: Path) -> None:
     s = _cargar(tmp_path)
     assert s.SMTP_HOST is None and s.SMTP_PASSWORD is None and s.SMTP_FROM is None

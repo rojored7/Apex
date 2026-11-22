@@ -37,6 +37,7 @@ apex/
         config.py        # Settings con pydantic-settings, todo desde .env
         config_storage.py # reglas puras de S3 y dominio público (nombres de variables inválidas, nunca valores); config.py las reexporta para no pasar de 800 líneas (S6-W0-5, S6-D21)
         config_origin.py # public_origin, validate_origins y cookie_secure: con APEX_DOMAIN el origen es https://<dominio>, sin él FRONT_BASE_URL; config.py las reexporta y las llama en su validador final (S6-E1, S6-D125)
+        config_crypto.py # CryptoSettingsFields: los campos CRYPTO_* de Settings (que hereda de él) y CRYPTO_WRAP_ALG (`classic` por defecto: envoltura de las DEK NUEVAS; `ML-KEM-768` exige una fila `kem`, falla cerrado con `kem_missing` y no se recomienda en producción, S10-D51, S10-D18); la reciben api y tools; el worker la lleva fija en `classic` (Sprint 10, S10-K3)
         db.py            # engine async, sesión, Base, CommonColumnsMixin
         clock.py         # Clock, SystemClock, FrozenClock, today_bogota()
         context.py       # SYSTEM_USER_ID, actor y lote actuales (contextvars), request_id

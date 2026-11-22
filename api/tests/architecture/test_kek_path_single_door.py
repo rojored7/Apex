@@ -25,6 +25,7 @@ ABREN: Final = frozenset({"core/crypto/local_provider.py", "core/crypto/archive.
 NOMBRAN_LA_RUTA: Final = frozenset(
     {
         "core/config.py",
+        "core/config_crypto.py",  # S10-K3 (S10-D44): CRYPTO_LOCAL_KEK_PATH salió de config.py
         "core/crypto/local_provider.py",
         "core/crypto/archive.py",
         "core/crypto/provider.py",

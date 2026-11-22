@@ -856,6 +856,8 @@ Esqueletos que completan los slices del Sprint 4A (`docs/ddd/blueprints/sprint-0
 
 ## 12. Respaldo, restauración, KEK y rotación (Sprint 4B)
 
+> Rollback y `CRYPTO_WRAP_ALG` (S10-K3): antes de volver a una imagen anterior, `rewrap-keys --status` (llega con US-199) o, solo lectura, `SELECT count(*) FROM crypto.crypto_keys WHERE wrap_algorithm = 'ML-KEM-768'` dicen si hay DEK `apxk1`; con alguna, toda imagen a la que se vuelva debe ser v1.0 o posterior. La variable nace apagada (`classic`).
+
 Esqueleto de S4B-W0-1; cada slice completa su parte (W0-3 roles y entorno, B2 estado del respaldo, B3a restauración y KEK, B3b rotación, B4 despliegue). Todo lo de abajo corre desde Bash en la raíz del repo con `DC="docker compose --env-file .env -f infra/compose.yml -f infra/compose.dev.yml"`.
 
 ### Qué hace el servicio `backup` (S4B-W0-1)

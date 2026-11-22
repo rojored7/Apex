@@ -430,6 +430,9 @@ assert_contains "rollback nombra apex-web:prev-<fecha>" "$cuerpo_rb" "apex-web:p
 assert_contains "rollback nombra apex-backup:prev-<fecha>" "$cuerpo_rb" "apex-backup:prev-$NOW"
 assert_contains "rollback nombra el manifiesto pre-deploy" "$cuerpo_rb" "pre-deploy-20261103-120000.json"
 assert_contains "rollback dice que no restaura la base" "$cuerpo_rb" "este script no restaura la base"
+# S10-K3 (S10-D51): la línea fija sobre la envoltura ML-KEM, sin preguntar a la base.
+assert_contains "rollback avisa de las filas ML-KEM-768" "$cuerpo_rb" "rewrap-keys --status"
+assert_contains "rollback exige una imagen v1.0 o posterior" "$cuerpo_rb" "toda imagen a la que se vuelva debe ser v1.0 o posterior"
 assert_eq "rollback sin PASSWORD/SECRET/AGE-SECRET" 0 "$(printf '%s' "$cuerpo_rb" | grep -cE 'PASSWORD|SECRET|AGE-SECRET' || true)"
 assert_contains "imprime el log del api al fallar" "$OUT" "linea de log falsa"
 assert_contains "pide 100 lineas del log" "$(cat "$LOGD")" "--tail 100"

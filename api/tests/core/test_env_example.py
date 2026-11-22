@@ -796,3 +796,12 @@ def test_vapid_publica_y_sujeto_van_en_env_example_y_la_privada_solo_en_operacio
     assert "VAPID_PRIVATE_KEY" not in publico
     assert ops["VAPID_PRIVATE_KEY"] == ""
     assert "VAPID_PUBLIC_KEY" not in ops and "VAPID_SUBJECT" not in ops
+
+
+# S10-K3 (S10-D51, S10-D18, S10-D3): la variable se documenta y NUNCA viene activa en el ejemplo.
+def test_crypto_wrap_alg_documentada_y_apagada_en_el_ejemplo() -> None:
+    claves = _claves()
+    assert claves["CRYPTO_WRAP_ALG"] == "classic"
+    assert "CRYPTO_WRAP_ALG" not in _claves(EJEMPLO_OPS)
+    texto = EJEMPLO.read_text(encoding="utf-8")
+    assert "no se recomienda en producción" in texto

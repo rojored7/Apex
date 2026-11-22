@@ -445,6 +445,7 @@ main() {
       printf 'Importante: este script no restaura la base. Si la migración nueva ya corrió, bajar\n'
       printf 'las imágenes NO deshace el esquema: siga docs/RUNBOOK.md sección 12 (rollback por\n'
       printf 'migración o restauración del respaldo previo con restore.sh).\n'
+      printf 'Si rewrap-keys --status muestra filas ML-KEM-768, toda imagen a la que se vuelva debe ser v1.0 o posterior.\n'
     } > "$ROLLBACK"
   )
   fallo_despliegue() { # <motivo>

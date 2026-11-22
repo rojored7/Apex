@@ -596,3 +596,44 @@ async def test_ed25519_explicito_con_una_llave_transit_mldsa_se_rechaza(
 
     assert resultado.exit_code == 2
     assert await llaves_sign(custodia.fabrica) == []
+
+
+# CRYPTO_WRAP_ALG (S10-K3, US-198; S10-D51): la DEK de attachment.sensitive sigue a la variable ---
+
+
+async def test_attachment_sensitive_con_ml_kem_y_kem_activa_nace_apxk1(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    engine: AsyncEngine,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _quitar_clase(engine, ADJUNTOS)
+    assert _crear(settings_prueba, monkeypatch, "key.wrap", "--as", admin.email).exit_code == 0
+    (fila_kem,) = await _filas_de(sin_fila_sign, "key.wrap")
+    activada = settings_prueba.model_copy(update={"CRYPTO_WRAP_ALG": "ML-KEM-768"})
+
+    resultado = _crear(activada, monkeypatch, ADJUNTOS, "--as", admin.email)
+
+    assert resultado.exit_code == 0, resultado.output
+    (llave,) = await _filas_de(sin_fila_sign, ADJUNTOS)
+    assert (llave.wrap_algorithm, llave.wrap_key_id) == ("ML-KEM-768", fila_kem.id)
+    assert bytes(llave.wrapped_material).startswith(b"apxk1")
+    assert llave.provider == fila_kem.provider
+
+
+async def test_attachment_sensitive_con_ml_kem_y_sin_kem_sale_2_y_no_crea_la_fila(
+    settings_prueba: Settings,
+    sin_fila_sign: Fabrica,
+    engine: AsyncEngine,
+    admin: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _quitar_clase(engine, ADJUNTOS)
+    activada = settings_prueba.model_copy(update={"CRYPTO_WRAP_ALG": "ML-KEM-768"})
+
+    resultado = _crear(activada, monkeypatch, ADJUNTOS, "--as", admin.email)
+
+    assert resultado.exit_code == 2, resultado.output
+    assert "key.wrap" in resultado.output and "kem_missing" in resultado.output
+    assert await _filas_de(sin_fila_sign, ADJUNTOS) == []

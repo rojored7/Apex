@@ -148,6 +148,8 @@ services:
       USER_PASSWORD_CHANGE_LIMIT_PER_15MIN: ${USER_PASSWORD_CHANGE_LIMIT_PER_15MIN:-5}
       # S10-D38 (M-7): el api solo conoce la pública; la privada es de worker y tools.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      # S10-D51 (S10-D18): envoltura de las DEK nuevas; apagada (classic). El worker no crea llaves.
+      CRYPTO_WRAP_ALG: ${CRYPTO_WRAP_ALG:-classic}
       TV_IP_LIMIT: ${TV_IP_LIMIT:-12}
       TV_TOKEN_LIMIT: ${TV_TOKEN_LIMIT:-30}
       # S5-D107: ruta del token de OpenBao (volumen openbao-token-api); inerte con CRYPTO_PROVIDER=local.
@@ -230,6 +232,8 @@ services:
       BACKUP_DIR: /data/backups
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # S10-D51: el worker no crea llaves; fija en classic para que el `.env` (env_file) no la active.
+      CRYPTO_WRAP_ALG: classic
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
@@ -308,6 +312,8 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      # S10-D51 (S10-D18): `init-keys` y las rotaciones crean DEK; apagada (classic) por defecto.
+      CRYPTO_WRAP_ALG: ${CRYPTO_WRAP_ALG:-classic}
       OPENBAO_TOKEN_FILE: /run/apex/openbao/token
       BACKUP_SIGN_PUBKEY: ${BACKUP_SIGN_PUBKEY:-}
     volumes:

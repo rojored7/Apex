@@ -825,6 +825,12 @@ check("VAPID_PUBLIC_KEY" in ent("api"), "S10-D38: api recibe VAPID_PUBLIC_KEY")
 check(all(n in ent(s) for s in ("worker", "tools") for n in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT")), "S10-D38: worker y tools reciben las tres VAPID_*")
 check(not [s for s, d in todos.items() if s not in ("worker", "tools") and "VAPID_PRIVATE_KEY" in json.dumps(d)], "S10-D38/M-7: VAPID_PRIVATE_KEY solo en worker y tools")
 
+# S10-K3 (S10-D51, S10-D18): CRYPTO_WRAP_ALG la reciben api y tools (crean DEK), no el worker, y por
+# omision vale classic (apagada).
+check("CRYPTO_WRAP_ALG" in ent("api") and "CRYPTO_WRAP_ALG" in ent("tools"), "S10-D51: api y tools reciben CRYPTO_WRAP_ALG")
+check(ent("worker").get("CRYPTO_WRAP_ALG") == "classic" and entorno_de(todos, "worker").get("CRYPTO_WRAP_ALG") == "classic", "S10-D51: el worker tiene CRYPTO_WRAP_ALG fija en classic aunque .env diga otra cosa")
+check(ent("api").get("CRYPTO_WRAP_ALG") == "classic" and ent("tools").get("CRYPTO_WRAP_ALG") == "classic", f"S10-D18: CRYPTO_WRAP_ALG vale classic por omision ({ent('api').get('CRYPTO_WRAP_ALG')}/{ent('tools').get('CRYPTO_WRAP_ALG')})")
+
 print(f"test_compose_config: {len(fallas)} fallas")
 sys.exit(1 if fallas else 0)
 EOF

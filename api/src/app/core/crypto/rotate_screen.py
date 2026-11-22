@@ -167,5 +167,11 @@ async def start_from_screen(
         nueva, dek = await service._swap_key(session, llave, by)
     except IntegrityError:  # otro proceso ganó la carrera por el índice único de jobs o llaves
         raise ConflictError("rotation_running", "Ya hay una rotación en curso.") from None
+    except CryptoError as error:
+        if error.code != "kem_missing":
+            raise
+        raise ConflictError(
+            "kem_missing", "Falta la fila kem: init-keys --data-class key.wrap."
+        ) from None
     dek[:] = bytes(len(dek))
     return RotationStarted(job.id, nueva.id, llave.id, llave.data_class)

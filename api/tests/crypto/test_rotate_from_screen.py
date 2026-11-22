@@ -25,7 +25,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.clock import FrozenClock
-from app.core.crypto import reencryptor, rotate_job
+from app.core.crypto import reencryptor, rotate_job, service
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.keyring import configure_keyring
 from app.core.crypto.local_provider import LocalFileProvider
@@ -647,3 +647,46 @@ async def test_el_post_deja_los_verbos_rotate_y_wrap_en_crypto_ops(
             )
         }
     assert {"rotate", "wrap"} <= verbos, verbos
+
+
+# S10-K3 (US-198; S10-D51): la rotación desde la pantalla también sigue a CRYPTO_WRAP_ALG -------
+
+
+async def test_la_rotacion_desde_la_pantalla_con_ml_kem_deja_la_dek_nueva_apxk1(
+    pantalla: Pantalla,
+    puerta: PuertaDeLotes,
+    proveedor_local: LocalFileProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.crypto._kem import crear_kem
+
+    async with pantalla.fabrica() as sesion:
+        fila_kem, _semilla = await crear_kem(sesion, proveedor_local)
+        await sesion.commit()
+    monkeypatch.setattr(service, "configured_wrap_alg", lambda: "ML-KEM-768")
+    ids, vieja = await _sembrar(pantalla)
+    puerta.abrir()
+
+    r = await pantalla.rotar(vieja)
+    await pantalla.terminar()
+
+    assert r.status_code == 202, r.text
+    v1, v2 = await pantalla.llaves()
+    assert (v1.state, v1.wrap_algorithm) == ("decrypt_only", "A256GCMKW")
+    assert (v2.state, v2.wrap_algorithm, v2.wrap_key_id) == ("active", "ML-KEM-768", fila_kem.id)
+    async with pantalla.fabrica() as sesion:
+        await todo_se_lee(sesion, ids, await blobs_de_rotacion(sesion))
+
+
+async def test_la_rotacion_desde_la_pantalla_con_ml_kem_y_sin_kem_es_409_kem_missing(
+    pantalla: Pantalla, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "configured_wrap_alg", lambda: "ML-KEM-768")
+    _ids, vieja = await _sembrar(pantalla)
+
+    r = await pantalla.rotar(vieja)
+
+    assert r.status_code == 409, r.text
+    assert r.json()["error"]["code"] == "kem_missing"
+    (unica,) = await pantalla.llaves()
+    assert unica.state == "active"

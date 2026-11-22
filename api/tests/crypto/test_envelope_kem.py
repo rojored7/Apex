@@ -268,3 +268,107 @@ async def test_una_kem_decrypt_only_abre_pero_no_sella(proveedor_local: LocalFil
     with pytest.raises(CryptoError) as error:
         await envoltura.seal(bytearray(os.urandom(32)), key_id=uuid4())
     assert error.value.code == "unsupported"
+
+
+# S10-K3 (US-198; S10-D51): `envelope_for_new_dek` elige la envoltura de las DEK nuevas ----------
+
+
+class _SesionConKem:
+    """Doble de la sesión: `execute` entrega la fila `kem` activa (o ninguna)."""
+
+    def __init__(self, fila: Any) -> None:
+        self._fila = fila
+
+    async def scalar(self, _consulta: Any) -> Any:
+        return self._fila
+
+
+async def test_envelope_for_new_dek_clasica_no_toca_la_sesion(
+    proveedor_local: LocalFileProvider,
+) -> None:
+    from app.core.crypto.envelope import envelope_for_new_dek
+
+    envoltura = await envelope_for_new_dek(
+        None, proveedor_local, lambda _n: proveedor_local, "classic"
+    )  # type: ignore[arg-type]
+
+    assert isinstance(envoltura, ClassicEnvelope)
+
+
+async def test_envelope_for_new_dek_ml_kem_sella_apxk1_con_la_kem_activa(
+    proveedor_local: LocalFileProvider,
+) -> None:
+    from app.core.crypto.envelope import envelope_for_new_dek
+
+    semilla = kem.new_seed()
+    fila = await _fila_kem(proveedor_local, semilla)
+    envoltura = await envelope_for_new_dek(
+        _SesionConKem(fila),  # type: ignore[arg-type]
+        proveedor_local,
+        lambda _n: proveedor_local,
+        "ML-KEM-768",
+    )
+
+    key_id = uuid4()
+    sellada = await envoltura.seal(os.urandom(32), key_id=key_id)
+
+    assert (sellada.wrap_algorithm, sellada.wrap_key_id) == ("ML-KEM-768", fila.id)
+    assert sellada.material.startswith(b"apxk1")
+
+
+async def test_envelope_for_new_dek_ml_kem_sin_kem_es_kem_missing(
+    proveedor_local: LocalFileProvider,
+) -> None:
+    from app.core.crypto.envelope import envelope_for_new_dek
+
+    with pytest.raises(CryptoError) as error:
+        await envelope_for_new_dek(
+            _SesionConKem(None),  # type: ignore[arg-type]
+            proveedor_local,
+            lambda _n: proveedor_local,
+            "ML-KEM-768",
+        )
+
+    assert error.value.code == "kem_missing"
+
+
+async def test_envelope_for_new_dek_rechaza_un_valor_desconocido(
+    proveedor_local: LocalFileProvider,
+) -> None:
+    from app.core.crypto.envelope import envelope_for_new_dek
+
+    with pytest.raises(CryptoError) as error:
+        await envelope_for_new_dek(None, proveedor_local, lambda _n: proveedor_local, "hybrid")  # type: ignore[arg-type]
+
+    assert error.value.code == "unsupported"
+
+
+def test_configured_wrap_alg_lee_settings_y_sin_configuracion_es_clasica(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from app.core.config import ConfigError
+    from app.core.crypto import envelope
+
+    monkeypatch.setattr(
+        envelope, "get_settings", lambda: SimpleNamespace(CRYPTO_WRAP_ALG="ML-KEM-768")
+    )
+    assert envelope.configured_wrap_alg() == "ML-KEM-768"
+
+    def sin_configuracion() -> None:
+        raise ConfigError(missing=["DATABASE_URL"], invalid=[])
+
+    monkeypatch.setattr(envelope, "get_settings", sin_configuracion)
+    assert envelope.configured_wrap_alg() == "classic"
+
+
+def test_configured_wrap_alg_no_traga_otros_errores(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.crypto import envelope
+
+    def roto() -> None:
+        raise RuntimeError("otro fallo")
+
+    monkeypatch.setattr(envelope, "get_settings", roto)
+    with pytest.raises(RuntimeError):
+        envelope.configured_wrap_alg()

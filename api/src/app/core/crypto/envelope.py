@@ -21,7 +21,11 @@ local, una `transit-aes256-gcm96` es la `vault:v<n>:` de OpenBao y una `ML-KEM-7
   `KemWrapRejected` (el keyring la salta con una alerta, H-1). `reference` (filas `sign`) no es una
   envoltura y la propia `kem` no se abre como DEK (`open_kem_seed`).
 - `envelope_for_new(creation, kem=)`: la envoltura de las DEK nuevas (la clásica del proveedor de
-  creación, o la `kem` que se le dé; K3 la elige por `CRYPTO_WRAP_ALG`).
+  creación, o la `kem` que se le dé).
+- `envelope_for_new_dek(session, creation, resolver, wrap_alg)` (S10-K3, S10-D51): la elige por
+  `CRYPTO_WRAP_ALG` (`configured_wrap_alg()`). `classic` es la del proveedor de creación;
+  `ML-KEM-768` usa la fila `kem` ACTIVA y, sin ella, falla cerrado con `kem_missing` antes de que
+  quien llama escriba nada. Solo afecta a las DEK nuevas: la lectura decide por la fila.
 
 La DEK que se pasa a `seal` no se modifica; quien llama la pone en ceros. El `repr` de `Sealed` no
 muestra el material.
@@ -30,15 +34,21 @@ muestra el material.
 from __future__ import annotations
 
 import hmac
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 from uuid import UUID
 
+from sqlalchemy import select
+
+from app.core.config import ConfigError, get_settings
 from app.core.crypto import kem as kem_format
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import KeyProvider, ProviderResolver
+
+logger = logging.getLogger(__name__)
 
 CLASSIC_ALGORITHM: Final[dict[str, str]] = {
     "local": "A256GCMKW",
@@ -47,6 +57,8 @@ CLASSIC_ALGORITHM: Final[dict[str, str]] = {
 """Nombre de proveedor -> `wrap_algorithm` de su envoltura clásica."""
 _PROVIDER_OF: Final[dict[str, str]] = {alg: name for name, alg in CLASSIC_ALGORITHM.items()}
 KEM_ALGORITHM: Final = "ML-KEM-768"
+CLASSIC_WRAP: Final = "classic"
+"""Valor de `CRYPTO_WRAP_ALG` que deja la envoltura de siempre (apagada por defecto, S10-D18)."""
 _ID_LEN: Final = 16
 _DEK_LEN: Final = 32
 _LOADABLE: Final = frozenset({"active", "decrypt_only"})
@@ -206,3 +218,35 @@ class Unwrapper:
 def envelope_for_new(creation: KeyProvider, *, kem: Envelope | None = None) -> Envelope:
     """Envoltura de las DEK nuevas: `kem` si se la da, si no la clásica de `creation`."""
     return kem if kem is not None else ClassicEnvelope(creation)
+
+
+def configured_wrap_alg() -> str:
+    """`CRYPTO_WRAP_ALG` del proceso. Sin configuración cargable (pruebas, herramientas) es la
+    clásica: el valor seguro es el que no cambia nada; un proceso real ya cargó `Settings`."""
+    try:
+        return str(get_settings().CRYPTO_WRAP_ALG)
+    except ConfigError:
+        logger.warning("CRYPTO_WRAP_ALG: configuración no cargable; se usa la envoltura classic")
+        return CLASSIC_WRAP
+
+
+async def envelope_for_new_dek(
+    session: Any, creation: KeyProvider, resolver: ProviderResolver, wrap_alg: str
+) -> Envelope:
+    """Envoltura de las DEK NUEVAS según `CRYPTO_WRAP_ALG`; se pide ANTES de escribir nada."""
+    if wrap_alg == CLASSIC_WRAP:
+        return envelope_for_new(creation)
+    if wrap_alg != KEM_ALGORITHM:
+        raise CryptoError("unsupported", "CRYPTO_WRAP_ALG no admite ese valor")
+    fila_kem = await session.scalar(
+        select(CryptoKey)
+        .where(CryptoKey.purpose == "kem", CryptoKey.state == "active")
+        .order_by(CryptoKey.version.desc())
+        .limit(1)
+    )
+    if fila_kem is None:
+        raise CryptoError(
+            "kem_missing",
+            "CRYPTO_WRAP_ALG=ML-KEM-768 exige una fila kem activa: init-keys --data-class key.wrap",
+        )
+    return envelope_for_new(creation, kem=Unwrapper(resolver).kem_envelope(fila_kem))

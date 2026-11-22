@@ -29,6 +29,7 @@ CryptoCode = Literal[
     "rotation_not_supported",
     "sign_unavailable",
     "class_mismatch",
+    "kem_missing",
 ]
 
 

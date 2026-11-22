@@ -7,10 +7,10 @@ primero de la clase (`ML-DSA-65` en `backup.signature`); con OpenBao `Ed25519` s
 interopera con ML-DSA-65. Antes de confirmar, la fila se AUTOVERIFICA: el proveedor firma un
 mensaje fijo y la firma debe verificar en proceso con la pública de la fila (L-12); si no, 2 con un
 texto fijo (nunca el del custodio) y ninguna fila. Con una clase cifrada sin columnas
-(`attachment.sensitive`) crea la fila `encrypt` con una DEK nueva, sin persistir antes lo que
-`ensure_keys` crearía, para que la cree y
-la audite este comando (`crypto.crypto_keys`, sin material). Otra clase: 2 `unknown_data_class`.
-Con `ENV=production` exige `--as`.
+(`attachment.sensitive`) crea la fila `encrypt` con una DEK nueva (envoltura por `CRYPTO_WRAP_ALG`,
+S10-D51), sin persistir antes lo que `ensure_keys` crearía, para que la cree y la audite este
+comando (`crypto.crypto_keys`, sin material). Otra clase: 2 `unknown_data_class`. Con
+`ENV=production` exige `--as`.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from app.cli_base import (
 from app.core import audit
 from app.core.config import Settings
 from app.core.crypto.class_rows import new_encrypt_row, new_kem_row
+from app.core.crypto.errors import CryptoError
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import KeyProvider, current_provider
 from app.core.crypto.registry import REGISTRY
@@ -102,7 +103,7 @@ async def ensure_data_class(
     if REGISTRY[data_class].kem:
         return await _ensure_kem(session, data_class, actor)
     if not REGISTRY[data_class].sign:
-        return await _ensure_encrypt(session, data_class, actor)
+        return await _ensure_encrypt(session, settings, data_class, actor)
     filas = await _rows(session, "sign", data_class)
     activa = next((f for f in filas if f.state == "active"), None)
     if activa is not None and activa.public_key is not None:
@@ -134,16 +135,22 @@ async def ensure_data_class(
     return await _persist(session, nueva, actor)
 
 
-async def _ensure_encrypt(session: AsyncSession, data_class: str, actor: UUID) -> DataClassReport:
-    """La DEK `encrypt` de una clase sin columnas (S6-D72); el candado ya está tomado."""
+async def _ensure_encrypt(
+    session: AsyncSession, settings: Settings, data_class: str, actor: UUID
+) -> DataClassReport:
+    """La DEK `encrypt` de una clase sin columnas (S6-D72); con `ML-KEM-768` sin `kem`: 2."""
     filas = await _rows(session, "encrypt", data_class)
     activa = next((f for f in filas if f.state == "active"), None)
     if activa is not None:
         return DataClassReport("exists", activa.provider, activa.algorithm, "encrypt")
     version = max((f.version for f in filas), default=0) + 1
-    return await _persist(
-        session, await new_encrypt_row(current_provider(), data_class, version, actor), actor
-    )
+    try:
+        nueva = await new_encrypt_row(
+            session, settings, current_provider(), data_class, version, actor
+        )
+    except CryptoError as error:
+        reject(str(error), COMMAND)
+    return await _persist(session, nueva, actor)
 
 
 async def _ensure_kem(session: AsyncSession, data_class: str, actor: UUID) -> DataClassReport:

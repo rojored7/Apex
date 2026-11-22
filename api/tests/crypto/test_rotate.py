@@ -8,15 +8,19 @@ La auditoría con el motivo la escribe el CLI (`tests/cli/test_rotate_key_cli.py
 
 from __future__ import annotations
 
+from uuid import UUID
+
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.clock import FrozenClock
-from app.core.crypto import bus
+from app.core.crypto import bus, service
 from app.core.crypto.errors import CryptoError
+from app.core.crypto.local_provider import LocalFileProvider
 from app.core.crypto.models import CryptoJob
 from app.core.crypto.service import start_rotation, validate_reason
+from tests.crypto._kem import crear_kem
 from tests.crypto._rotacion import (
     CLASE_ROTADA,
     Fabrica,
@@ -318,3 +322,86 @@ def test_un_reason_valido_se_acepta(motivo: str) -> None:
 def test_validate_reason_rechaza_lo_que_start_rotation_rechaza(motivo: str) -> None:
     with pytest.raises(ValueError):
         validate_reason(motivo)
+
+
+# S10-K3 (US-198; S10-D51): la DEK que nace de una rotación sigue a CRYPTO_WRAP_ALG ---------------
+
+
+async def _kem_confirmada(fabrica: Fabrica, proveedor: LocalFileProvider) -> object:
+    async with fabrica() as sesion:
+        fila, _semilla = await crear_kem(sesion, proveedor)
+        await sesion.commit()
+    return fila.id
+
+
+async def test_rotar_con_ml_kem_deja_la_dek_nueva_apxk1_y_todo_se_lee(
+    rotacion_lista: Fabrica,
+    proveedor_local: LocalFileProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kem_id = await _kem_confirmada(rotacion_lista, proveedor_local)
+    monkeypatch.setattr(service, "configured_wrap_alg", lambda: "ML-KEM-768")
+    async with rotacion_lista() as sesion:
+        ids = await filas_rotacion(sesion)
+
+    corrida = await rotar(rotacion_lista)
+
+    assert corrida.cerrada is True
+    async with rotacion_lista() as sesion:
+        v1, v2 = await llaves_de(sesion)
+        assert (v1.wrap_algorithm, v1.wrap_key_id) == ("A256GCMKW", None)  # la anterior no se toca
+        assert (v2.wrap_algorithm, v2.wrap_key_id) == ("ML-KEM-768", kem_id)
+        assert bytes(v2.wrapped_material).startswith(b"apxk1")
+        await todo_se_lee(sesion, ids, await blobs_de_rotacion(sesion))
+
+
+async def test_rotar_sin_variable_sigue_clasico_aunque_haya_kem(
+    rotacion_lista: Fabrica, proveedor_local: LocalFileProvider
+) -> None:
+    await _kem_confirmada(rotacion_lista, proveedor_local)
+    async with rotacion_lista() as sesion:
+        await filas_rotacion(sesion, 10)
+
+    await rotar(rotacion_lista)
+
+    async with rotacion_lista() as sesion:
+        _v1, v2 = await llaves_de(sesion)
+        assert (v2.wrap_algorithm, v2.wrap_key_id) == ("A256GCMKW", None)
+
+
+async def test_rotar_con_ml_kem_y_sin_kem_falla_cerrado_y_no_toca_la_llave_vigente(
+    rotacion_lista: Fabrica, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "configured_wrap_alg", lambda: "ML-KEM-768")
+    async with rotacion_lista() as sesion:
+        vigente = await llave_activa(sesion)
+
+    with pytest.raises(CryptoError) as error:
+        await iniciar(rotacion_lista)
+
+    assert error.value.code == "kem_missing"
+    async with rotacion_lista() as sesion:
+        (unica,) = await llaves_de(sesion)
+        assert (unica.id, unica.state, unica.version) == (vigente.id, "active", 1)
+
+
+async def test_si_la_kem_no_abre_al_sellar_la_llave_vigente_no_cambia(
+    rotacion_lista: Fabrica,
+    proveedor_local: LocalFileProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L2 de la revisión: la DEK nueva se sella ANTES de pasar la vigente a `decrypt_only`."""
+    from app.core.crypto.envelope import KemEnvelope
+
+    await _kem_confirmada(rotacion_lista, proveedor_local)
+    monkeypatch.setattr(service, "configured_wrap_alg", lambda: "ML-KEM-768")
+
+    async def falla(*_a: object, **_k: object) -> None:
+        raise CryptoError("unwrap_failed", "la kem no abre")
+
+    monkeypatch.setattr(KemEnvelope, "seal", falla)
+    async with rotacion_lista() as sesion:
+        vigente = await llave_activa(sesion)
+        with pytest.raises(CryptoError):
+            await service._swap_key(sesion, vigente, UUID(int=7))
+        assert vigente.state == "active" and vigente.rotated_at is None

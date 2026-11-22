@@ -1,7 +1,7 @@
 // S2-F5: esquemas de los formularios de configuración con los rangos del api (N-18) y el
 // paso de un 422 con `field = "value.<campo>"` al campo del formulario.
 import { ApiError } from "../../core/api/errors";
-import { applyApiFieldError, channelsSettingsSchema, gymSettingsSchema, membershipsSettingsSchema, paymentMethodsSettingsSchema, privacySettingsSchema } from "./schemas";
+import { applyApiFieldError, channelsSettingsSchema, cryptoKeySchema, gymSettingsSchema, membershipsSettingsSchema, paymentMethodsSettingsSchema, privacySettingsSchema } from "./schemas";
 
 const GYM = { name: "APEX", nit: "", address: "", city: "", phone: "", whatsapp: "", email: "" };
 const PRIVACY = { policy_version: "2026-10", policy_text: "Autorizo el tratamiento.", retention_years: "5", consent_required_from: "" };
@@ -210,5 +210,33 @@ describe("channelsSettingsSchema · objetos anidados estrictos (V10, LOW 5)", ()
 
   it.each(["email", "whatsapp", "telegram", "push"] as const)("rechaza una clave de más en %s", (channel) => {
     expect(channelsSettingsSchema.safeParse({ ...valid, [channel]: { ...valid[channel], extra: 1 } }).success).toBe(false);
+  });
+});
+
+describe("cryptoKeySchema · wrap_algorithm (S10-K1, S10-D49)", () => {
+  const KEY = {
+    id: "11111111-1111-4111-8111-111111111111",
+    purpose: "encrypt",
+    data_class: "member.document",
+    algorithm: "A256GCM",
+    version: 1,
+    state: "active",
+    provider: "local",
+    wrap_algorithm: "A256GCMKW",
+    created_at: "2026-03-02T15:00:00Z",
+    rotated_at: null,
+    age_days: 3,
+    records_count: 1,
+  };
+
+  it.each(["A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference"])("acepta %s", (wrap_algorithm) => {
+    expect(cryptoKeySchema.safeParse({ ...KEY, wrap_algorithm }).success).toBe(true);
+  });
+
+  it("rechaza un valor fuera del vocabulario y una llave sin el campo", () => {
+    expect(cryptoKeySchema.safeParse({ ...KEY, wrap_algorithm: "otra" }).success).toBe(false);
+    const sin: Partial<typeof KEY> = { ...KEY };
+    delete sin.wrap_algorithm;
+    expect(cryptoKeySchema.safeParse(sin).success).toBe(false);
   });
 });

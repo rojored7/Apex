@@ -92,7 +92,7 @@ def _propiedad(nombre: str, valor: str) -> dict[str, str]:
 
 
 def _material(k: CryptoKeyOut) -> dict[str, Any]:
-    # `wrap_algorithm` llega con S10-K1; hasta entonces el mecanismo no está especificado.
+    # `wrap_algorithm` (S10-K1): el mecanismo de envoltura de la fila.
     envoltura: str | None = getattr(k, "wrap_algorithm", None)
     propiedades = [
         _propiedad("apex:purpose", k.purpose),

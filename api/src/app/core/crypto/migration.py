@@ -40,16 +40,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import current_clock
 from app.core.context import actor_scope, batch_scope
 from app.core.crypto import oplog
+from app.core.crypto.envelope import ClassicEnvelope, Envelope, Sealed
 from app.core.crypto.errors import CryptoError
-from app.core.crypto.models import CryptoJob, CryptoKey
+from app.core.crypto.models import WRAPPED_PURPOSES, CryptoJob, CryptoKey
 from app.core.crypto.openbao_wire import parse_version
-from app.core.crypto.provider import KeyProvider, ProviderResolver
+from app.core.crypto.provider import ProviderResolver
 from app.core.db import DatabaseBusy, translate_busy
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
-PURPOSES: Final = ("encrypt", "index")
-"""Propósitos con DEK envuelta por la KEK; `sign` guarda una referencia (S5-D183)."""
 OPEN_STATES: Final = ("pending", "running")
 RESUMABLE_STATES: Final = ("pending", "running", "failed")
 ROTATION_KINDS: Final = ("rotate", "reencrypt")
@@ -94,20 +93,20 @@ class JobHandle:
 
 @dataclass(frozen=True)
 class Reenvoltura:
-    """Qué hacer con cada fila: abrirla con `origen`, cerrarla con `destino`.
+    """Qué hacer con cada fila: abrirla con `origen(fila)` y cerrarla con `destino(fila)`.
 
     `aplicable` se evalúa bajo `FOR UPDATE`: si otro proceso ya la dejó lista, se salta.
     `version_esperada` (re-envoltura de OpenBao) exige que la envoltura nueva sea de esa versión.
     """
 
-    origen: KeyProvider
-    destino: KeyProvider
+    origen: Callable[[CryptoKey], Envelope]
+    destino: Callable[[CryptoKey], Envelope]
     aplicable: Callable[[CryptoKey], bool]
     version_esperada: int | None = None
 
 
 def plan_provider_migration(rows: Sequence[KeyRowView], from_: str) -> tuple[UUID, ...]:
-    elegidas = [f for f in rows if f.provider == from_ and f.purpose in PURPOSES]
+    elegidas = [f for f in rows if f.provider == from_ and f.purpose in WRAPPED_PURPOSES]
     elegidas.sort(key=lambda f: (f.data_class, f.purpose, f.version))
     return tuple(f.id for f in elegidas)
 
@@ -206,19 +205,20 @@ def _poner_en_ceros(buffer: bytearray) -> None:
     buffer[:] = bytes(len(buffer))
 
 
-async def _envolver_verificado(fila: CryptoKey, r: Reenvoltura) -> bytes:
-    """`unwrap` con el origen, `wrap` con el destino y comprobación de la envoltura nueva.
+async def _envolver_verificado(fila: CryptoKey, r: Reenvoltura) -> Sealed:
+    """Abre con el origen, envuelve con el destino y comprueba la envoltura nueva.
 
     La DEK viaja como el mismo `bytearray` y queda en ceros aunque algo falle. Los `bytes` que
     devuelve un proveedor no se pueden borrar: es el límite de la interfaz.
     """
     dek, comprobada = bytearray(), bytearray()
     try:
-        dek.extend(await r.origen.unwrap(bytes(fila.wrapped_material)))
-        nuevo = await r.destino.wrap(dek)
-        if r.version_esperada is not None and parse_version(nuevo) != r.version_esperada:
+        dek.extend(await r.origen(fila).open(bytes(fila.wrapped_material), key_id=fila.id))
+        destino = r.destino(fila)
+        nuevo = await destino.seal(dek, key_id=fila.id)
+        if r.version_esperada is not None and parse_version(nuevo.material) != r.version_esperada:
             raise CryptoError("unwrap_failed", "la envoltura nueva no es de la última versión")
-        comprobada.extend(await r.destino.unwrap(nuevo))
+        comprobada.extend(await destino.open(nuevo.material, key_id=fila.id))
         if not hmac.compare_digest(dek, comprobada):
             raise CryptoError("unwrap_failed", "la DEK verificada no coincide con la original")
         return nuevo
@@ -238,12 +238,10 @@ async def _una_llave(
         async with session_factory() as lectura:
             fila = (await lectura.execute(_consulta(key_id))).scalar_one()
         nuevo = await _envolver_verificado(fila, r) if r.aplicable(fila) else None
-        viejo = (fila.provider, bytes(fila.wrapped_material))
+        viejo = _cuadrupla(fila)
         async with session_factory() as session, session.begin():
             actual = (await session.execute(_consulta(key_id).with_for_update())).scalar_one()
-            escribir = (
-                nuevo is not None and (actual.provider, bytes(actual.wrapped_material)) == viejo
-            )
+            escribir = nuevo is not None and _cuadrupla(actual) == viejo
             if escribir and nuevo is not None:
                 for verbo in ("unwrap", "wrap"):
                     oplog.record(
@@ -252,11 +250,17 @@ async def _una_llave(
                         key_id=actual.id,
                         key_version=actual.version,
                     )
-                actual.wrapped_material, actual.provider = nuevo, r.destino.name
+                actual.wrapped_material, actual.provider = nuevo.material, nuevo.provider
+                actual.wrap_algorithm, actual.wrap_key_id = nuevo.wrap_algorithm, nuevo.wrap_key_id
             await session.execute(
                 update(CryptoJob).where(CryptoJob.id == job_id).values(done=CryptoJob.done + 1)
             )
     return escribir
+
+
+def _cuadrupla(fila: CryptoKey) -> tuple[str, bytes, str, UUID | None]:
+    """Lo que cambia al re-envolver; si difiere entre la lectura y el `FOR UPDATE`, se salta."""
+    return fila.provider, bytes(fila.wrapped_material), fila.wrap_algorithm, fila.wrap_key_id
 
 
 def _consulta(key_id: UUID) -> Select[CryptoKey]:
@@ -316,7 +320,11 @@ async def migrate_provider(
     plan = plan_provider_migration(await listar_filas(session_factory), from_)
     if dry_run or not plan:
         return MigrationResult(len(plan), 0, 0)
-    reenvoltura = Reenvoltura(resolver(from_), resolver(to), lambda fila: fila.provider == from_)
+    reenvoltura = Reenvoltura(
+        lambda _fila: ClassicEnvelope(resolver(from_)),
+        lambda _fila: ClassicEnvelope(resolver(to)),
+        lambda fila: fila.provider == from_,
+    )
     job = await abrir_job(session_factory, "migrate_provider", len(plan), actor)
     return await recorrer_llaves(session_factory, job, plan, reenvoltura, actor=actor)
 
@@ -330,7 +338,7 @@ async def verify_provider(session_factory: SessionFactory, *, expected: str) -> 
     consulta = (
         select(func.count())
         .select_from(CryptoKey)
-        .where(CryptoKey.purpose.in_(PURPOSES), CryptoKey.provider != expected)
+        .where(CryptoKey.purpose.in_(WRAPPED_PURPOSES), CryptoKey.provider != expected)
     )
     async with session_factory() as session:
         return int(await session.scalar(consulta) or 0)

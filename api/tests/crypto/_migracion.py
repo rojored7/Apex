@@ -173,7 +173,9 @@ async def _actualizar(fabrica: Fabrica, id_: UUID, provider: str, material: byte
     async with fabrica() as sesion, sesion.begin():
         await sesion.execute(
             text(
-                "UPDATE crypto.crypto_keys SET wrapped_material = :m, provider = :p WHERE id = :i"
+                "UPDATE crypto.crypto_keys SET wrapped_material = :m, provider = :p, "
+                "wrap_algorithm = CASE WHEN :p = 'local' THEN 'A256GCMKW' "
+                "ELSE 'transit-aes256-gcm96' END WHERE id = :i"
             ),
             {"m": material, "p": provider, "i": id_},
         )

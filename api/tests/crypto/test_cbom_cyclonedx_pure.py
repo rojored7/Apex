@@ -31,6 +31,9 @@ SHA256_ESQUEMAS = {
 }
 
 
+CLASICA = {"local": "A256GCMKW", "openbao": "transit-aes256-gcm96"}
+
+
 def llave(
     data_class: str = "member.document",
     purpose: str = "encrypt",
@@ -48,6 +51,9 @@ def llave(
         version=version,
         state=state,  # type: ignore[arg-type]
         provider=provider,  # type: ignore[arg-type]
+        wrap_algorithm=(  # S10-K1: derivado, como el relleno de `0054`
+            "reference" if purpose == "sign" else CLASICA[provider]  # type: ignore[arg-type]
+        ),
         created_at=CREADA,
         rotated_at=rotated_at,
         age_days=41,
@@ -302,6 +308,7 @@ def test_datos_de_la_llave_y_referencia_al_algoritmo() -> None:
         "apex:version": "2",
         "apex:state": "decrypt_only",
         "apex:rotated_at": "2026-11-01T08:00:00Z",
+        "apex:wrap_algorithm": "transit-aes256-gcm96",  # S10-K1
     }
 
 

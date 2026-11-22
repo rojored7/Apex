@@ -22,6 +22,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    FetchedValue,
     Index,
     Integer,
     LargeBinary,
@@ -38,6 +39,7 @@ KeyPurpose = Literal["encrypt", "index", "sign"]
 KeyState = Literal["active", "decrypt_only", "retired"]
 Algorithm = Literal["A256GCM", "HMAC-SHA256", "Ed25519", "ML-DSA-65"]
 Provider = Literal["local", "openbao"]
+WrapAlgorithm = Literal["A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference"]
 OpVerb = Literal[
     "encrypt", "decrypt", "index", "sign", "verify", "wrap", "unwrap", "rotate", "export"
 ]
@@ -50,6 +52,17 @@ KEY_PURPOSES: tuple[str, ...] = ("encrypt", "index", "sign")
 KEY_STATES: tuple[str, ...] = ("active", "decrypt_only", "retired")
 ALGORITHMS: tuple[str, ...] = ("A256GCM", "HMAC-SHA256", "Ed25519", "ML-DSA-65")
 PROVIDERS: tuple[str, ...] = ("local", "openbao")
+WRAP_ALGORITHMS: tuple[str, ...] = ("A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference")
+"""Cómo se envolvió `wrapped_material` (S10-D49): `A256GCMKW` es la `apxw1` del proveedor local,
+`transit-aes256-gcm96` la `vault:v<n>:` de OpenBao, `ML-KEM-768` la `apxk1` (K2) y `reference` la
+referencia de las filas `sign`. Los lectores deciden el formato por esta columna, nunca por
+`provider`."""
+DEK_PURPOSES: tuple[str, ...] = ("encrypt", "index")
+"""Propósitos cuya fila guarda una DEK envuelta por la KEK. Única fuente: nadie más escribe la tupla
+(`tests/architecture/test_wrapped_purposes_single_source.py`)."""
+WRAPPED_PURPOSES: tuple[str, ...] = DEK_PURPOSES
+"""Propósitos con material envuelto que depende de la KEK; K2 le suma `kem`. Todo filtro de
+custodia (`retire-local-kek`, `local_kek_present`, `load_wrapped`, el plan de migración) la usa."""
 OP_VERBS: tuple[str, ...] = (
     "encrypt",
     "decrypt",
@@ -93,6 +106,7 @@ class CryptoKey(CommonColumnsMixin, Base):
             name="purpose_algorithm",
         ),
         CheckConstraint(f"provider IN ({_in(PROVIDERS)})", name="provider"),
+        CheckConstraint(f"wrap_algorithm IN ({_in(WRAP_ALGORITHMS)})", name="wrap_algorithm"),
         CheckConstraint(
             "(purpose = 'sign') = (public_key IS NOT NULL)", name="sign_iff_public_key"
         ),
@@ -116,6 +130,11 @@ class CryptoKey(CommonColumnsMixin, Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     state: Mapped[KeyState] = mapped_column(Text, nullable=False)
     wrapped_material: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    wrap_algorithm: Mapped[str] = mapped_column(Text, nullable=False, server_default=FetchedValue())
+    """Cómo se envolvió el material (`0054`, `0055`): el trigger `crypto_keys_fill_wrap` la llena si
+    el `INSERT` no la trae, y el `ORM` la omite si no se asigna (S10-D49)."""
+    wrap_key_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    """La fila `kem` que protege la DEK cuando `wrap_algorithm = 'ML-KEM-768'` (K2); nula si no."""
     rotated_at: Mapped[datetime | None] = mapped_column(nullable=True)
     rotated_by: Mapped[UUID | None] = mapped_column(nullable=True)
     public_key: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -29,6 +29,7 @@ export interface KeyFixture {
   version: number;
   state: "active" | "decrypt_only" | "retired";
   provider: "local" | "openbao";
+  wrap_algorithm: "A256GCMKW" | "transit-aes256-gcm96" | "ML-KEM-768" | "reference";
   created_at: string;
   rotated_at: string | null;
   age_days: number;
@@ -44,6 +45,7 @@ export function cryptoKey(overrides: Partial<KeyFixture> = {}): KeyFixture {
     version: 2,
     state: "active",
     provider: "openbao",
+    wrap_algorithm: "transit-aes256-gcm96",
     created_at: "2026-03-02T15:00:00Z",
     rotated_at: "2026-10-18T18:00:00Z",
     age_days: 255,
@@ -57,9 +59,9 @@ export const KEYS: KeyFixture[] = [
   cryptoKey(),
   cryptoKey({ id: KEY_DOC_OLD, version: 1, state: "decrypt_only", rotated_at: null, age_days: 255, records_count: 12 }),
   cryptoKey({ id: KEY_PHONE, data_class: "member.phone", version: 1, rotated_at: null, age_days: 40, records_count: 342 }),
-  cryptoKey({ id: KEY_BIRTH, data_class: "member.birth_date", version: 1, provider: "local", rotated_at: null, age_days: 12, records_count: 342 }),
+  cryptoKey({ id: KEY_BIRTH, data_class: "member.birth_date", version: 1, provider: "local", wrap_algorithm: "A256GCMKW", rotated_at: null, age_days: 12, records_count: 342 }),
   cryptoKey({ id: KEY_INDEX, purpose: "index", data_class: "member.email", algorithm: "HMAC-SHA256", version: 1, rotated_at: null, age_days: 255, records_count: null }),
-  cryptoKey({ id: KEY_SIGN, purpose: "sign", data_class: "audit.signature", algorithm: "Ed25519", version: 1, rotated_at: null, age_days: 90, records_count: null }),
+  cryptoKey({ id: KEY_SIGN, purpose: "sign", data_class: "audit.signature", algorithm: "Ed25519", wrap_algorithm: "reference", version: 1, rotated_at: null, age_days: 90, records_count: null }),
   cryptoKey({ id: KEY_ATTACH, data_class: "attachment.sensitive", version: 1, state: "retired", rotated_at: null, age_days: 300, records_count: 0 }),
 ];
 

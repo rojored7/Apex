@@ -49,6 +49,7 @@ CAMPOS_D13 = {
     "version",
     "state",
     "provider",
+    "wrap_algorithm",  # S10-K1 (S10-D49)
     "created_at",
     "rotated_at",
     "age_days",
@@ -160,6 +161,20 @@ async def test_cada_llave_trae_los_campos_de_d13_y_ninguno_mas(
         assert set(item.model_dump()) == CAMPOS_D13
         assert item.age_days >= 0
     assert {i.id for i in items} >= {llaves["sign"].id, llaves["decrypt_only"].id}
+
+
+async def test_wrap_algorithm_es_clasico_por_proveedor_y_reference_en_las_firmas(
+    session: AsyncSession, llaves: dict[str, CryptoKey]
+) -> None:
+    """S10-K1: cada fila declara cómo se envolvió; las `sign` guardan una referencia."""
+    esperado = {"local": "A256GCMKW", "openbao": "transit-aes256-gcm96"}
+    items = await _todas(session)
+    for item in items:
+        if item.purpose == "sign":
+            assert item.wrap_algorithm == "reference"
+        else:
+            assert item.wrap_algorithm == esperado[item.provider]
+    assert all(i.wrap_algorithm for i in await inventory.all_keys(session))
 
 
 async def test_el_inventario_no_expone_material_ni_la_referencia_de_las_firmas(

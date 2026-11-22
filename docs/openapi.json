@@ -1549,6 +1549,16 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "wrap_algorithm": {
+            "enum": [
+              "A256GCMKW",
+              "transit-aes256-gcm96",
+              "ML-KEM-768",
+              "reference"
+            ],
+            "title": "Wrap Algorithm",
+            "type": "string"
           }
         },
         "required": [
@@ -1559,6 +1569,7 @@
           "version",
           "state",
           "provider",
+          "wrap_algorithm",
           "created_at",
           "rotated_at",
           "age_days",

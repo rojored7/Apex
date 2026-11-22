@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from typing import Final, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +34,7 @@ from app.core import audit
 from app.core.config import Settings
 from app.core.crypto import oplog
 from app.core.crypto.bootstrap import DEK_LEN
+from app.core.crypto.envelope import envelope_for_new
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import KeyProvider, current_provider
 from app.core.crypto.registry import REGISTRY
@@ -127,6 +128,7 @@ async def ensure_data_class(
         version=max((f.version for f in filas), default=0) + 1,
         state="active",
         wrapped_material=referencia.encode("ascii"),
+        wrap_algorithm="reference",
         public_key=publica,
         created_by=actor,
     )
@@ -139,18 +141,25 @@ async def _ensure_encrypt(session: AsyncSession, data_class: str, actor: UUID) -
     activa = next((f for f in filas if f.state == "active"), None)
     if activa is not None:
         return DataClassReport("exists", activa.provider, activa.algorithm, "encrypt")
-    proveedor, version = current_provider(), max((f.version for f in filas), default=0) + 1
+    key_id, dek = uuid4(), bytearray(os.urandom(DEK_LEN))
+    try:
+        sellada = await envelope_for_new(current_provider()).seal(dek, key_id=key_id)
+    finally:
+        dek[:] = bytes(len(dek))
     nueva = CryptoKey(
+        id=key_id,
         purpose="encrypt",
         data_class=data_class,
         algorithm="A256GCM",
-        provider=proveedor.name,
-        version=version,
+        provider=sellada.provider,
+        version=max((f.version for f in filas), default=0) + 1,
         state="active",
-        wrapped_material=await proveedor.wrap(os.urandom(DEK_LEN)),
+        wrapped_material=sellada.material,
+        wrap_algorithm=sellada.wrap_algorithm,
+        wrap_key_id=sellada.wrap_key_id,
         created_by=actor,
     )
-    oplog.record("wrap", data_class=data_class, key_id=nueva.id, key_version=version)
+    oplog.record("wrap", data_class=data_class, key_id=nueva.id, key_version=nueva.version)
     return await _persist(session, nueva, actor)
 
 

@@ -3065,6 +3065,11 @@ export interface components {
             state: "active" | "decrypt_only" | "retired";
             /** Version */
             version: number;
+            /**
+             * Wrap Algorithm
+             * @enum {string}
+             */
+            wrap_algorithm: "A256GCMKW" | "transit-aes256-gcm96" | "ML-KEM-768" | "reference";
         };
         /**
          * CryptoOpOut

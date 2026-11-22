@@ -30,6 +30,7 @@ class CryptoKeyOut(BaseModel):
     version: int
     state: Literal["active", "decrypt_only", "retired"]
     provider: Literal["local", "openbao"]
+    wrap_algorithm: Literal["A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference"]
     created_at: datetime
     rotated_at: datetime | None
     age_days: int

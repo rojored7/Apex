@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.context import SYSTEM_USER_ID
 from app.core.crypto import oplog
+from app.core.crypto.envelope import envelope_for_new
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.keyring import Keyring, configure_keyring
 from app.core.crypto.models import CryptoKey
@@ -51,8 +52,12 @@ async def _create_missing(session: AsyncSession, provider: KeyProvider) -> int:
     for purpose, data_class in deseadas:
         if (purpose, data_class) in activas:
             continue
-        envuelta = await provider.wrap(os.urandom(DEK_LEN))
         key_id = uuid4()
+        dek = bytearray(os.urandom(DEK_LEN))
+        try:
+            sellada = await envelope_for_new(provider).seal(dek, key_id=key_id)
+        finally:
+            dek[:] = bytes(len(dek))
         stmt = (
             insert(CryptoKey)
             .values(
@@ -60,10 +65,12 @@ async def _create_missing(session: AsyncSession, provider: KeyProvider) -> int:
                 purpose=purpose,
                 data_class=data_class,
                 algorithm=_ALGORITHM[purpose],
-                provider=provider.name,
+                provider=sellada.provider,
                 version=1,
                 state="active",
-                wrapped_material=envuelta,
+                wrapped_material=sellada.material,
+                wrap_algorithm=sellada.wrap_algorithm,
+                wrap_key_id=sellada.wrap_key_id,
                 created_by=SYSTEM_USER_ID,
             )
             .on_conflict_do_nothing(

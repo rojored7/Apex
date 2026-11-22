@@ -68,8 +68,8 @@ def _blob(llave: UUID, largo: int, relleno: str = "B") -> str:
 def _llave(id_: UUID, clase: str, version: int, estado: str) -> Paso:
     return (
         "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, provider,"
-        " version, state, wrapped_material) VALUES ($1, $2, 'encrypt', $3, 'A256GCM', 'local',"
-        " $4, $5, $6)",
+        " version, state, wrapped_material, wrap_algorithm) VALUES ($1, $2, 'encrypt', $3,"
+        " 'A256GCM', 'local', $4, $5, $6, 'A256GCMKW')",  # S10-K1: sin triggers no hay relleno
         [id_, SYSTEM_USER_ID, clase, version, estado, b"envuelta"],
     )
 

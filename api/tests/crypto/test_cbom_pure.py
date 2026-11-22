@@ -38,6 +38,9 @@ ALGORITMOS_FIJOS = {"Ed25519", "argon2id", "HMAC-SHA256", "SHA-256", "age"}
 ALGORITMO_POR_PROPOSITO = {"encrypt": "A256GCM", "index": "HMAC-SHA256", "sign": "Ed25519"}
 
 
+CLASICA = {"local": "A256GCMKW", "openbao": "transit-aes256-gcm96"}
+
+
 def llave(
     data_class: str = "member.document",
     purpose: str = "encrypt",
@@ -56,6 +59,9 @@ def llave(
         version=version,
         state=state,  # type: ignore[arg-type]
         provider=provider,  # type: ignore[arg-type]
+        wrap_algorithm=(  # S10-K1: derivado, como el relleno de `0054`
+            "reference" if purpose == "sign" else CLASICA[provider]  # type: ignore[arg-type]
+        ),
         created_at=CREADA,
         rotated_at=rotated_at,
         age_days=41,

@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import oplog
+from app.core.crypto.envelope import Unwrapper
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import KeyProvider, ProviderResolver, current_provider
@@ -45,6 +46,7 @@ class LoadedKey:
     provider: str = "local"
     algorithm: str = ""  # el de la fila `crypto_keys.algorithm` (S6-D40)
     public_key: str | None = None  # base64 de la pública Ed25519 de las filas `sign` (S6-D81)
+    wrap_algorithm: str = ""  # cómo se envolvió la fila (S10-D49); solo inventario
 
     def __repr__(self) -> str:
         return f"LoadedKey({self.purpose}:{self.data_class} v{self.version} {self.state})"
@@ -58,6 +60,7 @@ class Keyring:
         self.provider: KeyProvider | None = None  # el último que abrió una fila (informativo)
         self._resolver: ProviderResolver | None = None
         self._providers: dict[str, KeyProvider] = {}
+        self._unwrapper = Unwrapper(self.provider_for)
         self._classes: frozenset[str] | None = None
 
     def __repr__(self) -> str:
@@ -102,9 +105,8 @@ class Keyring:
                     # conserva en todos los estados porque la pública sigue verificando (Q27).
                     material = bytearray(fila.wrapped_material)
                 elif fila.state in LOADABLE_STATES:
-                    proveedor = self.provider_for(fila.provider)
-                    material = bytearray(await proveedor.unwrap(fila.wrapped_material))
-                    self.provider = proveedor  # solo tras un unwrap exitoso (S5-D192)
+                    material = bytearray(await self._unwrapper.open_row(fila))
+                    self.provider = self.provider_for(fila.provider)  # solo tras abrir (S5-D192)
                     oplog.record(
                         "unwrap",
                         data_class=fila.data_class,
@@ -123,6 +125,7 @@ class Keyring:
                     provider=fila.provider,
                     algorithm=fila.algorithm,
                     public_key=fila.public_key,
+                    wrap_algorithm=fila.wrap_algorithm,
                 )
                 self._keys[fila.id] = existente
             par = (fila.purpose, fila.data_class)

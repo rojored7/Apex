@@ -438,6 +438,7 @@ export type VerifyStartedView = z.infer<typeof verifyStartedSchema>;
 export const KEY_PURPOSES = ["encrypt", "index", "sign"] as const;
 export const KEY_STATES = ["active", "decrypt_only", "retired"] as const;
 export const KEY_PROVIDERS = ["local", "openbao"] as const;
+export const WRAP_ALGORITHMS = ["A256GCMKW", "transit-aes256-gcm96", "ML-KEM-768", "reference"] as const;
 export const CRYPTO_VERBS = ["encrypt", "decrypt", "index", "sign", "verify", "wrap", "unwrap", "rotate", "export"] as const;
 export const JOB_KINDS = ["rotate", "reencrypt", "migrate_provider", "rewrap"] as const;
 export const JOB_STATUSES = ["pending", "running", "done", "failed"] as const;
@@ -445,6 +446,7 @@ export const PROVIDER_STATES = ["ok", "sealed", "unreachable", "unknown"] as con
 export type KeyPurpose = (typeof KEY_PURPOSES)[number];
 export type KeyState = (typeof KEY_STATES)[number];
 export type KeyProvider = (typeof KEY_PROVIDERS)[number];
+export type WrapAlgorithm = (typeof WRAP_ALGORITHMS)[number];
 export type CryptoVerb = (typeof CRYPTO_VERBS)[number];
 export type JobKind = (typeof JOB_KINDS)[number];
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -463,6 +465,7 @@ export const cryptoKeySchema = z
     version: z.number().int().positive(),
     state: z.enum(KEY_STATES),
     provider: z.enum(KEY_PROVIDERS),
+    wrap_algorithm: z.enum(WRAP_ALGORITHMS),
     created_at: instant,
     rotated_at: instant.nullable(),
     age_days: count,

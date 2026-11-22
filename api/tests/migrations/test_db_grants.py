@@ -1000,6 +1000,8 @@ PROHIBIDAS_API = [
     "UPDATE crypto.crypto_keys SET wrapped_material = '\x02'",  # S6-R1
     "UPDATE crypto.crypto_keys SET version = 9",  # S6-R1
     "UPDATE crypto.crypto_keys SET data_class = 'x.y'",  # S6-R1
+    "UPDATE crypto.crypto_keys SET wrap_algorithm = 'A256GCMKW'",  # S10-K1: no es del api
+    "UPDATE crypto.crypto_keys SET wrap_key_id = gen_random_uuid()",  # S10-K1
     "UPDATE crypto.crypto_jobs SET kind = 'rewrap'",  # S6-R1: kind y data_class fijos
     "UPDATE crypto.crypto_jobs SET data_class = 'x.y'",  # S6-R1
     "UPDATE crypto.crypto_jobs SET total = 1",  # S6-R1: el total no lo cambia el api
@@ -1406,6 +1408,31 @@ def _con_privilegio_de_columna(apex: RolesDb, rol: str, tabla: str, verbo: str) 
             verbo,
         )[0]["v"]
     }
+
+
+def test_s10_k1_las_columnas_de_envoltura_se_insertan_se_leen_y_no_se_actualizan(
+    apex_roles: RolesDb,
+) -> None:
+    """S10-K1: `wrap_algorithm` y `wrap_key_id` entran en el `INSERT` del api (privilegio de tabla),
+    el worker las lee y ninguno de los dos las actualiza (`UPDATE` por columna)."""
+    insert = (
+        "INSERT INTO crypto.crypto_keys (id, created_by, purpose, data_class, algorithm, "  # noqa: S608
+        "provider, version, state, wrapped_material, wrap_algorithm, wrap_key_id) VALUES "
+        f"('{uuid4()}', '{SYSTEM}', 'encrypt', 'prueba.cero_k', 'A256GCM', 'local', 1, "
+        "'decrypt_only', '\\x00', 'A256GCMKW', NULL)"
+    )
+    assert intentar(como(apex_roles, "apex_api"), insert) is None
+    lectura = "SELECT wrap_algorithm, wrap_key_id FROM crypto.crypto_keys"
+    assert intentar(como(apex_roles, "apex_worker"), lectura) is None
+    for rol in ("apex_api", "apex_worker"):
+        actualizables = _con_privilegio_de_columna(apex_roles, rol, "crypto.crypto_keys", "UPDATE")
+        assert not {"wrap_algorithm", "wrap_key_id"} & actualizables, rol
+        for columna in ("wrap_algorithm", "wrap_key_id"):
+            error = intentar(
+                como(apex_roles, rol),
+                f"UPDATE crypto.crypto_keys SET {columna} = {columna}",  # noqa: S608
+            )
+            assert error is not None and error.sqlstate == PRIVACION, f"{rol} {columna}: {error}"
 
 
 def test_apex_worker_lee_crypto_keys(apex_roles: RolesDb) -> None:

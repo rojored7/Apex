@@ -22,6 +22,7 @@ const key = (overrides: Record<string, unknown>) => ({
   version: 2,
   state: "active",
   provider: "openbao",
+  wrap_algorithm: "transit-aes256-gcm96",
   created_at: "2026-03-02T15:00:00Z",
   rotated_at: "2026-10-18T18:00:00Z",
   age_days: 255,

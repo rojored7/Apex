@@ -104,6 +104,7 @@ def _item(fila: Any, ahora: datetime, registros: int | None) -> CryptoKeyOut:
         version=fila.version,
         state=fila.state,
         provider=fila.provider,
+        wrap_algorithm=fila.wrap_algorithm,
         created_at=fila.created_at,
         rotated_at=fila.rotated_at,
         age_days=age_days(fila.created_at, fila.rotated_at, ahora),
@@ -126,6 +127,7 @@ async def list_keys(
             CryptoKey.version,
             CryptoKey.state,
             CryptoKey.provider,
+            CryptoKey.wrap_algorithm,
             CryptoKey.created_at,
             CryptoKey.rotated_at,
         )
@@ -159,6 +161,7 @@ async def all_keys(session: AsyncSession) -> list[CryptoKeyOut]:
         CryptoKey.version,
         CryptoKey.state,
         CryptoKey.provider,
+        CryptoKey.wrap_algorithm,
         CryptoKey.created_at,
         CryptoKey.rotated_at,
     ).order_by(CryptoKey.data_class, CryptoKey.purpose, CryptoKey.version, CryptoKey.id)

@@ -21,22 +21,24 @@ from uuid import UUID
 
 from sqlalchemy import select
 
+from app.core.crypto.envelope import ClassicEnvelope
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.migration import (
-    PURPOSES,
     MigrationResult,
     Reenvoltura,
     SessionFactory,
     abrir_job,
     recorrer_llaves,
 )
-from app.core.crypto.models import CryptoJob, CryptoKey
+from app.core.crypto.models import WRAPPED_PURPOSES, CryptoJob, CryptoKey
 from app.core.crypto.openbao_provider import KEK_KEY
 from app.core.crypto.openbao_wire import parse_version
 from app.core.crypto.provider import KeyProvider, ProviderResolver
 from app.core.crypto.service import rotation_lock
 
 PROVIDER: str = "openbao"
+TRANSIT: str = "transit-aes256-gcm96"
+"""`wrap_algorithm` de las envolturas de Transit: lo único que `parse_version` sabe leer."""
 KEK_LOCK_CLASS: str = "kek"
 """Clase del candado `apex:rotate:kek` (S5-D188)."""
 
@@ -58,7 +60,7 @@ async def _filas_openbao(session_factory: SessionFactory) -> list[tuple[UUID, in
     """`(id, versión de la envoltura)` de las filas `openbao`, en el orden del plan."""
     consulta = (
         select(CryptoKey.id, CryptoKey.wrapped_material)
-        .where(CryptoKey.provider == PROVIDER, CryptoKey.purpose.in_(PURPOSES))
+        .where(CryptoKey.wrap_algorithm == TRANSIT, CryptoKey.purpose.in_(WRAPPED_PURPOSES))
         .order_by(CryptoKey.data_class, CryptoKey.purpose, CryptoKey.version)
     )
     async with session_factory() as session:
@@ -87,10 +89,15 @@ async def rewrap_all(
     pendientes = [i for i, version in await _filas_openbao(session_factory) if version < ultima]
 
     def aplicable(fila: CryptoKey) -> bool:
-        return fila.provider == PROVIDER and parse_version(bytes(fila.wrapped_material)) < ultima
+        return (
+            fila.wrap_algorithm == TRANSIT and parse_version(bytes(fila.wrapped_material)) < ultima
+        )
 
     job = await abrir_job(session_factory, "rewrap", len(pendientes), actor)
-    reenvoltura = Reenvoltura(openbao, openbao, aplicable, version_esperada=ultima)
+    transit = ClassicEnvelope(openbao)
+    reenvoltura = Reenvoltura(
+        lambda _fila: transit, lambda _fila: transit, aplicable, version_esperada=ultima
+    )
     return await recorrer_llaves(session_factory, job, pendientes, reenvoltura, actor=actor)
 
 

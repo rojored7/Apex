@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.crypto import oplog
 from app.core.crypto.bootstrap import ensure_keys
+from app.core.crypto.envelope import Unwrapper
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.models import CryptoKey
 from app.core.crypto.provider import (
@@ -50,13 +51,18 @@ async def load_keyring(session: Any, resolver: ProviderResolver, *, persist: boo
     with actor_scope(SYSTEM_USER_ID):
         async with session.begin():
             filas = await session.execute(
-                select(CryptoKey.provider, CryptoKey.wrapped_material).where(
-                    CryptoKey.state == "active", CryptoKey.purpose != "sign"
-                )
+                select(
+                    CryptoKey.id,
+                    CryptoKey.provider,
+                    CryptoKey.wrap_algorithm,
+                    CryptoKey.wrap_key_id,
+                    CryptoKey.wrapped_material,
+                ).where(CryptoKey.state == "active", CryptoKey.purpose != "sign")
             )
+            abridor = Unwrapper(resolver)
             try:
-                for nombre, envuelta in filas.all():
-                    await resolver(nombre).unwrap(envuelta)
+                for fila in filas.all():
+                    await abridor.open_row(fila)
             except CryptoUnavailable as error:
                 typer.echo(f"crypto: {_RAZON[error.reason]}", err=True)
                 raise typer.Exit(code=2) from None

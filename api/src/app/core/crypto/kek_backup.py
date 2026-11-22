@@ -16,14 +16,16 @@ from typing import Final
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto.archive import VerifyKekResult
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.local_provider import WRAP_AAD, parse_wrapped
-from app.core.crypto.models import CryptoKey
+from app.core.crypto.models import WRAPPED_PURPOSES, CryptoKey
 
+CLASSIC_LOCAL: Final = "A256GCMKW"
+"""`wrap_algorithm` de la envoltura que abre la KEK local (`apxw1`, AES-GCM)."""
 VERIFIED_STATES: Final = frozenset({"active", "decrypt_only"})
 """Estados cuyas DEK deben abrirse con la KEK exportada; las `retired` no cuentan."""
 
@@ -36,6 +38,8 @@ class WrappedDek:
     version: int
     state: str
     wrapped_material: bytes
+    wrap_algorithm: str = CLASSIC_LOCAL
+    wrap_key_id: str | None = None
 
     def __repr__(self) -> str:  # sin el material envuelto
         return f"WrappedDek(key_id={self.key_id!r}, version={self.version}, state={self.state!r})"
@@ -61,6 +65,8 @@ def verify_wrapped(
     try:
         aead = AESGCM(bytes(kek))
         contadas = [d for d in wrapped if d.state in VERIFIED_STATES]
+        if any(d.wrap_algorithm != CLASSIC_LOCAL for d in contadas):
+            raise CryptoError("unsupported", "este algoritmo de envoltura no se verifica hasta K2")
         fallidas = tuple(d.key_id for d in contadas if not _opens(aead, d.wrapped_material))
         if current is None:
             return VerifyKekResult(total=len(contadas), failed_key_ids=fallidas)
@@ -73,16 +79,21 @@ def verify_wrapped(
 
 
 async def local_kek_present(session: AsyncSession, *, file_present: bool) -> bool:
-    """Existe una KEK local: el archivo `kek.bin` (`file_present`) o alguna fila `encrypt|index`
-    con `provider = 'local'` (cualquier estado, como `load_wrapped`). Las filas `sign` locales
-    guardan una referencia a la semilla y no se envuelven con la KEK: no cuentan. Sin KEK local la
+    """Existe una KEK local: el archivo `kek.bin` (`file_present`) o alguna fila de
+    `WRAPPED_PURPOSES`
+    con `provider = 'local'` o envoltura `A256GCMKW` (cualquier estado; la unión es la lectura
+    conservadora para `retire-local-kek`). Las filas `sign` locales guardan una
+    referencia a la semilla y no se envuelven con la KEK: no cuentan. Sin KEK local la
     KEK vive solo en OpenBao (ADR-005) y la prueba de custodia es la instantánea del respaldo."""
     if file_present:
         return True
     consulta = (
         select(func.count())
         .select_from(CryptoKey)
-        .where(CryptoKey.provider == "local", CryptoKey.purpose.in_(("encrypt", "index")))
+        .where(
+            or_(CryptoKey.provider == "local", CryptoKey.wrap_algorithm == CLASSIC_LOCAL),
+            CryptoKey.purpose.in_(WRAPPED_PURPOSES),
+        )
     )
     return int(await session.scalar(consulta) or 0) > 0
 
@@ -90,13 +101,23 @@ async def local_kek_present(session: AsyncSession, *, file_present: bool) -> boo
 async def load_wrapped(session: AsyncSession) -> list[WrappedDek]:
     """Lee las filas `local` de `crypto_keys` (solo lectura, una consulta `SELECT`).
 
-    Solo las `local`: las de OpenBao no se abren con la KEK local (S5-D187). Solo `encrypt` e
-    `index`: la fila `sign` (S6-D81) guarda una referencia a la semilla, no una DEK envuelta, y
-    no se abre con `AESGCM`.
+    Solo las `local`: las de OpenBao no se abren con la KEK local (S5-D187). Solo los propósitos de
+    `WRAPPED_PURPOSES`: la fila `sign` (S6-D81) guarda una referencia a la semilla, no una DEK
+    envuelta, y no se abre con `AESGCM`. Cada fila trae su `wrap_algorithm` y `wrap_key_id`.
     """
     filas = await session.execute(
-        select(CryptoKey.id, CryptoKey.version, CryptoKey.state, CryptoKey.wrapped_material)
-        .where(CryptoKey.provider == "local", CryptoKey.purpose.in_(("encrypt", "index")))
+        select(
+            CryptoKey.id,
+            CryptoKey.version,
+            CryptoKey.state,
+            CryptoKey.wrapped_material,
+            CryptoKey.wrap_algorithm,
+            CryptoKey.wrap_key_id,
+        )
+        .where(CryptoKey.provider == "local", CryptoKey.purpose.in_(WRAPPED_PURPOSES))
         .order_by(CryptoKey.purpose, CryptoKey.data_class, CryptoKey.version)
     )
-    return [WrappedDek(str(i), int(v), str(s), bytes(m)) for i, v, s, m in filas.all()]
+    return [
+        WrappedDek(str(i), int(v), str(s), bytes(m), str(a), None if k is None else str(k))
+        for i, v, s, m, a, k in filas.all()
+    ]

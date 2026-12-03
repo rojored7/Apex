@@ -79,6 +79,9 @@ select = ["E", "F", "W", "I", "UP", "B", "S", "TID", "ASYNC", "RUF"]
 "tests/**" = ["S101"]
 # 0029 ya está aplicada y no se edita (CLAUDE.md, regla de datos 7): su mensaje de aborto mide 101 columnas.
 "migrations/versions/0029_memberships_orig_end_date.py" = ["E501"]
+# 0054 y 0055 ya están aplicadas (S10-D94): su SQL y su docstring pasan de 100 columnas.
+"migrations/versions/0054_crypto_keys_wrap_alg.py" = ["E501"]
+"migrations/versions/0055_crypto_keys_wrap_alg_nn.py" = ["E501"]
 
 [tool.mypy]
 strict = true

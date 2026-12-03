@@ -4046,3 +4046,9 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - `slice-gate.sh` y `run-gates.sh` no cambian; basta con anteponer la carpeta del reemplazo al `PATH`.
 - La CI (Linux) no tiene este problema.
 - También desapareció el contenedor `apex-db_test-1`, no se sabe si por el reinicio o por una limpieza del equipo. Se volvió a crear con `docker compose ... up -d db_test`; la base de pruebas es nueva y vacía, y las pruebas la migran solas.
+
+**S10-D94 · `ruff check .` en rojo por las migraciones 0054 y 0055 (2026-12-03).** Al cerrar R2 se vio que `ruff check .` en `api/` daba 11 E501 en `0054_crypto_keys_wrap_alg.py` y `0055_crypto_keys_wrap_alg_nn.py`, desde K1 (`3e531fc`). Los gates de slice solo pasan ruff sobre lo que tocan, por eso no lo vieron; la CI corre `ruff check .` y habría fallado.
+- Las dos migraciones ya están aplicadas (`apex-db-1` está en `0057`) y no se editan (regla de datos 7). Las líneas largas son el docstring y los mensajes de `RAISE EXCEPTION` del SQL.
+- Se sigue el precedente de `0029`: `per-file-ignores` con `E501` solo para esos dos archivos en `api/pyproject.toml`. `test_ruff_banned_api.py` sigue verde (solo vigila `TID`).
+- Lección: el cierre de cada wave corre `ruff check .` y `ruff format --check .` sobre todo `api/`, no solo sobre `src`.
+- R2 (`3085ccf`): los LOW 4 a 7 de su revisión quedan aceptados con la razón anotada en el cuaderno.

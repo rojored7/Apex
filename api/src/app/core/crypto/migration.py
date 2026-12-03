@@ -36,11 +36,20 @@ from uuid import UUID
 from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.core.clock import current_clock
 from app.core.context import actor_scope, batch_scope
 from app.core.crypto import oplog
-from app.core.crypto.envelope import CLASSIC_ALGORITHM, ClassicEnvelope, Envelope, Sealed
+from app.core.crypto.envelope import (
+    CLASSIC_ALGORITHM,
+    KEM_ALGORITHM,
+    ClassicEnvelope,
+    Envelope,
+    KemEnvelope,
+    Sealed,
+    Unwrapper,
+)
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.models import WRAPPED_PURPOSES, CryptoJob, CryptoKey
 from app.core.crypto.openbao_wire import parse_version
@@ -54,6 +63,7 @@ RESUMABLE_STATES: Final = ("pending", "running", "failed")
 ROTATION_KINDS: Final = ("rotate", "reencrypt")
 """Jobs de rotación de llaves de datos: no conviven con una migración ni con un rewrap (S5-D190)."""
 MAX_ERROR: Final = 100
+_KEM_CARGABLE: Final = ("active", "decrypt_only")
 
 
 class MigrationInProgress(Exception):
@@ -70,6 +80,7 @@ class KeyRowView:
     version: int
     state: str
     provider: str
+    wrap_algorithm: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,9 +116,17 @@ class Reenvoltura:
     version_esperada: int | None = None
 
 
+def _rango(fila: KeyRowView) -> int:
+    """Primero la `kem` (S10-C10: sin su semilla en el destino las DEK `apxk1` no se mueven),
+    luego las DEK clásicas y al final las `apxk1`, que se re-encapsulan con la misma `kem`."""
+    if fila.purpose == "kem":
+        return 0
+    return 2 if fila.wrap_algorithm == KEM_ALGORITHM else 1
+
+
 def plan_provider_migration(rows: Sequence[KeyRowView], from_: str) -> tuple[UUID, ...]:
     elegidas = [f for f in rows if f.provider == from_ and f.purpose in WRAPPED_PURPOSES]
-    elegidas.sort(key=lambda f: (f.data_class, f.purpose, f.version))
+    elegidas.sort(key=lambda f: (_rango(f), f.data_class, f.purpose, f.version))
     return tuple(f.id for f in elegidas)
 
 
@@ -119,6 +138,7 @@ async def listar_filas(session_factory: SessionFactory) -> list[KeyRowView]:
         CryptoKey.version,
         CryptoKey.state,
         CryptoKey.provider,
+        CryptoKey.wrap_algorithm,
     )
     async with session_factory() as session:
         return [KeyRowView(*fila) for fila in (await session.execute(consulta)).all()]
@@ -242,6 +262,8 @@ async def _una_llave(
         async with session_factory() as session, session.begin():
             actual = (await session.execute(_consulta(key_id).with_for_update())).scalar_one()
             escribir = nuevo is not None and _cuadrupla(actual) == viejo
+            if escribir and nuevo is not None and nuevo.wrap_algorithm == KEM_ALGORITHM:
+                escribir = await _kem_sigue_igual(session, nuevo)
             if escribir and nuevo is not None:
                 for verbo in ("unwrap", "wrap"):
                     oplog.record(
@@ -256,6 +278,16 @@ async def _una_llave(
                 update(CryptoJob).where(CryptoJob.id == job_id).values(done=CryptoJob.done + 1)
             )
     return escribir
+
+
+async def _kem_sigue_igual(session: AsyncSession, nuevo: Sealed) -> bool:
+    """Bajo `FOR SHARE` de la `kem`: sigue cargable y en el proveedor con el que se selló (si no,
+    la etiqueta `provider` de la DEK quedaría incoherente; la corrida siguiente la repara)."""
+    consulta = select(CryptoKey).where(CryptoKey.id == nuevo.wrap_key_id)
+    kem = (
+        await session.execute(consulta.with_for_update(read=True, key_share=True))
+    ).scalar_one_or_none()
+    return kem is not None and kem.provider == nuevo.provider and kem.state in _KEM_CARGABLE
 
 
 def _cuadrupla(fila: CryptoKey) -> tuple[str, bytes, str, UUID | None]:
@@ -308,14 +340,50 @@ def _codigo(error: BaseException) -> str | None:
 # Migración y verificación ----------------------------------------------------------------------
 
 
-async def _sin_envolturas_kem(session_factory: SessionFactory) -> None:
-    """Mover la `kem` sin re-encapsular sus DEK dejaría `provider` incoherente (K4 lo hace)."""
-    consulta = (
-        select(func.count()).select_from(CryptoKey).where(CryptoKey.wrap_algorithm == "ML-KEM-768")
+class _KemDeLaFila:
+    """La envoltura `apxk1` de una DEK: lee la fila `kem` a la que apunta cada vez (la semilla se
+    abre por operación y se pone en ceros, M-11). Así una DEK abre con la `kem` en el proveedor en
+    que esté AHORA, sin mirar su propia etiqueta `provider` (reanudación con envolturas mixtas)."""
+
+    def __init__(
+        self, session_factory: SessionFactory, resolver: ProviderResolver, kem_id: UUID
+    ) -> None:
+        self._factory, self._resolver, self._kem_id = session_factory, resolver, kem_id
+
+    async def _envoltura(self) -> KemEnvelope:
+        async with self._factory() as session:
+            fila = await session.get(CryptoKey, self._kem_id)
+        if fila is None or fila.purpose != "kem" or fila.state not in _KEM_CARGABLE:
+            raise CryptoError("unwrap_failed", "la fila kem no existe")
+        abridor = Unwrapper(self._resolver)
+        return KemEnvelope(fila.id, fila.provider, lambda: abridor.open_kem_seed(fila))
+
+    async def seal(self, dek: bytes | bytearray, *, key_id: UUID) -> Sealed:
+        return await (await self._envoltura()).seal(dek, key_id=key_id)
+
+    async def open(self, material: bytes, *, key_id: UUID) -> bytes:
+        return await (await self._envoltura()).open(material, key_id=key_id)
+
+
+def _reenvoltura_de_proveedor(
+    session_factory: SessionFactory, resolver: ProviderResolver, from_: str, to: str
+) -> Reenvoltura:
+    """Clásicas y `kem` (su semilla) pasan por `unwrap` + `wrap`; las `apxk1` se vuelven a
+    encapsular con la misma `kem`, que para entonces ya está en el destino."""
+
+    def por_fila(fila: CryptoKey, proveedor: str) -> Envelope:
+        if fila.wrap_algorithm != KEM_ALGORITHM:
+            return ClassicEnvelope(resolver(proveedor))
+        if fila.wrap_key_id is None:
+            raise CryptoError("unwrap_failed", "la envoltura ML-KEM-768 no cita su fila kem")
+        return _KemDeLaFila(session_factory, resolver, fila.wrap_key_id)
+
+    soportadas = (*CLASSIC_ALGORITHM.values(), KEM_ALGORITHM)
+    return Reenvoltura(
+        lambda fila: por_fila(fila, from_),
+        lambda fila: por_fila(fila, to),
+        lambda fila: fila.provider == from_ and fila.wrap_algorithm in soportadas,
     )
-    async with session_factory() as session:
-        if int(await session.scalar(consulta) or 0) > 0:
-            raise CryptoError("unsupported", "hay DEK ML-KEM-768: migrate-provider las mueve en K4")
 
 
 async def migrate_provider(
@@ -327,16 +395,10 @@ async def migrate_provider(
     actor: UUID,
     dry_run: bool = False,
 ) -> MigrationResult:
-    await _sin_envolturas_kem(session_factory)
     plan = plan_provider_migration(await listar_filas(session_factory), from_)
     if dry_run or not plan:
         return MigrationResult(len(plan), 0, 0)
-    reenvoltura = Reenvoltura(
-        lambda _fila: ClassicEnvelope(resolver(from_)),
-        lambda _fila: ClassicEnvelope(resolver(to)),
-        # Las `apxk1` (ML-KEM-768) no son una envoltura clásica: las mueve K4, no este recorrido.
-        lambda fila: fila.provider == from_ and fila.wrap_algorithm in CLASSIC_ALGORITHM.values(),
-    )
+    reenvoltura = _reenvoltura_de_proveedor(session_factory, resolver, from_, to)
     job = await abrir_job(session_factory, "migrate_provider", len(plan), actor)
     return await recorrer_llaves(session_factory, job, plan, reenvoltura, actor=actor)
 
@@ -352,8 +414,21 @@ async def verify_provider(session_factory: SessionFactory, *, expected: str) -> 
         .select_from(CryptoKey)
         .where(CryptoKey.purpose.in_(WRAPPED_PURPOSES), CryptoKey.provider != expected)
     )
+    # Una `apxk1` no está en `expected` si su `kem` no lo está, diga lo que diga su etiqueta.
+    kem = aliased(CryptoKey)
+    con_kem_fuera = (
+        select(func.count())
+        .select_from(CryptoKey)
+        .join(kem, kem.id == CryptoKey.wrap_key_id)
+        .where(
+            CryptoKey.wrap_algorithm == KEM_ALGORITHM,
+            CryptoKey.provider == expected,
+            kem.provider != expected,
+        )
+    )
     async with session_factory() as session:
-        return int(await session.scalar(consulta) or 0)
+        fuera = int(await session.scalar(consulta) or 0)
+        return fuera + int(await session.scalar(con_kem_fuera) or 0)
 
 
 def data_class_error(data_class: str) -> str:

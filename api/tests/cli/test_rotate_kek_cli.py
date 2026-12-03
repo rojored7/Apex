@@ -580,3 +580,54 @@ async def test_la_ruta_de_la_kek_en_none_sin_la_auditoria_exige_el_verify(
     resultado = _rotar(ajustes, monkeypatch, admin_custodia, manifiesto_bueno(tmp_path))
 
     assert resultado.exit_code == 2 and SIN_VERIFY in resultado.output
+
+
+async def test_rota_y_re_envuelve_con_dek_apxk1_sin_tocarlas(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin_custodia: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S10-K4: la `kem` de OpenBao se re-envuelve; las `apxk1` no son de Transit y quedan igual."""
+    from sqlalchemy import select as _select
+
+    from app.core.context import actor_scope
+    from app.core.crypto.envelope import Unwrapper
+    from app.core.crypto.migration import migrate_provider
+    from app.core.crypto.models import CryptoKey
+    from tests.crypto._kem import sembrar_kem_y_deks
+    from tests.crypto._migracion import ACTOR
+
+    kem_id, deks = await sembrar_kem_y_deks(
+        custodia.fabrica, custodia.local, ("p.kem_a", "p.kem_b")
+    )
+    with actor_scope(ACTOR):
+        await migrate_provider(
+            custodia.fabrica,
+            from_="local",
+            to="openbao",
+            resolver=custodia.resolver(),
+            actor=ACTOR,
+        )
+    await con_verify(custodia, admin_custodia)
+    async with custodia.fabrica() as sesion:
+        antes = {
+            i: bytes(f.wrapped_material)
+            for i, f in ((f.id, f) for f in await sesion.scalars(_select(CryptoKey)))
+        }
+
+    resultado = _rotar(settings_custodia, monkeypatch, admin_custodia, manifiesto_bueno(tmp_path))
+
+    assert resultado.exit_code == 0, resultado.output
+    assert "rotate-kek: version=2" in resultado.output
+    assert "apxk1" not in resultado.output and "vault:v" not in resultado.output
+    async with custodia.fabrica() as sesion:
+        filas = {f.id: f for f in await sesion.scalars(_select(CryptoKey))}
+        assert bytes(filas[kem_id].wrapped_material).startswith(b"vault:v2:")
+        abridor = Unwrapper(custodia.resolver_sin_local())
+        for id_, dek in deks.items():
+            assert bytes(filas[id_].wrapped_material) == antes[id_]
+            assert await abridor.open_row(filas[id_], session=sesion) == dek
+    (job,) = await jobs_de(custodia.fabrica, "rewrap")
+    assert job.status == "done"

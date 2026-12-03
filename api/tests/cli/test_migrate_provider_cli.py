@@ -644,3 +644,40 @@ async def test_forzar_data_class_audit_signature_sale_2_signatures_reference_key
     assert "signatures_reference_key" in resultado.output
     assert (await estado(), await todos_los_jobs(custodia.fabrica)) == antes
     assert await instantanea_firmas(custodia.fabrica) == sembrado.firmas
+
+
+async def test_con_kem_y_dek_apxk1_migra_la_kem_primero_y_todo_sigue_legible(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin_custodia: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S10-K4: el total cuenta la `kem` y las `apxk1`; no queda ninguna fila en el origen."""
+    from sqlalchemy import select as _select
+
+    from app.core.crypto.envelope import Unwrapper
+    from app.core.crypto.models import CryptoKey
+    from tests.crypto._kem import sembrar_kem_y_deks
+
+    kem_id, deks = await sembrar_kem_y_deks(custodia.fabrica, custodia.local, ("p.a", "p.b"))
+    await con_verify(custodia, admin_custodia)
+    total = len(await llaves_envueltas(custodia.fabrica)) + 1  # + la `kem`
+
+    resultado = _migrar(
+        settings_custodia, monkeypatch, admin_custodia, manifiesto_bueno(tmp_path), "--yes"
+    )
+
+    assert resultado.exit_code == 0, resultado.output
+    assert f"migrate-provider: hecho={total}/{total}" in resultado.output
+    assert "apxk1" not in resultado.output and "vault:v" not in resultado.output
+    async with custodia.fabrica() as sesion:
+        filas = (await sesion.scalars(_select(CryptoKey))).all()
+        assert {f.provider for f in filas if f.purpose != "sign"} == {"openbao"}
+        abridor = Unwrapper(custodia.resolver_sin_local())
+        for fila in filas:
+            if fila.id in deks:
+                assert fila.wrap_key_id == kem_id
+                assert await abridor.open_row(fila, session=sesion) == deks[fila.id]
+    migrate = await jobs_de(custodia.fabrica, "migrate_provider")
+    assert [(j.status, j.total) for j in migrate] == [("done", total)]

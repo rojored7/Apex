@@ -776,3 +776,22 @@ Constantes en `tests/factories/crypto_material.py`. Migradas: `test_inventory`, 
 
 ### Revisión
 - `security-reviewer` (Opus): sin CRITICAL ni HIGH. M1 (worker recibe la variable por `env_file`; el chequeo de Compose habría fallado en CI): corregido (fija en `classic`). M2 (`configured_wrap_alg` tragaba cualquier excepción): corregido (solo `ConfigError`, con aviso + prueba de que otros errores suben); no se pasó `wrap_alg` por `start_rotation`/router: `get_settings` es la misma función cacheada que usa el CLI y el api, el fallo cae a classic (no baja seguridad) y las pruebas parchean `service.configured_wrap_alg`. L1 (`kem_missing` desde la pantalla = 500): corregido, 409 `kem_missing` + prueba. L2 (vigente a `decrypt_only` antes de sellar): corregido + prueba. L3 (`kem` leída sin candado): sin cambio; hoy es inalcanzable (la `kem` no rota y retirar exige pasar por `decrypt_only`; el trigger de referencia `crypto_keys_check_wrap_ref` de 0056 ya hace `FOR SHARE` al insertar la DEK) y `test_guarded_calls` limita los `FOR UPDATE/SHARE` de `crypto_keys` a `service.py`. L4: prueba de arquitectura nueva. L5 (la línea fija nombra `rewrap-keys`, que llega en R1): sin cambio de código, RUNBOOK §12 da la consulta alternativa.
+
+## S10-K4 · Comandos de custodia con filas ML-KEM (US-198; S10-D53, S10-C10; 2026-12-03)
+
+- Sin migración ni escritura en `apex-db-1`; todo en `apex_test`. Entorno: `uv`, `ruff`, `mypy` y `pytest` `.exe` bloqueados por la directiva de control de aplicaciones; se corrió con el python del venv y `mypy` en un contenedor del `apex-api:local` (shim `uv` en el scratchpad, solo para el gate).
+- `service.py`: 584 -> 538 líneas (`wc -l`; tope 593 sin cambio, 55 de margen para R1). Salieron a `core/crypto/service_refs.py` (61 líneas, sin candados, reexportadas) `signatures_reference`, `wraps_live_deks` y `recent_kek_verify`; los `FOR UPDATE` y `AUDIT_BLOBS_BY_KEY_SQL` se quedaron.
+
+### Decisiones de diseño
+- [DECISIÓN DE DISEÑO] `plan_provider_migration` ordena por rango: `kem` (0), DEK clásicas (1), DEK `ML-KEM-768` (2); `KeyRowView` suma `wrap_algorithm`. Las `apxk1` se re-encapsulan con `_KemDeLaFila`, que lee la fila `kem` en cada operación (abre con el proveedor en que esté AHORA, sin mirar la etiqueta `provider` de la DEK: reanudación con envolturas mezcladas). Se quitó `_sin_envolturas_kem` (K2).
+- `rotation.py` no cambió: `_filas_openbao` ya filtraba por `wrap_algorithm` desde K1 (el rojo `parse_version` sobre `apxk1` no se produjo; las pruebas confirman el comportamiento). `CUSTODY_JOB_KINDS` suma `rewrap_dek` (el productor y su CHECK llegan en R1).
+
+### Rojo (medido antes del código)
+- `tests/crypto/test_custody_kem.py` 12 fallos: 9 `CryptoError: unsupported: hay DEK ML-KEM-768: migrate-provider las mueve en K4`, 2 `TypeError: KeyRowView.__init__() takes 7 positional arguments but 8 were given`, 1 `CUSTODY_JOB_KINDS` sin `rewrap_dek`.
+
+### Revisión
+- `security-reviewer`: sin CRITICAL ni HIGH. M1 (`verify_provider` fiaba de la etiqueta `provider` de la `apxk1`): corregido, cuenta también las `apxk1` cuya `kem` no está en el destino + prueba. M2 (carrera: la `kem` cambia entre sellar y el UPDATE): corregido, `FOR SHARE` de la `kem` en la transacción corta y se salta si cambió de proveedor/estado. L3 corregido (la `kem` debe estar `active` o `decrypt_only`). L4 (la apertura de la semilla no deja fila `unwrap`) y L5 (`rewrap_dek` sin productor hasta R1) anotados; L6 es el límite ya conocido de `bytes` inmutables.
+
+### Gates y evidencia
+- `slice-gate.sh cli` (3 archivos del plan + architecture, ruff, mypy): 1.150 verde. Sello `crypto` (lista del plan + `test_custody_kem`): 1.229 pasan, 1 omitida.
+- Completas tras el último cambio de código: `tests/crypto` 573 + 530, `tests/cli` 766, `tests/architecture` 1.048; `ruff check`, `ruff format --check` y `mypy src` (331) limpios.

@@ -23,7 +23,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.context import actor_scope
 from app.core.crypto import migration as migration_mod
-from app.core.crypto.errors import CryptoError
 from app.core.crypto.keyring import Keyring, configure_keyring
 from app.core.crypto.migration import (
     KeyRowView,
@@ -580,25 +579,3 @@ async def test_migrar_con_una_fila_sign_y_firmas_no_la_toca_ni_escribe_crypto_op
             )
         )
         assert list(ops) == []
-
-
-async def test_con_dek_ml_kem_migrate_provider_se_niega_hasta_k4(sembrada: Sembrada) -> None:
-    """Revisión K2: mover la `kem` sin re-encapsular sus DEK dejaría `provider` incoherente."""
-    from app.core.context import SYSTEM_USER_ID
-    from tests.crypto._kem import crear_dek_kem, crear_kem
-
-    e = sembrada.entorno
-    async with e.fabrica() as sesion:
-        with actor_scope(SYSTEM_USER_ID):
-            fila_kem, semilla = await crear_kem(sesion, e.local)
-            await crear_dek_kem(
-                sesion, fila_kem, semilla, data_class="prueba.dek_kem", state="decrypt_only"
-            )
-            await sesion.commit()
-    antes = [(k.id, k.provider) for k in await llaves_envueltas(e.fabrica)]
-
-    with pytest.raises(CryptoError) as error:
-        await _migrar(e)
-
-    assert error.value.code == "unsupported"
-    assert [(k.id, k.provider) for k in await llaves_envueltas(e.fabrica)] == antes

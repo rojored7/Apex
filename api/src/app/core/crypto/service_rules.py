@@ -2,7 +2,7 @@
 
 Sin base, sin sesión y sin importar `service.py`: `service.py` las importa y reexporta, de modo que
 quien las importa desde `service` (CLI, rotación desde pantalla, pruebas) no cambia. Lo que toca la
-base (`recent_kek_verify`, `_signatures_reference`) se queda en `service.py`.
+base (`recent_kek_verify`, `signatures_reference`) vive en `service_refs.py` (S10-K4).
 """
 
 from __future__ import annotations

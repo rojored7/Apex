@@ -35,10 +35,7 @@ from sqlalchemy import (
     Select,
     Text,
     bindparam,
-    column,
-    func,
     select,
-    table,
     text,
     type_coerce,
     update,
@@ -50,7 +47,6 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 from app.core import db
 from app.core.clock import current_clock
 from app.core.config import get_settings
-from app.core.context import SYSTEM_USER_ID
 from app.core.crypto import bus, oplog
 from app.core.crypto.bootstrap import DEK_LEN
 from app.core.crypto.discovery import ColumnRef, encrypted_columns
@@ -58,12 +54,14 @@ from app.core.crypto.envelope import configured_wrap_alg, envelope_for_new_dek
 from app.core.crypto.errors import CryptoError, CryptoUnavailable
 from app.core.crypto.keyring import current_keyring
 from app.core.crypto.mac import hmac_sha256_hex
-from app.core.crypto.models import CryptoJob, CryptoKey, CryptoOp
+from app.core.crypto.models import CryptoJob, CryptoKey
 from app.core.crypto.normalize import normalize_for_index
 from app.core.crypto.provider import KeyProvider, current_provider
 from app.core.crypto.reencryptor import get_reencryptor
 from app.core.crypto.registry import get_spec
 from app.core.crypto.service_pending import blob_key, count_where, pending_total, require_rotatable
+from app.core.crypto.service_refs import recent_kek_verify as recent_kek_verify
+from app.core.crypto.service_refs import signatures_reference, wraps_live_deks
 from app.core.crypto.service_rules import MAX_REASON_LENGTH as MAX_REASON_LENGTH
 from app.core.crypto.service_rules import InvalidTransition as InvalidTransition
 from app.core.crypto.service_rules import KeyEvent as KeyEvent
@@ -105,7 +103,7 @@ MAX_INDEX_ROWS: Final = 50_000
 MAX_ERROR_LENGTH: Final = 100
 KEK_VERIFY_WINDOW: Final = timedelta(hours=24)
 OPEN_JOB_STATES: Final = ("pending", "running", "failed")
-CUSTODY_JOB_KINDS: Final = ("migrate_provider", "rewrap")
+CUSTODY_JOB_KINDS: Final = ("migrate_provider", "rewrap", "rewrap_dek")
 """Jobs de custodia de la KEK: no conviven con una rotación de llaves de datos (S5-D190)."""
 
 
@@ -518,41 +516,14 @@ async def count_audit_blobs(session: AsyncSession, key_id: UUID) -> int:
     return int(await session.scalar(text(AUDIT_BLOBS_BY_KEY_SQL), {"patron": patron}) or 0)
 
 
-_SIGNATURES = table("signatures", column("key_id"), schema="audit")
-"""`audit.signatures` por nombre (sin importar `core/audit_sign`): solo se cuenta `key_id`."""
-_BACKUP_SIGNATURES = table("backup_signatures", column("key_id"), schema="crypto")
-"""`crypto.backup_signatures` por nombre (S10-G3; sin importar `core/backup_sign`)."""
-
-
-async def _signatures_reference(session: AsyncSession, key_id: UUID) -> bool:
-    """Alguna firma (de la cadena o de un respaldo) se hizo con esa llave (S10-D56)."""
-    for tabla in (_SIGNATURES, _BACKUP_SIGNATURES):
-        cuantas = await session.scalar(
-            select(func.count()).select_from(tabla).where(tabla.c.key_id == key_id)
-        )
-        if int(cuantas or 0) > 0:
-            return True
-    return False
-
-
-async def _wraps_live_deks(session: AsyncSession, kem_id: UUID) -> bool:
-    """Alguna DEK no retirada está envuelta con esa fila `kem` (`wrap_key_id`, S10-D50)."""
-    cuantas = await session.scalar(
-        select(func.count())
-        .select_from(CryptoKey)
-        .where(CryptoKey.wrap_key_id == kem_id, CryptoKey.state != "retired")
-    )
-    return int(cuantas or 0) > 0
-
-
 async def retire_key(
     session: AsyncSession, key_id: UUID, *, confirmed_audit_blobs: int, actor: UUID
 ) -> int:
     """Pasa la llave a `retired`; devuelve los blobs de auditoría confirmados."""
     llave = await _lock_key(session, key_id)
-    if llave.purpose == "sign" and await _signatures_reference(session, key_id):
+    if llave.purpose == "sign" and await signatures_reference(session, key_id):
         raise ValueError("signatures_reference_key: hay firmas con esa llave; no se retira")
-    if llave.purpose == "kem" and await _wraps_live_deks(session, key_id):
+    if llave.purpose == "kem" and await wraps_live_deks(session, key_id):
         raise ValueError("wraps_reference_key: hay DEK envueltas con esa kem; no se retira")
     nuevo = next_key_state(llave.state, "retire", llave.purpose)
     pendientes = sum((await count_rows_by_key(session, key_id)).values())
@@ -565,20 +536,3 @@ async def retire_key(
     await session.flush()
     oplog.record("rotate", data_class=llave.data_class, key_id=llave.id, key_version=llave.version)
     return blobs
-
-
-async def recent_kek_verify(session: AsyncSession, *, within: timedelta) -> bool:
-    """Hay un `verify` `ok` de `kek.backup` de una persona (no el usuario técnico) en `within`."""
-    desde = current_clock().now_utc() - within
-    consulta = (
-        select(func.count())
-        .select_from(CryptoOp)
-        .where(
-            CryptoOp.verb == "verify",
-            CryptoOp.data_class == "kek.backup",
-            CryptoOp.result == "ok",
-            CryptoOp.user_id != SYSTEM_USER_ID,
-            CryptoOp.at >= desde,
-        )
-    )
-    return int(await session.scalar(consulta) or 0) > 0

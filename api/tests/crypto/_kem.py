@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,3 +73,20 @@ async def crear_dek_kem(
         session.add(fila)
         await session.flush()
     return fila, dek
+
+
+async def sembrar_kem_y_deks(
+    fabrica: Any, proveedor: LocalFileProvider, clases: tuple[str, ...]
+) -> tuple[UUID, dict[UUID, bytes]]:
+    """Una `kem` y una DEK `apxk1` `decrypt_only` por clase (K4); devuelve el id y las DEK."""
+    deks: dict[UUID, bytes] = {}
+    async with fabrica() as sesion:
+        with actor_scope(SYSTEM_USER_ID):
+            fila_kem, semilla = await crear_kem(sesion, proveedor)
+            for clase in clases:
+                fila, dek = await crear_dek_kem(
+                    sesion, fila_kem, semilla, data_class=clase, state="decrypt_only"
+                )
+                deks[fila.id] = dek
+            await sesion.commit()
+    return fila_kem.id, deks

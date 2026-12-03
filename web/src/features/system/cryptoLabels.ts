@@ -28,6 +28,7 @@ export const JOB_KIND_LABELS: Readonly<Record<JobKind, string>> = {
   reencrypt: "Recifrado",
   migrate_provider: "Cambio de proveedor",
   rewrap: "Re-envoltura",
+  rewrap_dek: "Re-envoltura de llaves",
 };
 
 export const PROVIDER_STATE_LABELS: Readonly<Record<ProviderState, string>> = {

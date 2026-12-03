@@ -338,7 +338,7 @@ def test_s6_b2_los_enums_de_los_filtros_salen_de_los_modelos(settings_prueba: Se
             variante = esquema["components"]["schemas"][variante["$ref"].removeprefix(SCHEMA_REF)]
         return list(variante["enum"])
 
-    assert JOB_KINDS == ("rotate", "reencrypt", "migrate_provider", "rewrap")
+    assert JOB_KINDS == ("rotate", "reencrypt", "migrate_provider", "rewrap", "rewrap_dek")
     assert enum_de("/api/v1/crypto/jobs", "kind") == list(JOB_KINDS)
     assert enum_de("/api/v1/crypto/jobs", "status") == list(JOB_STATUSES)
     assert enum_de("/api/v1/crypto/ops", "verb") == list(OP_VERBS)

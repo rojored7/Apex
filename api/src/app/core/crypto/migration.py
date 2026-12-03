@@ -114,6 +114,8 @@ class Reenvoltura:
     destino: Callable[[CryptoKey], Envelope]
     aplicable: Callable[[CryptoKey], bool]
     version_esperada: int | None = None
+    kem_solo_activa: bool = False
+    """La `kem` que sella debe seguir `active` bajo candado (`rewrap-keys`, revisión de S10-R1)."""
 
 
 def _rango(fila: KeyRowView) -> int:
@@ -263,7 +265,7 @@ async def _una_llave(
             actual = (await session.execute(_consulta(key_id).with_for_update())).scalar_one()
             escribir = nuevo is not None and _cuadrupla(actual) == viejo
             if escribir and nuevo is not None and nuevo.wrap_algorithm == KEM_ALGORITHM:
-                escribir = await _kem_sigue_igual(session, nuevo)
+                escribir = await _kem_sigue_igual(session, nuevo, r.kem_solo_activa)
             if escribir and nuevo is not None:
                 for verbo in ("unwrap", "wrap"):
                     oplog.record(
@@ -280,14 +282,18 @@ async def _una_llave(
     return escribir
 
 
-async def _kem_sigue_igual(session: AsyncSession, nuevo: Sealed) -> bool:
+async def _kem_sigue_igual(session: AsyncSession, nuevo: Sealed, solo_activa: bool = False) -> bool:
     """Bajo `FOR SHARE` de la `kem`: sigue cargable y en el proveedor con el que se selló (si no,
     la etiqueta `provider` de la DEK quedaría incoherente; la corrida siguiente la repara)."""
     consulta = select(CryptoKey).where(CryptoKey.id == nuevo.wrap_key_id)
     kem = (
         await session.execute(consulta.with_for_update(read=True, key_share=True))
     ).scalar_one_or_none()
-    return kem is not None and kem.provider == nuevo.provider and kem.state in _KEM_CARGABLE
+    return (
+        kem is not None
+        and kem.provider == nuevo.provider
+        and kem.state in (("active",) if solo_activa else _KEM_CARGABLE)
+    )
 
 
 def _cuadrupla(fila: CryptoKey) -> tuple[str, bytes, str, UUID | None]:
@@ -306,11 +312,14 @@ async def recorrer_llaves(
     r: Reenvoltura,
     *,
     actor: UUID,
+    interrumpir_con: str | None = None,
 ) -> MigrationResult:
     """Re-envuelve `ids` en orden. Un `CryptoError` o una base ocupada (`lock_timeout`,
     `statement_timeout`, interbloqueo) dejan el job `failed` con un código y se devuelven, no se
     propagan; cualquier otra excepción, también las que no son `Exception`, lo deja `failed` y se
-    relanza (S5-D189)."""
+    relanza (S5-D189). Con `interrumpir_con`, `ids` es solo una tanda: al terminarla el job queda
+    `failed` con ese código (no `done`) y se reanuda repitiendo el comando (`--max-keys`, S10-D54);
+    el resultado trae el código en `error` y ningún `failed_key_id`."""
     hechas, saltadas = job.done, 0
     for key_id in ids:
         try:
@@ -322,6 +331,9 @@ async def recorrer_llaves(
                 raise
             return MigrationResult(job.total, hechas, saltadas, key_id, job.id, codigo)
         hechas, saltadas = hechas + 1, saltadas + (0 if aplicada else 1)
+    if interrumpir_con is not None:
+        await cerrar_job(session_factory, job.id, error=interrumpir_con)
+        return MigrationResult(job.total, hechas, saltadas, None, job.id, interrumpir_con)
     await cerrar_job(session_factory, job.id, error=None)
     return MigrationResult(job.total, job.total, saltadas, None, job.id)
 
@@ -340,20 +352,27 @@ def _codigo(error: BaseException) -> str | None:
 # Migración y verificación ----------------------------------------------------------------------
 
 
-class _KemDeLaFila:
+class KemDeLaFila:
     """La envoltura `apxk1` de una DEK: lee la fila `kem` a la que apunta cada vez (la semilla se
     abre por operación y se pone en ceros, M-11). Así una DEK abre con la `kem` en el proveedor en
-    que esté AHORA, sin mirar su propia etiqueta `provider` (reanudación con envolturas mixtas)."""
+    que esté AHORA, sin mirar su propia etiqueta `provider` (reanudación con envolturas mixtas).
+    Con `solo_activa`, la fila debe estar `active` (el destino de una re-envoltura: S10-D54)."""
 
     def __init__(
-        self, session_factory: SessionFactory, resolver: ProviderResolver, kem_id: UUID
+        self,
+        session_factory: SessionFactory,
+        resolver: ProviderResolver,
+        kem_id: UUID,
+        *,
+        solo_activa: bool = False,
     ) -> None:
         self._factory, self._resolver, self._kem_id = session_factory, resolver, kem_id
+        self._estados = ("active",) if solo_activa else _KEM_CARGABLE
 
     async def _envoltura(self) -> KemEnvelope:
         async with self._factory() as session:
             fila = await session.get(CryptoKey, self._kem_id)
-        if fila is None or fila.purpose != "kem" or fila.state not in _KEM_CARGABLE:
+        if fila is None or fila.purpose != "kem" or fila.state not in self._estados:
             raise CryptoError("unwrap_failed", "la fila kem no existe")
         abridor = Unwrapper(self._resolver)
         return KemEnvelope(fila.id, fila.provider, lambda: abridor.open_kem_seed(fila))
@@ -376,7 +395,7 @@ def _reenvoltura_de_proveedor(
             return ClassicEnvelope(resolver(proveedor))
         if fila.wrap_key_id is None:
             raise CryptoError("unwrap_failed", "la envoltura ML-KEM-768 no cita su fila kem")
-        return _KemDeLaFila(session_factory, resolver, fila.wrap_key_id)
+        return KemDeLaFila(session_factory, resolver, fila.wrap_key_id)
 
     soportadas = (*CLASSIC_ALGORITHM.values(), KEM_ALGORITHM)
     return Reenvoltura(

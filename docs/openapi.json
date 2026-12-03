@@ -1421,7 +1421,8 @@
               "rotate",
               "reencrypt",
               "migrate_provider",
-              "rewrap"
+              "rewrap",
+              "rewrap_dek"
             ],
             "title": "Kind",
             "type": "string"
@@ -18456,7 +18457,8 @@
                     "rotate",
                     "reencrypt",
                     "migrate_provider",
-                    "rewrap"
+                    "rewrap",
+                    "rewrap_dek"
                   ],
                   "type": "string"
                 },

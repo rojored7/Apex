@@ -74,6 +74,7 @@ describe("CryptoJobs · tabla", () => {
     ["reencrypt", "Recifrado"],
     ["migrate_provider", "Cambio de proveedor"],
     ["rewrap", "Re-envoltura"],
+    ["rewrap_dek", "Re-envoltura de llaves"],
   ] as const)("el tipo %s se lee «%s»", async (kind, label) => {
     renderKeys(<CryptoJobs />, BASE, { handlers: { "GET /crypto/jobs": (call) => jobsReply(call, [cryptoJob({ kind, status: "done", percent: 100 })]) } });
     const table = await loadedTable();

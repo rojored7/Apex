@@ -223,6 +223,7 @@ def test_cli_manifest_existe_y_solo_lo_importan_archivos_de_cli_ops() -> None:
         "cli_ops/retire_local_kek.py",
         "cli_ops/backup_signature.py",  # S10-G3
         "cli_ops/backup_verify.py",  # S10-G3
+        "cli_ops/rewrap_keys.py",  # S10-R1
     }, importadores
 
 

@@ -3013,7 +3013,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "rotate" | "reencrypt" | "migrate_provider" | "rewrap";
+            kind: "rotate" | "reencrypt" | "migrate_provider" | "rewrap" | "rewrap_dek";
             /** Percent */
             percent: number;
             /** Started At */
@@ -10991,7 +10991,7 @@ export interface operations {
                 /** @description Búsqueda libre sin caracteres de control; nunca se registra en logs */
                 q?: string | null;
                 status?: ("pending" | "running" | "done" | "failed") | null;
-                kind?: ("rotate" | "reencrypt" | "migrate_provider" | "rewrap") | null;
+                kind?: ("rotate" | "reencrypt" | "migrate_provider" | "rewrap" | "rewrap_dek") | null;
                 data_class?: string | null;
                 limit?: number;
                 offset?: number;

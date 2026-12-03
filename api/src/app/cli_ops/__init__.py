@@ -24,6 +24,7 @@ from app.cli_ops import (
     push_interval,
     retire_key,
     retire_local_kek,
+    rewrap_keys,
     rotate_kek,
     rotate_key,
     seed_benchmarks,
@@ -54,3 +55,4 @@ def register_ops(app: typer.Typer) -> None:
     cbom.register(app)  # S10-Q1 (US-197, S10-D57)
     backup_signature.register(app)  # S10-G3 (US-196, S10-D56)
     backup_verify.register(app)  # S10-G3
+    rewrap_keys.register(app)  # S10-R1 (US-199, S10-D54)

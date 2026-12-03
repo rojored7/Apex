@@ -46,7 +46,7 @@ OpVerb = Literal[
 ]
 OpResult = Literal["ok", "error"]
 OpPurpose = Literal["mask", "reveal", "notify", "auth_link", "export", "restore"]
-JobKind = Literal["rotate", "reencrypt", "migrate_provider", "rewrap"]
+JobKind = Literal["rotate", "reencrypt", "migrate_provider", "rewrap", "rewrap_dek"]
 JobStatus = Literal["pending", "running", "done", "failed"]
 
 KEY_PURPOSES: tuple[str, ...] = ("encrypt", "index", "sign", "kem")
@@ -101,7 +101,7 @@ OP_PURPOSES: tuple[str, ...] = (
     "export",
     "restore",
 )
-JOB_KINDS: tuple[str, ...] = ("rotate", "reencrypt", "migrate_provider", "rewrap")
+JOB_KINDS: tuple[str, ...] = ("rotate", "reencrypt", "migrate_provider", "rewrap", "rewrap_dek")
 JOB_STATUSES: tuple[str, ...] = ("pending", "running", "done", "failed")
 DATA_CLASS_PATTERN = r"^[a-z_]+\.[a-z_]+$"
 

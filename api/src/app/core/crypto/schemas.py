@@ -17,7 +17,7 @@ from app.core.pagination import Page
 OpVerb = Literal[
     "encrypt", "decrypt", "index", "sign", "verify", "wrap", "unwrap", "rotate", "export"
 ]
-JobKind = Literal["rotate", "reencrypt", "migrate_provider", "rewrap"]
+JobKind = Literal["rotate", "reencrypt", "migrate_provider", "rewrap", "rewrap_dek"]
 
 
 class CryptoKeyOut(BaseModel):

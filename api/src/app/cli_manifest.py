@@ -19,14 +19,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final, Literal, NoReturn
+from uuid import UUID
 
 import typer
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import audit
 from app.core.audit import AuditEntry
-from app.core.backup_sign import read_verified_manifest
+from app.core.backup_sign import check_manifest, read_verified_manifest
 from app.core.config import Settings
 from app.core.crypto import service
 from app.core.crypto.bus import verified_manifest_bytes
@@ -34,6 +36,7 @@ from app.core.crypto.file_digest import digest_file
 from app.core.crypto.kek_backup import local_kek_present
 from app.core.crypto.local_provider import kek_file_present
 from app.core.crypto.migration import MigrationInProgress, MigrationResult
+from app.core.crypto.models import CryptoKey
 from app.core.crypto.service import RotationInProgress
 from app.core.db import DatabaseBusy, translate_busy
 from app.worker.jobs.backup_check import Manifest, parse_manifest
@@ -165,6 +168,10 @@ NO_SNAPSHOT_MANIFEST: Final = (
     "no hay un latest.json reciente con firma e instantánea de OpenBao verificada en "
     "/data/backups (verify: ok)"
 )
+NO_BUS_SIGNATURE: Final = (
+    "el manifiesto no tiene la firma vigente del bus: ejecute sign-backup (o el job backup_sign)"
+)
+Snapshot = Literal["always", "if_openbao"]
 
 
 class CustodyRejected(Exception):
@@ -213,6 +220,30 @@ async def verify_required(
         return await verify_required_in_transaction(session, settings)
 
 
+async def _hay_openbao(session: AsyncSession, settings: Settings) -> bool:
+    """`CRYPTO_PROVIDER = openbao` o alguna fila de `crypto_keys` custodiada por OpenBao."""
+    if settings.CRYPTO_PROVIDER == "openbao":
+        return True
+    async with session.begin():
+        filas = await session.scalar(
+            select(func.count()).select_from(CryptoKey).where(CryptoKey.provider == "openbao")
+        )
+    return int(filas or 0) > 0
+
+
+async def _bus_signature_ok(
+    session: AsyncSession, ruta: Path, pubkey: str, revision: ManifestCheck
+) -> bool:
+    """La firma del bus (`crypto.backup_signatures`) de ESE manifiesto, el que minisign avaló
+    (US-199 CA8): se lee de nuevo con minisign y debe traer el mismo `created_at`."""
+    avalado = vetted_backup_manifest(ruta, pubkey)
+    if avalado is None or avalado[0].created_at != revision.created_at:
+        return False
+    manifiesto, datos = avalado
+    async with session.begin():
+        return await check_manifest(session, datos, name=manifiesto.name) == "valid"
+
+
 async def custody_proofs(
     session: AsyncSession,
     settings: Settings,
@@ -220,10 +251,15 @@ async def custody_proofs(
     *,
     now: datetime,
     always_verify: bool = False,
+    snapshot: Snapshot = "always",
+    bus_signature: bool = False,
 ) -> ManifestCheck:
     """H-1: un `verify-kek-backup` `ok` de una persona de menos de 24 h (solo mientras exista una
     KEK local o con `always_verify`; ver `verify_required`) y, en este orden, un manifiesto firmado,
     reciente, con la instantánea de OpenBao verificada y presente en disco.
+    `snapshot="if_openbao"` (solo `rewrap-keys`, S10-C9) pide la instantánea únicamente si hay
+    proveedor o filas de OpenBao; los demás comandos usan `always`. Con `bus_signature` el
+    manifiesto debe además tener la firma vigente del bus (US-199 CA8).
     Devuelve la revisión del manifiesto (el `--trim` usa su `created_at`)."""
     if await verify_required(session, settings, always=always_verify):
         async with session.begin():
@@ -233,22 +269,56 @@ async def custody_proofs(
     pubkey = settings.BACKUP_SIGN_PUBKEY
     if pubkey is None:
         raise CustodyRejected(NO_SNAPSHOT_MANIFEST)
+    exigir = snapshot == "always" or await _hay_openbao(session, settings)
     revision = recent_signed_manifest(
-        manifest, pubkey, now=now, base=settings.BACKUP_DIR, require_openbao_snapshot=True
+        manifest, pubkey, now=now, base=settings.BACKUP_DIR, require_openbao_snapshot=exigir
     )
     if not revision.ok:
         raise CustodyRejected(NO_SNAPSHOT_MANIFEST)
+    if bus_signature and not await _bus_signature_ok(session, manifest, pubkey, revision):
+        raise CustodyRejected(NO_BUS_SIGNATURE)
     return revision
 
 
-def confirmation_error(word: str, *, yes: bool) -> str | None:
-    """Pide `word` por stdin salvo `--yes`; devuelve el rechazo o `None` (EOF cuenta como vacío)."""
+async def rewrap_custody(
+    session: AsyncSession, settings: Settings, manifest: Path, *, now: datetime
+) -> None:
+    """Las pruebas de custodia de `rewrap-keys` (US-199 CA8): verify reciente, manifiesto firmado
+    con instantánea solo si hay OpenBao y la firma vigente del bus de ESE manifiesto."""
+    if isinstance(ruta := backup_manifest_path(settings, manifest), str):
+        raise CustodyRejected(ruta)
+    await custody_proofs(
+        session, settings, ruta, now=now, snapshot="if_openbao", bus_signature=True
+    )
+
+
+async def audit_keys_update(
+    session: AsyncSession, actor_id: UUID, record_id: UUID | None, detalle: dict[str, object]
+) -> None:
+    """Fila de auditoría `update` sobre `crypto.crypto_keys` (el detalle nunca lleva material)."""
+    async with session.begin():
+        await audit.record(
+            session,
+            action="update",
+            table_name="crypto.crypto_keys",
+            record_id=record_id,
+            before=None,
+            after=detalle,
+            user_id=actor_id,
+        )
+
+
+def confirmation_error(word: str, *, yes: bool, given: str | None = None) -> str | None:
+    """Pide `word` por stdin salvo `--yes` o un valor ya dado (`--confirm`); devuelve el rechazo o
+    `None` (EOF cuenta como vacío)."""
     if yes:
         return None
-    try:
-        escrito = typer.prompt(f"Escriba {word} para continuar", default="", show_default=False)
-    except typer.Abort:
-        escrito = ""
+    escrito = given
+    if escrito is None:
+        try:
+            escrito = typer.prompt(f"Escriba {word} para continuar", default="", show_default=False)
+        except typer.Abort:
+            escrito = ""
     if escrito.strip() == word:
         return None
     return f"la confirmación debe ser exactamente {word}"

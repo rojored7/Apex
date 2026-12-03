@@ -19,6 +19,7 @@ edad y que la instantánea.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -405,3 +406,160 @@ def test_el_manifiesto_se_abre_una_sola_vez(
 
     assert _revisar(latest).ok is True
     assert leidos.count(latest) == 1
+
+
+# `custody_proofs(snapshot=...)` y la firma del bus (S10-R1, US-199; S10-C9) ----------------------
+
+CUATRO_COMANDOS = ("retire_key", "migrate_provider", "rotate_kek", "retire_local_kek")
+SRC_APP = Path(__file__).resolve().parents[2] / "src" / "app"
+
+
+@pytest.mark.parametrize("modulo", CUATRO_COMANDOS)
+def test_los_cuatro_comandos_actuales_siguen_exigiendo_la_instantanea(modulo: str) -> None:
+    """Ninguno pasa `snapshot=`: por omisión es `always` (la instantánea es obligatoria)."""
+    fuente = (SRC_APP / "cli_ops" / f"{modulo}.py").read_text(encoding="utf-8")
+    assert not re.search(r"snapshot=", fuente) and "bus_signature" not in fuente
+    from inspect import signature
+
+    from app.cli_manifest import custody_proofs
+
+    parametros = signature(custody_proofs).parameters
+    assert parametros["snapshot"].default == "always"
+    assert parametros["bus_signature"].default is False
+
+
+@pytest.mark.usefixtures("reloj", "limpiar_demo")
+async def test_por_omision_un_manifiesto_sin_instantanea_se_rechaza_aunque_todo_sea_local(
+    settings_custodia: Any, custodia: Any, admin_custodia: Any, tmp_path: Path
+) -> None:
+    from app.cli_manifest import CustodyRejected, custody_proofs
+    from tests.cli._apoyo_custodia import SIN_MANIFIESTO, con_verify, manifiesto_bueno
+
+    await con_verify(custodia, admin_custodia)
+    ruta = manifiesto_bueno(tmp_path, snapshot=False)
+
+    async with custodia.fabrica() as sesion:
+        with pytest.raises(CustodyRejected, match="instantánea de OpenBao"):
+            await custody_proofs(sesion, settings_custodia, ruta, now=_ahora())
+    assert "instantánea de OpenBao" in SIN_MANIFIESTO
+
+
+def _ahora() -> datetime:
+    from app.core.clock import current_clock
+
+    return current_clock().now_utc()
+
+
+@pytest.mark.usefixtures("reloj", "limpiar_demo")
+async def test_if_openbao_con_todo_local_basta_el_manifiesto_firmado_sin_instantanea(
+    settings_custodia: Any, custodia: Any, admin_custodia: Any, tmp_path: Path
+) -> None:
+    from app.cli_manifest import custody_proofs
+    from tests.cli._apoyo_custodia import con_verify, manifiesto_bueno
+
+    await con_verify(custodia, admin_custodia)
+    ruta = manifiesto_bueno(tmp_path, snapshot=False)
+
+    async with custodia.fabrica() as sesion:
+        revision = await custody_proofs(
+            sesion, settings_custodia, ruta, now=_ahora(), snapshot="if_openbao"
+        )
+
+    assert revision.ok and revision.has_snapshot is False
+
+
+@pytest.mark.usefixtures("reloj", "limpiar_demo")
+async def test_if_openbao_con_una_fila_en_openbao_exige_la_instantanea(
+    settings_custodia: Any, custodia: Any, admin_custodia: Any, tmp_path: Path
+) -> None:
+    from app.cli_manifest import CustodyRejected, custody_proofs
+    from tests.cli._apoyo_custodia import con_verify, manifiesto_bueno
+    from tests.crypto._migracion import migrar_a_mano
+
+    await migrar_a_mano(custodia)
+    await con_verify(custodia, admin_custodia)
+    ruta = manifiesto_bueno(tmp_path, snapshot=False)
+
+    async with custodia.fabrica() as sesion:
+        with pytest.raises(CustodyRejected):
+            await custody_proofs(
+                sesion, settings_custodia, ruta, now=_ahora(), snapshot="if_openbao"
+            )
+
+
+@pytest.mark.usefixtures("reloj", "limpiar_demo")
+async def test_if_openbao_con_crypto_provider_openbao_exige_la_instantanea(
+    settings_custodia: Any, custodia: Any, admin_custodia: Any, tmp_path: Path
+) -> None:
+    from app.cli_manifest import CustodyRejected, custody_proofs
+    from tests.cli._apoyo_custodia import con_verify, manifiesto_bueno
+
+    await con_verify(custodia, admin_custodia)
+    ajustes = settings_custodia.model_copy(update={"CRYPTO_PROVIDER": "openbao"})
+    ruta = manifiesto_bueno(tmp_path, snapshot=False)
+
+    async with custodia.fabrica() as sesion:
+        with pytest.raises(CustodyRejected):
+            await custody_proofs(sesion, ajustes, ruta, now=_ahora(), snapshot="if_openbao")
+
+
+@pytest.mark.usefixtures("reloj", "limpiar_demo")
+@pytest.mark.parametrize("estado", ["missing", "invalid"])
+async def test_bus_signature_exige_la_firma_del_bus_de_ese_manifiesto(
+    settings_custodia: Any,
+    custodia: Any,
+    admin_custodia: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    estado: str,
+) -> None:
+    import app.cli_manifest as modulo
+    from tests.cli._apoyo_custodia import con_verify, manifiesto_bueno
+
+    await con_verify(custodia, admin_custodia)
+    ruta = manifiesto_bueno(tmp_path)
+    vistos: list[Any] = []
+
+    async def comprobar(sesion: Any, datos: bytes, *, name: str | None = None) -> str:
+        vistos.append((datos, name))
+        return estado
+
+    monkeypatch.setattr(modulo, "check_manifest", comprobar)
+
+    async with custodia.fabrica() as sesion:
+        with pytest.raises(modulo.CustodyRejected, match="firma vigente del bus"):
+            await modulo.custody_proofs(
+                sesion, settings_custodia, ruta, now=_ahora(), bus_signature=True
+            )
+    ((datos, nombre),) = vistos
+    assert datos == ruta.read_bytes() and nombre and nombre.startswith("apex-")
+
+
+@pytest.mark.usefixtures("reloj", "limpiar_demo")
+async def test_bus_signature_valida_pasa_y_sin_la_opcion_no_se_consulta(
+    settings_custodia: Any,
+    custodia: Any,
+    admin_custodia: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.cli_manifest as modulo
+    from tests.cli._apoyo_custodia import con_verify, manifiesto_bueno
+
+    await con_verify(custodia, admin_custodia)
+    ruta = manifiesto_bueno(tmp_path)
+    llamadas: list[int] = []
+
+    async def valida(*_a: Any, **_k: Any) -> str:
+        llamadas.append(1)
+        return "valid"
+
+    monkeypatch.setattr(modulo, "check_manifest", valida)
+
+    async with custodia.fabrica() as sesion:
+        await modulo.custody_proofs(sesion, settings_custodia, ruta, now=_ahora())
+        assert llamadas == []
+        revision = await modulo.custody_proofs(
+            sesion, settings_custodia, ruta, now=_ahora(), bus_signature=True
+        )
+    assert revision.ok and llamadas == [1]

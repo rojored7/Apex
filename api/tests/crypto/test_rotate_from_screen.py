@@ -599,10 +599,12 @@ async def test_un_job_running_sin_tarea_se_reanuda_con_el_post(
         await todo_se_lee(sesion, ids, await blobs_de_rotacion(sesion))
 
 
+@pytest.mark.parametrize("kind", ["migrate_provider", "rewrap", "rewrap_dek"])
 async def test_409_rotation_running_con_una_migracion_de_proveedor_abierta(
-    pantalla: Pantalla,
+    pantalla: Pantalla, kind: str
 ) -> None:
-    """S5-D190: ni la rotación nueva ni la reanudación conviven con `migrate_provider`/`rewrap`."""
+    """S5-D190: ni la rotación nueva ni la reanudación conviven con `migrate_provider`, `rewrap`
+    ni, desde S10-R1, con una re-envoltura de DEK (`rewrap_dek`) abierta o fallida."""
     from app.core.context import actor_scope
     from app.core.crypto.models import CryptoJob
 
@@ -612,7 +614,7 @@ async def test_409_rotation_running_con_una_migracion_de_proveedor_abierta(
             async with sesion.begin():
                 sesion.add(
                     CryptoJob(
-                        kind="migrate_provider",
+                        kind=kind,
                         status="running",
                         total=0,
                         done=0,

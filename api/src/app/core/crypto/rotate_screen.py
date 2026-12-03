@@ -26,7 +26,7 @@ from app.core.errors import ConflictError, NotFoundError, ValidationFailed
 
 ROTATE_CONFIRM_WORD: Final = "ROTAR"
 OPEN_JOB_STATES: Final = ("pending", "running")
-CUSTODY_KINDS: Final = ("migrate_provider", "rewrap")
+CUSTODY_KINDS: Final = ("migrate_provider", "rewrap", "rewrap_dek")
 
 
 @dataclass(frozen=True)

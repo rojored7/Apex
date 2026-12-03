@@ -120,7 +120,7 @@ export function opsReply(call: RecordedCall, items: OpFixture[] = OPS, total = i
 
 export interface JobFixture {
   id: string;
-  kind: "rotate" | "reencrypt" | "migrate_provider" | "rewrap";
+  kind: "rotate" | "reencrypt" | "migrate_provider" | "rewrap" | "rewrap_dek";
   data_class: string | null;
   status: "pending" | "running" | "done" | "failed";
   total: number;

@@ -4039,3 +4039,10 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
   - `init-keys` responde «ya existe» sin abrir la semilla.
   - Abrir la semilla no deja fila `unwrap`.
   - Base de datos: READ COMMITTED, sin índice en `wrap_key_id` (pocas filas).
+
+**S10-D93 · Entorno: Windows bloquea la extensión compilada de mypy (2026-12-03).** Desde el reinicio de la sesión, Smart App Control (control de aplicaciones de Windows) bloquea `mypy.exe`, `pytest.exe` y la extensión mypyc de mypy (`fscache`), con el error 4551. `uv`, `ruff` y `python -m pytest` siguen funcionando. No se cambia la política de seguridad del equipo.
+- Los gates corren mypy en un contenedor Linux (`ghcr.io/astral-sh/uv:python3.12-bookworm-slim`) con las versiones de `uv.lock` (`uv sync --frozen --extra s3`, entorno en el volumen `apex-mypy-venv`), mediante un `uv` de reemplazo que solo intercepta `uv run [--no-sync] mypy` y pasa todo lo demás al `uv` real.
+- El chequeo es el mismo: `mypy --strict` sobre `src`, con la configuración de `pyproject.toml`. Resultado al instalarlo: «Success: no issues found in 331 source files».
+- `slice-gate.sh` y `run-gates.sh` no cambian; basta con anteponer la carpeta del reemplazo al `PATH`.
+- La CI (Linux) no tiene este problema.
+- También desapareció el contenedor `apex-db_test-1`, no se sabe si por el reinicio o por una limpieza del equipo. Se volvió a crear con `docker compose ... up -d db_test`; la base de pruebas es nueva y vacía, y las pruebas la migran solas.

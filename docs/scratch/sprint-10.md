@@ -795,3 +795,9 @@ Constantes en `tests/factories/crypto_material.py`. Migradas: `test_inventory`, 
 ### Gates y evidencia
 - `slice-gate.sh cli` (3 archivos del plan + architecture, ruff, mypy): 1.150 verde. Sello `crypto` (lista del plan + `test_custody_kem`): 1.229 pasan, 1 omitida.
 - Completas tras el último cambio de código: `tests/crypto` 573 + 530, `tests/cli` 766, `tests/architecture` 1.048; `ruff check`, `ruff format --check` y `mypy src` (331) limpios.
+
+## Orquestador · entorno tras el reinicio (2026-12-03)
+
+- S10-D93. El reemplazo de `uv` para mypy está en `/c/Users/PC/AppData/Local/Temp/claude/93487e79ef0088dd/1118b396-2b0c-4b0b-9f7c-f9f6b9a1a3a4/scratchpad/shim/uv`: `export PATH="/c/Users/PC/AppData/Local/Temp/claude/93487e79ef0088dd/1118b396-2b0c-4b0b-9f7c-f9f6b9a1a3a4/scratchpad/shim:$PATH"` (forma `/c/...`, sin dos puntos de unidad) antes de `slice-gate.sh` o `run-gates.sh`. `uv run mypy src`: 331 archivos sin problemas.
+- `apex-db_test-1` se volvió a crear (`up -d db_test`), con estado healthy. Prueba de muestra: 27 passed.
+- K4 (`85dd8c7`) se rehízo desde cero tras el corte. `service.py` queda en 538 líneas (tope 593) gracias a `core/crypto/service_refs.py`.

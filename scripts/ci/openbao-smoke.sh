@@ -147,6 +147,14 @@ LLAVES="$(printf '%s\n' "$INIT_OUT" | sed -n 's/^Unseal Key [0-9]*: //p')"
 BAO_TOKEN="$(printf '%s\n' "$INIT_OUT" | sed -n 's/^Initial Root Token: //p')"
 INIT_OUT=""
 [ "$(printf '%s\n' "$LLAVES" | grep -c .)" = "5" ] && ok "init devolvió 5 llaves" || muere "init no devolvió 5 llaves"
+# S10-X2 (S10-D95): prod-smoke.sh puede heredar un descriptor (3 a 9, un tubo anónimo en memoria) donde se vuelcan
+# las cinco llaves para que rewrap-smoke.sh selle y desselle OpenBao con el api ya en OpenBao. Nunca un archivo.
+if [ -n "${OPENBAO_SMOKE_KEYS_FD:-}" ]; then
+  case "$OPENBAO_SMOKE_KEYS_FD" in
+    [3-9]) { printf '%s\n' "$LLAVES" >&"$OPENBAO_SMOKE_KEYS_FD"; } 2> /dev/null && ok "llaves de desello entregadas por el descriptor $OPENBAO_SMOKE_KEYS_FD (memoria)" || falla "no se pudo escribir en OPENBAO_SMOKE_KEYS_FD" ;;
+    *) falla "OPENBAO_SMOKE_KEYS_FD debe ser un descriptor de 3 a 9" ;;
+  esac
+fi
 unseal_con "$(printf '%s\n' "$LLAVES" | sed -n '1,3p')"
 [ "$(estado sealed)" = "false" ] && ok "desellado con 3 de 5 por sys/unseal (stdin)" || muere "sigue sellado tras tres llaves"
 [ "$(estado t)" = "3" ] && [ "$(estado n)" = "5" ] && ok "umbral 3 de 5" || falla "el umbral no es 3 de 5"

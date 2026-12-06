@@ -473,9 +473,17 @@ else
   falla "openbao_restore_e2e.sh"
 fi
 
+KEYS_FD=""
 # --- OpenBao (S5-D22, W0-2): init 5/3, bootstrap, tokens, reinicio sellado y desello ----------------------------
 if [ "$PROVIDER" = "openbao" ]; then
-  if DC="$DC_STR" OPENBAO_SMOKE_EVIDENCE="$SMOKE_DIR/openbao" OPENBAO_SMOKE_ADMIN_EMAIL="$ADMIN_EMAIL" OPENBAO_SMOKE_ADMIN_PASSWORD="$clave" bash scripts/ci/openbao-smoke.sh; then ok "openbao-smoke.sh"; else falla "openbao-smoke.sh"; fi
+  # S10-X2 (S10-D95): las llaves de desello viven solo en la memoria de openbao-smoke.sh. Un tubo anónimo (descriptor 7,
+  # `exec 7<> <(:)`) las lleva hasta rewrap-smoke.sh sin tocar un archivo, argv ni el log. Git Bash en Windows no hereda ese
+  # descriptor: la sonda lo detecta y rewrap-smoke.sh omite el sellado (en la CI es falla).
+  if ( exec 7<> <(:) && bash -c 'printf "p\n" >&7' && read -r -t 2 -u 7 sonda && [ "$sonda" = p ] ) 2> /dev/null; then
+    exec 7<> <(:)
+    KEYS_FD=7
+  fi
+  if DC="$DC_STR" OPENBAO_SMOKE_EVIDENCE="$SMOKE_DIR/openbao" OPENBAO_SMOKE_ADMIN_EMAIL="$ADMIN_EMAIL" OPENBAO_SMOKE_ADMIN_PASSWORD="$clave" OPENBAO_SMOKE_KEYS_FD="$KEYS_FD" bash scripts/ci/openbao-smoke.sh; then ok "openbao-smoke.sh"; else falla "openbao-smoke.sh"; fi
   # --- S10-X1 (S10-D10, S10-D60): el api, el worker y tools pasan a OpenBao -------------------------------------
   # Orden de docs/operacion/openbao.md §11: respaldo con instantánea, copia de la KEK con `age -p` y su verificación
   # (por pty: age solo lee la frase de una terminal; la frase viaja por el entorno y no se imprime), migrate-provider
@@ -540,6 +548,19 @@ if [ "$PROVIDER" = "openbao" ]; then
     falla "openbao-api-smoke.sh"
   fi
 fi
+
+# --- S10-X2 (S10-D3, S10-D54, S10-D95): ensayo de la re-envoltura a ML-KEM-768, en las dos variantes de proveedor ---------------
+# Solo apex-smoke y su base *_smoke (rewrap-smoke.sh lo comprueba antes de cualquier rewrap-keys). Con OpenBao recibe por el
+# descriptor 7 las llaves de desello para sellar a mitad; nunca pasa la bandera de base real.
+if DC="$DC_STR" OPS_ENV_FILE="$SMOKE_DIR/.env.ops" REWRAP_SMOKE_ADMIN_EMAIL="$ADMIN_EMAIL" REWRAP_SMOKE_ADMIN_PASSWORD="$clave" \
+  REWRAP_SMOKE_BASE="$API_BASE" REWRAP_SMOKE_ORIGIN="$API_ORIGIN" REWRAP_SMOKE_CA="$CA_FILE" REWRAP_SMOKE_KEYS_FD="$KEYS_FD" \
+  bash scripts/ci/rewrap-smoke.sh --provider "$PROVIDER"; then
+  ok "rewrap-smoke.sh ($PROVIDER: re-envoltura a ML-KEM-768 y vuelta, lecturas, custodia, CBOM y muerte del proceso)"
+else
+  falla "rewrap-smoke.sh"
+fi
+# Las llaves de desello ya no hacen falta: se cierra el descriptor para que no lo hereden los procesos siguientes.
+exec 7>&- 2> /dev/null || true
 
 # --- TLS híbrido con la CA interna de Caddy (S6-D63, P-TLS) ------------------------------------------------------
 if [ "$TLS" -eq 1 ]; then

@@ -388,5 +388,36 @@ if requiere_script "$APISMOKE"; then
   if tiene "$APISMOKE" '_smoke'; then ok "openbao-api-smoke.sh comprueba que la base termina en _smoke"; else falla "openbao-api-smoke.sh no comprueba el sufijo _smoke de la base"; fi
 fi
 
+# --- Rojo S10-X2 (S10-D3, S10-D54, S10-D95): el ensayo de re-envoltura dentro del prod-smoke ----------------------
+# prod-smoke.sh llama a rewrap-smoke.sh en las dos variantes de proveedor; solo corre sobre apex-smoke y una base
+# *_smoke; las llaves de desello viajan por un descriptor heredado (nunca por archivo). La corrida real es de V3.
+echo "-- prod-smoke.sh y rewrap-smoke.sh · S10-X2 (Rojo)"
+RWSMOKE=scripts/ci/rewrap-smoke.sh
+if tiene "$PSMOKE" 'bash scripts/ci/rewrap-smoke\.sh' && tiene "$PSMOKE" 'rewrap-smoke\.sh --provider "\$PROVIDER"'; then ok "prod-smoke.sh llama a rewrap-smoke.sh con el proveedor de la corrida"; else falla "prod-smoke.sh no llama a rewrap-smoke.sh --provider \"\$PROVIDER\""; fi
+if [ "$(ultima_linea_de "$PSMOKE" 'bash scripts/ci/rewrap-smoke\.sh')" -gt "$(ultima_linea_de "$PSMOKE" 'bash scripts/ci/openbao-api-smoke\.sh')" ] && [ "$(linea_de "$PSMOKE" 'bash scripts/ci/openbao-api-smoke\.sh')" -gt 0 ]; then ok "prod-smoke.sh corre rewrap-smoke.sh después de openbao-api-smoke.sh"; else falla "prod-smoke.sh no corre rewrap-smoke.sh después de openbao-api-smoke.sh"; fi
+if tiene "$PSMOKE" 'exec 7<> <\(:\)' && tiene "$PSMOKE" 'KEYS_FD=7' && tiene "$PSMOKE" 'OPENBAO_SMOKE_KEYS_FD="[$]KEYS_FD"' && tiene "$PSMOKE" 'REWRAP_SMOKE_KEYS_FD="[$]KEYS_FD"'; then ok "prod-smoke.sh abre el tubo anónimo (descriptor 7) para las llaves de desello"; else falla "prod-smoke.sh sin el descriptor 7 de las llaves de desello"; fi
+if tiene "$SMOKE" 'OPENBAO_SMOKE_KEYS_FD' && tiene "$SMOKE" '>&"\$OPENBAO_SMOKE_KEYS_FD"'; then ok "openbao-smoke.sh entrega las llaves por el descriptor, no por archivo"; else falla "openbao-smoke.sh no entrega las llaves por OPENBAO_SMOKE_KEYS_FD"; fi
+if bash -n "$SMOKE" 2> /dev/null; then ok "bash -n openbao-smoke.sh"; else falla "bash -n openbao-smoke.sh"; fi
+if requiere_script "$RWSMOKE"; then
+  if bash -n "$RWSMOKE" 2> /dev/null; then ok "bash -n rewrap-smoke.sh"; else falla "bash -n rewrap-smoke.sh"; fi
+  if tiene "$RWSMOKE" '_smoke' && tiene "$RWSMOKE" 'current_database' && tiene "$RWSMOKE" '-p apex-smoke '; then ok "rewrap-smoke.sh comprueba el proyecto apex-smoke y la base _smoke"; else falla "rewrap-smoke.sh no comprueba el proyecto y el sufijo _smoke"; fi
+  if [ "$(linea_de "$RWSMOKE" 'SELECT current_database')" -gt 0 ] && [ "$(linea_de "$RWSMOKE" 'SELECT current_database')" -lt "$(linea_de "$RWSMOKE" 'rewrap-keys')" ]; then ok "rewrap-smoke.sh comprueba current_database() ANTES de cualquier rewrap-keys"; else falla "rewrap-smoke.sh no comprueba current_database() antes de rewrap-keys"; fi
+  if codigo "$RWSMOKE" | grep -q -- '--i-know-real-''database'; then falla "rewrap-smoke.sh pasa la bandera de base real"; else ok "rewrap-smoke.sh no usa la bandera de base real"; fi
+  if tiene "$RWSMOKE" 'init-keys --data-class key\.wrap' && tiene "$RWSMOKE" 'init-keys --data-class backup\.signature' && tiene "$RWSMOKE" 'backup_sign' && tiene "$RWSMOKE" 'run\.sh'; then ok "rewrap-smoke.sh: respaldo firmado y filas key.wrap y backup.signature"; else falla "rewrap-smoke.sh sin respaldo firmado, key.wrap o backup.signature"; fi
+  if tiene "$RWSMOKE" 'verify-kek-backup' && tiene "$RWSMOKE" 'export-kek' && tiene "$RWSMOKE" 'verify-backup'; then ok "rewrap-smoke.sh: verify-kek-backup --as y verify-backup"; else falla "rewrap-smoke.sh sin verify-kek-backup ni verify-backup"; fi
+  if tiene "$RWSMOKE" '--to ML-KEM-768 --max-keys 3' && tiene "$RWSMOKE" 'restart api worker' && tiene "$RWSMOKE" '--run-once notify' && tiene "$RWSMOKE" 'reveal'; then ok "rewrap-smoke.sh: tandas de 3, restart api worker, reveal y notify"; else falla "rewrap-smoke.sh sin las tandas de 3, restart api worker, reveal y notify"; fi
+  if tiene "$RWSMOKE" 'hash_columnas' && tiene "$RWSMOKE" 'md5\(' && tiene "$RWSMOKE" '--to classic' && tiene "$RWSMOKE" 'completar classic'; then ok "rewrap-smoke.sh: hash de columnas y vuelta a classic"; else falla "rewrap-smoke.sh sin hash de columnas ni vuelta a classic"; fi
+  if tiene "$RWSMOKE" 'rotate-kek' && tiene "$RWSMOKE" 'rotate-kek --trim' && tiene "$RWSMOKE" 'retire-key' && tiene "$RWSMOKE" 'retire-local-kek' && tiene "$RWSMOKE" 'cbom --format'; then ok "rewrap-smoke.sh: rotate-kek, --trim, retire-key, retire-local-kek y CBOM"; else falla "rewrap-smoke.sh sin rotate-kek, --trim, retire-key, retire-local-kek o CBOM"; fi
+  if tiene "$RWSMOKE" 'json cyclonedx'; then ok "rewrap-smoke.sh exporta el CBOM en los dos formatos"; else falla "rewrap-smoke.sh no exporta el CBOM en json y cyclonedx"; fi
+  if tiene "$RWSMOKE" 'docker kill -s KILL' && tiene "$RWSMOKE" "o\.verb = 'wrap'" && tiene "$RWSMOKE" '-le 3 ]'; then ok "rewrap-smoke.sh: muerte real con SIGKILL al ver la primera fila wrap, hasta tres intentos"; else falla "rewrap-smoke.sh sin la muerte real (docker kill -s KILL, fila wrap, tres intentos)"; fi
+  if grep -Fq 'no logrado en el smoke; cubierto por R2' "$RWSMOKE"; then ok "rewrap-smoke.sh anota «no logrado en el smoke; cubierto por R2» si no logra el corte"; else falla "rewrap-smoke.sh sin la nota «no logrado en el smoke; cubierto por R2»"; fi
+  if tiene "$RWSMOKE" 'REWRAP_SMOKE_KEYS_FD' && tiene "$RWSMOKE" 'sys/unseal' && tiene "$RWSMOKE" 'restart openbao' && tiene "$RWSMOKE" 'failed \[a-z_\]'; then ok "rewrap-smoke.sh (openbao): sella a mitad, job failed con código y desello por el descriptor"; else falla "rewrap-smoke.sh sin sellado a mitad, job failed con código y desello por descriptor"; fi
+  if tiene "$RWSMOKE" '(^|[[:space:];&|])set[[:space:]]+(-[a-z]*x|-o[[:space:]]+xtrace)'; then falla "rewrap-smoke.sh con set -x"; else ok "rewrap-smoke.sh sin set -x"; fi
+  if codigo "$RWSMOKE" | grep -E '(echo|printf)[^|#>]*\$\{?[A-Za-z_]*(TOKEN|PASS|CLAVE|SECRET|FRASE|DOC|llaves|\bk\b)' | grep -Evq '>[[:space:]]*"?[$]T/|ok |falla |nota |--post-file=/dev/stdin' ; then falla "rewrap-smoke.sh imprime una variable con secretos"; else ok "rewrap-smoke.sh no imprime variables con secretos"; fi
+  if codigo "$RWSMOKE" | grep -E '(llaves|\$k|\$\{k\})[^|#]*[0-9]?>[^&]' | grep -q .; then falla "rewrap-smoke.sh escribe las llaves de desello a un archivo"; else ok "rewrap-smoke.sh no escribe las llaves de desello a un archivo"; fi
+  if codigo "$RWSMOKE" | grep -Eq 'down[[:space:]]+(-v|--volumes)|docker[[:space:]]+system[[:space:]]+prune|docker[[:space:]]+volume[[:space:]]+prune'; then falla "rewrap-smoke.sh borra el stack"; else ok "rewrap-smoke.sh no baja el stack ni poda volúmenes"; fi
+  if codigo "$RWSMOKE" | grep -E 'docker[[:space:]]+volume[[:space:]]+rm' | grep -Evq '"\$KEKOUT"'; then falla "rewrap-smoke.sh borra un volumen que no es el de la copia de la KEK"; else ok "rewrap-smoke.sh solo borra el volumen de la copia de la KEK"; fi
+fi
+
 resumen
 [ "$fallas" -eq 0 ]

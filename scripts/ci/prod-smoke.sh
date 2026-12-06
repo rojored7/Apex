@@ -22,6 +22,9 @@
 # --provider openbao suma scripts/ci/openbao-smoke.sh (init 5/3, bootstrap, tokens, reinicio sellado y
 # desello). Con el api en CRYPTO_PROVIDER=openbao (overlay compose.openbao.yml) comprueba además que
 # api y worker no tienen /run/apex/keys/kek.bin (S5-B2, H-2.3); sin overlay lo omite y lo dice.
+# S10-X1 (S10-D10, S10-D60): con --provider openbao, tras openbao-smoke.sh migra las llaves (migrate-provider), apila
+# infra/compose.openbao.yml para api, worker y tools, retira la KEK local y corre scripts/ci/openbao-api-smoke.sh
+# (alta y reveal de una medida con el api en OpenBao, firma del bus del respaldo y comprobaciones del portal).
 # --tls (S6-W0-4, S6-D63, D64): apila infra/compose.tls.yml con --profile tls. Caddy publica SMOKE_WEB_PORT:80, web
 # no publica nada y todo se sondea por dentro (`exec -T web wget`); APEX_CADDY_IP=172.31.1.11 (en la subred del
 # humo, fuera de su ip_range) y el snippet real-ip.conf se renderiza desde real-ip.conf.in en SMOKE_DIR (nunca
@@ -99,6 +102,7 @@ bajar() {
 limpiar() {
   local rc=$?
   bajar
+  docker volume rm "$PROJECT-kek-out" > /dev/null 2>&1 || true
   rm -f "$SMOKE_DIR/.env.seed"
   # En la CI el runner es desechable: se borra todo el entorno del humo (contraseñas y llaves).
   if [ -n "${CI:-}" ]; then rm -rf "${SMOKE_DIR:?}"; fi
@@ -472,6 +476,55 @@ fi
 # --- OpenBao (S5-D22, W0-2): init 5/3, bootstrap, tokens, reinicio sellado y desello ----------------------------
 if [ "$PROVIDER" = "openbao" ]; then
   if DC="$DC_STR" OPENBAO_SMOKE_EVIDENCE="$SMOKE_DIR/openbao" OPENBAO_SMOKE_ADMIN_EMAIL="$ADMIN_EMAIL" OPENBAO_SMOKE_ADMIN_PASSWORD="$clave" bash scripts/ci/openbao-smoke.sh; then ok "openbao-smoke.sh"; else falla "openbao-smoke.sh"; fi
+  # --- S10-X1 (S10-D10, S10-D60): el api, el worker y tools pasan a OpenBao -------------------------------------
+  # Orden de docs/operacion/openbao.md §11: respaldo con instantánea, copia de la KEK con `age -p` y su verificación
+  # (por pty: age solo lee la frase de una terminal; la frase viaja por el entorno y no se imprime), migrate-provider
+  # (--dry-run, MIGRAR por --yes, --verify), `.env` a openbao, api y worker recreados con compose.openbao.yml, web
+  # reiniciado (Nginx guarda la IP del api), respaldo nuevo y retire-local-kek. Solo en apex-smoke, sin down -v.
+  paso "api, worker y tools en OpenBao: migrate-provider, overlay compose.openbao.yml y retire-local-kek"
+  KEKOUT="$PROJECT-kek-out"
+  tools_cli() { "${DC[@]}" --profile tools run --rm -T "$@"; }
+  respaldo_nuevo() {
+    local s
+    s="$("${DC[@]}" run --rm -T backup /opt/backup/run.sh < /dev/null 2>&1 | tr -d '\r')" || { printf '%s\n' "$s" | tail -20 >&2; muere "run.sh falló antes de migrar a OpenBao"; }
+    case "$s" in *"listo apex-"*) ;; *) printf '%s\n' "$s" | tail -20 >&2; muere "run.sh no terminó con 'listo' antes de migrar a OpenBao" ;; esac
+  }
+  # pty_tools <argv JSON>: corre el comando del CLI bajo un pty dentro de tools, con el volumen de la copia de la KEK.
+  pty_tools() {
+    MSYS_NO_PATHCONV=1 "${DC[@]}" --profile tools run --rm -T --no-deps -v "$KEKOUT:/salida" \
+      -v "$(nativa "$ROOT/scripts/ci/prod-smoke-pty.py"):/t/ptyrun.py:ro" -e PTY_FRASE -e PTY_ARGV="$1" \
+      --entrypoint python tools /t/ptyrun.py
+  }
+  respaldo_nuevo
+  docker volume rm "$KEKOUT" > /dev/null 2>&1 || true
+  X1LOG="$SMOKE_DIR/x1.log"
+  : > "$X1LOG"
+  # x1 <comando...>: salida al registro 600 del humo; si falla, solo las últimas 5 líneas.
+  x1() { "$@" >> "$X1LOG" 2>&1 || { tail -5 "$X1LOG" >&2; return 1; }; }
+  docker volume create "$KEKOUT" > /dev/null || muere "no se pudo crear el volumen $KEKOUT"
+  # El volumen nuevo nace root:root y tools escribe como 10001 (mismo patrón que apex-smoke-flat-keys).
+  MSYS_NO_PATHCONV=1 "${DC[@]}" --profile tools run --rm -T --no-deps --user root --cap-add CHOWN -v "$KEKOUT:/salida" --entrypoint sh tools -c 'chown 10001:10001 /salida' > /dev/null 2>&1 \
+    || muere "no se pudo ceder $KEKOUT a 10001"
+  PTY_FRASE="$(aleatorio 16)"
+  mascara "$PTY_FRASE"
+  export PTY_FRASE
+  if x1 pty_tools "[\"python\",\"-m\",\"app.cli\",\"export-kek\",\"--out\",\"/salida/kek.age\",\"--as\",\"$ADMIN_EMAIL\"]"; then ok "export-kek (copia de la KEK con age -p)"; else muere "export-kek falló"; fi
+  if x1 pty_tools "[\"python\",\"-m\",\"app.cli\",\"verify-kek-backup\",\"/salida/kek.age\",\"--as\",\"$ADMIN_EMAIL\"]"; then ok "verify-kek-backup"; else muere "verify-kek-backup falló"; fi
+  unset PTY_FRASE
+  x1 tools_cli migrate-provider --dry-run --as "$ADMIN_EMAIL" || muere "migrate-provider --dry-run falló"
+  if x1 tools_cli migrate-provider --yes --as "$ADMIN_EMAIL"; then ok "migrate-provider local -> openbao"; else muere "migrate-provider falló"; fi
+  if x1 tools_cli migrate-provider --verify --as "$ADMIN_EMAIL"; then ok "migrate-provider --verify"; else muere "migrate-provider --verify falló"; fi
+  fijar .env CRYPTO_PROVIDER openbao
+  DC+=(-f infra/compose.openbao.yml)
+  DC_STR="$DC_STR -f infra/compose.openbao.yml"
+  "${DC[@]}" up -d api worker || muere "up -d api worker con compose.openbao.yml falló"
+  "${DC[@]}" restart web > /dev/null || muere "restart web falló"
+  for svc in api worker web; do
+    if esperar_servicio "$svc" healthy 240; then ok "$svc healthy con el api en OpenBao"; else muere "$svc no llegó a healthy con el api en OpenBao"; fi
+  done
+  respaldo_nuevo
+  if x1 tools_cli retire-local-kek --yes --as "$ADMIN_EMAIL"; then ok "retire-local-kek"; else muere "retire-local-kek falló"; fi
+  docker volume rm "$KEKOUT" > /dev/null 2>&1 || true
   # S5-B2 (H-2.3): con el api en CRYPTO_PROVIDER=openbao (compose.openbao.yml) no debe existir kek.bin.
   if [ "$("${DC[@]}" exec -T api printenv CRYPTO_PROVIDER 2>/dev/null | tr -d '\r')" = "openbao" ]; then
     for SVC in api worker; do
@@ -479,6 +532,12 @@ if [ "$PROVIDER" = "openbao" ]; then
     done
   else
     echo "  omitida: el api sigue en CRYPTO_PROVIDER=local (sin overlay de openbao); kek.bin se comprueba con él"
+  fi
+  if DC="$DC_STR" OPS_ENV_FILE="$SMOKE_DIR/.env.ops" OPENBAO_API_SMOKE_ADMIN_EMAIL="$ADMIN_EMAIL" OPENBAO_API_SMOKE_ADMIN_PASSWORD="$clave" \
+    OPENBAO_API_SMOKE_BASE="$API_BASE" OPENBAO_API_SMOKE_ORIGIN="$API_ORIGIN" OPENBAO_API_SMOKE_CA="$CA_FILE" bash scripts/ci/openbao-api-smoke.sh; then
+    ok "openbao-api-smoke.sh (api en OpenBao: alta y reveal de una medida, firma del bus del respaldo y portal)"
+  else
+    falla "openbao-api-smoke.sh"
   fi
 fi
 

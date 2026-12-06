@@ -40,7 +40,7 @@ Sexta versión desplegable: perfil del atleta. Medidas corporales cifradas, réc
 - verify-delivery (V8): pilar 1, 57 de 60 entregados y los 3 parciales (esperas reales) cerrados en vivo; pilar 2 por la interfaz real: avisos bloqueados, tablet con RM, corrección repetida idempotente (409 `invalid_supersedes`) y anulación, `derive-records` crea 0, `verify-audit` íntegra con 8 de 8 firmas.
 
 ### Deuda aceptada con dueño
-- Con `--provider openbao`, el api del prod-smoke sigue con proveedor local: el alta y el `reveal` de medidas con OpenBao como proveedor del api no se probaron en el smoke (dueño: Sprint 10, overlay `compose.openbao.yml` en el smoke).
+- Con `--provider openbao`, el api del prod-smoke sigue con proveedor local: el alta y el `reveal` de medidas con OpenBao como proveedor del api no se probaron en el smoke (dueño: Sprint 10, overlay `compose.openbao.yml` en el smoke). Cerrada en el Sprint 10 (S10-X1, S10-D60): `prod-smoke.sh --provider openbao` migra las llaves, apila `compose.openbao.yml` para api, worker y tools, retira la KEK local y corre `scripts/ci/openbao-api-smoke.sh` (alta y `reveal` de una medida con el api en OpenBao, firma del bus del respaldo y comprobaciones del portal); la corrida real es de V3.
 - Contraseñas y tokens de desarrollo impresos en sesiones anteriores: no se rotan por orden del usuario.
 
 ## [0.5.0]

@@ -356,5 +356,37 @@ else
   falla "no existe $CIYML"
 fi
 
+# --- Rojo S10-X1 (S10-D10, S10-D60): el api en OpenBao dentro del prod-smoke ------------------------
+# prod-smoke.sh --provider openbao deja api, worker y tools con el overlay compose.openbao.yml y llama a
+# openbao-api-smoke.sh, que prueba el alta y el reveal de una medida con OpenBao como proveedor del api,
+# la firma del bus del respaldo y las comprobaciones del portal. La corrida real es de V3.
+echo "-- prod-smoke.sh y openbao-api-smoke.sh · S10-X1 (Rojo)"
+OVL=infra/compose.openbao.yml
+APISMOKE=scripts/ci/openbao-api-smoke.sh
+for svc in api worker tools; do
+  if tr -d '\015' < "$OVL" | awk -v s="$svc" '/^services:/ { e = 1; next } e && $0 ~ "^  " s ":[[:space:]]*$" { f = 1 } END { exit !f }'; then ok "compose.openbao.yml cubre $svc"; else falla "compose.openbao.yml no cubre $svc"; fi
+done
+if tiene "$PSMOKE" 'compose\.openbao\.yml' && tiene "$PSMOKE" 'DC\+=\(-f infra/compose\.openbao\.yml\)'; then ok "prod-smoke.sh apila compose.openbao.yml sobre DC para api, worker y tools (S10-D60)"; else falla "prod-smoke.sh no apila compose.openbao.yml sobre DC"; fi
+if tiene "$PSMOKE" 'migrate-provider' && tiene "$PSMOKE" 'CRYPTO_PROVIDER openbao' && tiene "$PSMOKE" 'retire-local-kek'; then ok "prod-smoke.sh migra las llaves, pasa .env a openbao y retira la KEK local"; else falla "prod-smoke.sh sin migrate-provider, CRYPTO_PROVIDER openbao y retire-local-kek"; fi
+if tiene "$PSMOKE" 'bash scripts/ci/openbao-api-smoke\.sh'; then ok "prod-smoke.sh llama a openbao-api-smoke.sh"; else falla "prod-smoke.sh no llama a openbao-api-smoke.sh"; fi
+if [ "$(ultima_linea_de "$PSMOKE" 'bash scripts/ci/openbao-api-smoke\.sh')" -gt "$(linea_de "$PSMOKE" 'bash scripts/ci/openbao-smoke\.sh')" ] && [ "$(linea_de "$PSMOKE" 'bash scripts/ci/openbao-smoke\.sh')" -gt 0 ]; then ok "prod-smoke.sh corre openbao-api-smoke.sh después de openbao-smoke.sh"; else falla "prod-smoke.sh no corre openbao-api-smoke.sh después de openbao-smoke.sh"; fi
+if bash -n "$PSMOKE" 2> /dev/null; then ok "bash -n prod-smoke.sh"; else falla "bash -n prod-smoke.sh"; fi
+if requiere_script "$APISMOKE"; then
+  if bash -n "$APISMOKE" 2> /dev/null; then ok "bash -n openbao-api-smoke.sh"; else falla "bash -n openbao-api-smoke.sh"; fi
+  if tiene "$APISMOKE" '/run/apex/keys/kek\.bin' && tiene "$APISMOKE" 'custody/kek\.bin' && tiene "$APISMOKE" 'for SVC in api worker'; then ok "openbao-api-smoke.sh: api y worker sin kek.bin"; else falla "openbao-api-smoke.sh no comprueba que api y worker no tienen kek.bin"; fi
+  if tiene "$APISMOKE" 'data_consent' && tiene "$APISMOKE" '/athletes/\$[A-Za-z_{]*/metrics' && tiene "$APISMOKE" 'reveal'; then ok "openbao-api-smoke.sh: alta de socio con autorización, de una medida y reveal"; else falla "openbao-api-smoke.sh sin alta de socio, de medida y reveal"; fi
+  if tiene "$APISMOKE" "provider = 'openbao'" && tiene "$APISMOKE" "wrap_algorithm = 'transit-aes256-gcm96'" && tiene "$APISMOKE" "data_class = 'athlete\.metric'"; then ok "openbao-api-smoke.sh: la fila athlete.metric activa es de openbao con transit-aes256-gcm96"; else falla "openbao-api-smoke.sh sin la comprobación de provider y wrap_algorithm de athlete.metric"; fi
+  if tiene "$APISMOKE" 'init-keys --data-class backup\.signature' && tiene "$APISMOKE" '--run-once backup_sign' && tiene "$APISMOKE" '--run-once backup_check' && tiene "$APISMOKE" 'firma_bus'; then ok "openbao-api-smoke.sh: backup.signature, backup_sign y backup_check con firma_bus"; else falla "openbao-api-smoke.sh sin la firma del bus del respaldo (firma_bus = 1)"; fi
+  if tiene "$APISMOKE" 'validated_by' && tiene "$APISMOKE" 'rejected_by' && tiene "$APISMOKE" 'SET source' && tiene "$APISMOKE" 'wod_results'; then ok "openbao-api-smoke.sh: apex_api valida y descarta un pending y no cambia source"; else falla "openbao-api-smoke.sh sin las comprobaciones de apex_api sobre results.wod_results"; fi
+  if tiene "$APISMOKE" 'apex_worker' && tiene "$APISMOKE" 'push_subscriptions' && tiene "$APISMOKE" 'disabled_at' && tiene "$APISMOKE" 'athletes\.body_metrics'; then ok "openbao-api-smoke.sh: apex_worker lee suscripciones, solo actualiza disabled_* y no ve athletes"; else falla "openbao-api-smoke.sh sin las comprobaciones de apex_worker"; fi
+  if tiene "$APISMOKE" 'portal-account' && tiene "$APISMOKE" '403' && tiene "$APISMOKE" '/api/v1/members'; then ok "openbao-api-smoke.sh: un member recibe 403 en el panel"; else falla "openbao-api-smoke.sh sin la prueba de 403 del member en el panel"; fi
+  if tiene "$APISMOKE" '/sw\.js' && tiene "$APISMOKE" '/manifest\.webmanifest' && tiene "$APISMOKE" 'text/javascript' && tiene "$APISMOKE" 'application/manifest\+json'; then ok "openbao-api-smoke.sh: /sw.js y /manifest.webmanifest con sus cabeceras"; else falla "openbao-api-smoke.sh sin las cabeceras de /sw.js y /manifest.webmanifest"; fi
+  if tiene "$APISMOKE" 'email IS NULL' && tiene "$APISMOKE" 'auth\.users'; then ok "openbao-api-smoke.sh: auth.users.email nulo en la cuenta del socio"; else falla "openbao-api-smoke.sh sin la comprobación de auth.users.email nulo"; fi
+  if tiene "$APISMOKE" '(^|[[:space:];&|])set[[:space:]]+(-[a-z]*x|-o[[:space:]]+xtrace)'; then falla "openbao-api-smoke.sh con set -x"; else ok "openbao-api-smoke.sh sin set -x"; fi
+  if codigo "$APISMOKE" | grep -E '(echo|printf)[^|#>]*\$\{?[A-Za-z_]*(TOKEN|PASS|CLAVE|SECRET|ENDPOINT|EMAIL_MEMBER|ACTIVACION|ACTIVATION)' | grep -Evq '>[[:space:]]*"?[$]T/|ok ' ; then falla "openbao-api-smoke.sh imprime una variable con secretos"; else ok "openbao-api-smoke.sh no imprime variables con secretos"; fi
+  if codigo "$APISMOKE" | grep -Eq 'down[[:space:]]+(-v|--volumes)|docker[[:space:]]+volume[[:space:]]+rm'; then falla "openbao-api-smoke.sh borra volúmenes"; else ok "openbao-api-smoke.sh no borra volúmenes"; fi
+  if tiene "$APISMOKE" '_smoke'; then ok "openbao-api-smoke.sh comprueba que la base termina en _smoke"; else falla "openbao-api-smoke.sh no comprueba el sufijo _smoke de la base"; fi
+fi
+
 resumen
 [ "$fallas" -eq 0 ]

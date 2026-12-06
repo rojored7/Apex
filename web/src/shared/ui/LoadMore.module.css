@@ -1,0 +1,27 @@
+/* S10-F1: «Cargar más» del portal. Solo variables de tokens.css. */
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* Ocupa todo el ancho de la columna del portal: el pulgar lo alcanza en 390 px. */
+.button {
+  width: 100%;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+  font: var(--text-body);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

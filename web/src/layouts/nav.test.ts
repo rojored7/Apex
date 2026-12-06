@@ -1,7 +1,7 @@
 // US-061 T1: el menú lateral sale de una función pura filtrada por can() y por las
 // features habilitadas (criterios 1 a 3).
 import { ENABLED_FEATURES, FEATURES, type Feature } from "../config/features";
-import { canAccessRoute, findRoute } from "../core/auth/routeAccess";
+import { canAccessRoute, findRoute, isPageAvailable } from "../core/auth/routeAccess";
 import { NAV_CATALOG, buildNavItems, type NavGroup } from "./nav";
 
 const labels = (groups: NavGroup[]): string[] => groups.flatMap((g) => g.items.map((i) => i.label));
@@ -181,5 +181,25 @@ describe("Auditoría en el menú (S4A-F1, S4A-D30)", () => {
     expect(labels(buildNavItems("coach", ENABLED_FEATURES))).not.toContain("Auditoría");
     expect(canAccessRoute("coach", "/sistema/auditoria")).toBe(false);
     expect(findRoute("/sistema/auditoria")?.access).toBe("audit.view");
+  });
+});
+
+// S10-F1: el portal no es parte del menú lateral del panel; sus destinos son las pestañas de PortalLayout.
+describe("portal habilitado (S10-F1)", () => {
+  it("con portal habilitada el menú de admin y coach no cambia y ninguna entrada lleva a /mi", () => {
+    const sinPortal = new Set<Feature>([...ENABLED_FEATURES].filter((f) => f !== "portal"));
+
+    expect(ENABLED_FEATURES.has("portal")).toBe(true);
+    for (const role of ["admin", "coach"] as const) {
+      expect(labels(buildNavItems(role, ENABLED_FEATURES)), role).toEqual(labels(buildNavItems(role, sinPortal)));
+    }
+    expect(NAV_CATALOG.some((item) => item.to === "/mi" || item.to.startsWith("/mi/") || item.feature === "portal")).toBe(false);
+    expect(buildNavItems("member", ENABLED_FEATURES)).toEqual([]);
+  });
+
+  it("las pestañas Inicio y Pagos del socio abren página y las demás del menú inferior siguen sin ella", () => {
+    expect(isPageAvailable("member", "/mi")).toBe(true);
+    expect(isPageAvailable("member", "/mi/pagos")).toBe(true);
+    expect(isPageAvailable("member", "/mi/wods")).toBe(false);
   });
 });

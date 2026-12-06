@@ -27,6 +27,7 @@ import { SideNav } from "../shared/ui/SideNav";
 import { SidePanel } from "../shared/ui/SidePanel";
 import { ACCOUNT_LABELS, STATUS_LABELS, type AccountStatusView, type MembershipStatusView } from "../shared/ui/statusLabel";
 import { StatusTag } from "../shared/ui/StatusTag";
+import { LoadMore } from "../shared/ui/LoadMore";
 import { Segmented } from "../shared/ui/Segmented";
 import { Tabs } from "../shared/ui/Tabs";
 import { TrendChart, type TrendPoint } from "../shared/ui/TrendChart";
@@ -44,6 +45,7 @@ export const KIT_COMPONENTS = [
   "DataTable",
   "Pagination",
   "Chips",
+  "LoadMore",
   "Segmented",
   "Tabs",
   "KpiCard",
@@ -188,6 +190,9 @@ function ListSamples() {
             { value: "expired", label: "Vencidos", count: 41, tone: "danger" },
           ]}
         />
+      </Section>
+      <Section name="LoadMore">
+        <LoadMore hasMore loading={false} onLoadMore={noop} />
       </Section>
       <Section name="Segmented">
         <Segmented

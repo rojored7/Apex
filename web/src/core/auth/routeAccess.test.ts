@@ -213,3 +213,36 @@ describe("isPageAvailable", () => {
     expect(isPageAvailable("admin", "/socios/42/atleta", ROUTE_TABLE, sinAtletas)).toBe(false);
   });
 });
+
+// S10-F1 (US-186, US-187, US-188): el portal se habilita; solo el socio abre /mi y /mi/pagos y solo ellas tienen página.
+describe("portal del socio (S10-F1)", () => {
+  it("el socio abre las páginas de Inicio y Pagos; el admin, el coach y sin sesión no", () => {
+    for (const path of ["/mi", "/mi/pagos"]) {
+      expect(isPageAvailable("member", path), path).toBe(true);
+      for (const role of ["admin", "coach", null] as const) {
+        expect(isPageAvailable(role, path), `${String(role)} ${path}`).toBe(false);
+        expect(canAccessRoute(role, path), `${String(role)} ${path}`).toBe(false);
+      }
+    }
+  });
+
+  it("las rutas de F2 a F5 siguen sin página aunque el socio pueda entrar a su zona", () => {
+    for (const path of ["/mi/wods", "/mi/progreso", "/mi/datos", "/mi/avisos"]) {
+      expect(canAccessRoute("member", path), path).toBe(true);
+      expect(isPageAvailable("member", path), path).toBe(false);
+    }
+  });
+
+  it("sin la feature portal ninguna ruta del portal abre página", () => {
+    const sinPortal = new Set<Feature>([...ENABLED_FEATURES].filter((f) => f !== "portal"));
+
+    expect(isPageAvailable("member", "/mi", ROUTE_TABLE, sinPortal)).toBe(false);
+    expect(isPageAvailable("member", "/mi/pagos", ROUTE_TABLE, sinPortal)).toBe(false);
+  });
+
+  it("homeFor del socio es /mi y safeNext acepta /mi/pagos con ?year= para el socio y nunca para el personal", () => {
+    expect(homeFor("member")).toBe("/mi");
+    expect(safeNext("/mi/pagos?year=2025", "member")).toBe("/mi/pagos?year=2025");
+    expect(safeNext("/mi/pagos", "coach")).toBeNull();
+  });
+});

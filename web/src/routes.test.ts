@@ -112,6 +112,9 @@ describe("tabla de rutas (routeTable.ts)", () => {
       "/sistema/auditoria",
       "/sistema/llaves",
       "/sistema/configuracion",
+      // S10-F1 (US-187, US-188): Inicio y Pagos del portal del socio.
+      "/mi",
+      "/mi/pagos",
     ]);
     for (const route of ROUTE_TABLE.filter((r) => r.load)) expect(ENABLED_FEATURES.has(route.feature as never)).toBe(true);
   });

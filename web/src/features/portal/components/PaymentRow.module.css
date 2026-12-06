@@ -1,0 +1,35 @@
+/* S10-F1: fila de «Mis pagos». Solo variables de tokens.css; el botón mide 44 px. */
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.amount {
+  font: var(--text-h2);
+}
+
+.note {
+  color: var(--muted);
+  font: var(--text-caption);
+}
+
+.error {
+  color: var(--danger);
+  font: var(--text-caption);
+}
+
+.receipt {
+  flex: 0 0 auto;
+}

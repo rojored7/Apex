@@ -8,9 +8,10 @@ describe("features", () => {
     expect(new Set(FEATURES).size).toBe(17);
   });
 
-  it("habilita dieciséis: las quince anteriores y athletes (S9-F1)", () => {
-    expect([...ENABLED_FEATURES].sort()).toEqual(["athletes", "audit", "auth", "classes", "crypto", "dashboard", "members", "memberships", "notifications", "payments", "plans", "results", "settings", "tv", "users", "wods"]);
-    expect(ENABLED_FEATURES.size).toBe(16);
+  it("habilita las diecisiete: las dieciséis anteriores y portal (S10-F1)", () => {
+    expect([...ENABLED_FEATURES].sort()).toEqual(["athletes", "audit", "auth", "classes", "crypto", "dashboard", "members", "memberships", "notifications", "payments", "plans", "portal", "results", "settings", "tv", "users", "wods"]);
+    expect(ENABLED_FEATURES.size).toBe(17);
+    expect(ENABLED_FEATURES.has("portal")).toBe(true);
     expect(ENABLED_FEATURES.has("athletes")).toBe(true);
     expect(ENABLED_FEATURES.has("tv")).toBe(true);
     expect(ENABLED_FEATURES.has("wods")).toBe(true);
@@ -28,9 +29,18 @@ describe("features", () => {
     expect(isRouteEnabled({ feature: "members" }, ENABLED_FEATURES)).toBe(true);
   });
 
-  it("una ruta de una feature futura (portal) está deshabilitada y la de athletes ya no (S9-F1)", () => {
-    expect(isRouteEnabled({ feature: "portal" }, ENABLED_FEATURES)).toBe(false);
+  it("con todas las features habilitadas (S10-F1) una ruta de portal o de athletes está habilitada, y sin su feature no", () => {
+    expect(isRouteEnabled({ feature: "portal" }, ENABLED_FEATURES)).toBe(true);
     expect(isRouteEnabled({ feature: "athletes" }, ENABLED_FEATURES)).toBe(true);
+    expect(isRouteEnabled({ feature: "portal" }, new Set(["members"]))).toBe(false);
+  });
+
+  it("S10-F1 (US-187, US-188): /mi y /mi/pagos tienen página; las otras cuatro del portal siguen sin ella hasta F2 a F5", () => {
+    const withPage = ROUTE_TABLE.filter((r) => r.path.startsWith("/mi") && r.load).map((r) => r.path);
+
+    expect(withPage).toEqual(["/mi", "/mi/pagos"]);
+    for (const path of ["/mi", "/mi/pagos"]) expect(ROUTE_TABLE.find((r) => r.path === path)).toMatchObject({ feature: "portal", layout: "portal" });
+    for (const path of ["/mi/wods", "/mi/progreso", "/mi/datos", "/mi/avisos"]) expect(ROUTE_TABLE.find((r) => r.path === path)?.load).toBeUndefined();
   });
 
   it("S9-F1: la pestaña Atleta es hija de la ficha con página (load), feature athletes y athletes.view", () => {

@@ -14,10 +14,10 @@ afterEach(() => {
 });
 
 describe("Catalog", () => {
-  it("tiene una sección con título por cada uno de los 18 componentes", () => {
+  it("tiene una sección con título por cada uno de los 19 componentes", () => {
     render(<CatalogApp search="" />);
 
-    expect(KIT_COMPONENTS).toHaveLength(18);
+    expect(KIT_COMPONENTS).toHaveLength(19);
     for (const name of KIT_COMPONENTS) {
       expect(screen.getByRole("region", { name })).toBeInTheDocument();
     }

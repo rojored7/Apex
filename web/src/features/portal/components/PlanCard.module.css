@@ -1,0 +1,95 @@
+/* S10-F1: tarjeta «Mi plan» del portal (Portal_Inicio.html). Solo variables de tokens.css. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+
+/* La tarjeta del plan lleva borde de 2 px: es lo primero que busca el socio. */
+.main {
+  border-width: 2px;
+}
+
+.label {
+  margin: 0;
+  color: var(--muted);
+  font: var(--text-caption);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: var(--text-h2);
+  font-size: 20px;
+}
+
+.text {
+  margin: 0;
+  font: var(--text-body);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font: var(--text-caption);
+}
+
+.bar {
+  height: var(--space-2);
+  overflow: hidden;
+  background: var(--line);
+  border-radius: var(--space-1);
+}
+
+.fill {
+  height: 100%;
+  background: var(--blue-deep);
+}
+
+.renew {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--blue-tint);
+  border-radius: var(--radius-sm);
+}
+
+.renewTitle {
+  margin: 0;
+  font: var(--text-label);
+}
+
+.methods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.method {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.methodLabel {
+  font: var(--text-label);
+}
+
+.link {
+  align-self: stretch;
+  margin-top: var(--space-1);
+}

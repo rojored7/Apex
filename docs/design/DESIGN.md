@@ -88,6 +88,7 @@ Los nombres de clase de los HTML (`w-btn`, `w-tag`, `w-tbl`…) son solo de refe
 - **DataTable**: dentro de una caja con `overflow-x: auto`; cabecera en mayúsculas `--muted`; primera columna siempre enlace a la ficha; sin botones de editar o borrar en las filas. En celular se convierte en lista de tarjetas (ver `Socios_Movil.html`).
 - **Pagination**: tamaño de página (25/50/100), "1–25 de 342", anterior/siguiente.
 - **Chips** de filtro rápido por estado, con conteo (`Al día 210`). Activo: fondo negro.
+- **LoadMore** (S10-F1): «Cargar más» de las listas del portal, que crecen de a una página en lugar de paginar con números. Botón secundario de 44 px a todo el ancho; cargando queda ocupado con «Cargando más…» anunciado; con error el mensaje se anuncia y el botón pasa a «Reintentar». Sin más páginas no pinta nada.
 - **Tabs**: línea inferior azul en la activa. En fichas, la última siempre es Historial. Variante `variant="pills"` (S9-F1, E7): píldoras con borde y fondo `--blue-tint` en la activa, para subpestañas dentro de una pestaña (Atleta: Resumen, Medidas corporales, RMs, Récords, Benchmarks); misma semántica y teclado, la lista lleva `data-variant`.
 - **KpiCard**: etiqueta `--muted`, cifra `--text-kpi`, nota. La que pide atención lleva fondo `--blue-tint` y borde azul.
 - **SidePanel**: formulario corto sobre la lista (planes, movimientos, usuarios, reglas). Cierra con ✕ y Cancelar.

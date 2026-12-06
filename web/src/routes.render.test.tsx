@@ -79,9 +79,9 @@ describe("router de la app", () => {
     expect(loadSocios).toHaveBeenCalledTimes(1);
   });
 
-  it("/mi con portal deshabilitada da No encontrada y su import no se ejecuta", async () => {
+  it("/mi con portal deshabilitada da No encontrada y su import no se ejecuta (S10-F1: portal ya está habilitada por omisión)", async () => {
     signInAs("admin");
-    renderAt("/mi");
+    renderAt("/mi", { enabled: new Set<Feature>([...ENABLED_FEATURES].filter((f) => f !== "portal")) });
 
     expect(await screen.findByRole("heading", { level: 1, name: "No encontrada" })).toBeInTheDocument();
     expect(loadMi).not.toHaveBeenCalled();

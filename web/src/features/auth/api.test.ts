@@ -40,6 +40,12 @@ describe("sessionFromLogin", () => {
     });
   });
 
+  it("una cuenta de socio llega sin correo (S10-D26): la sesión queda con correo vacío hasta GET /auth/me", () => {
+    const session = sessionFromLogin({ ...OUT, user: { ...OUT.user, email: null, role: "member" } });
+
+    expect(session.user).toMatchObject({ role: "member", email: "", memberId: null });
+  });
+
   it.each([
     ["sin access", { ...OUT, access_token: "" }],
     ["rol desconocido", { ...OUT, user: { ...OUT.user, role: "root" } }],

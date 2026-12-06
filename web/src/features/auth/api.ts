@@ -31,7 +31,8 @@ const loginOutSchema = z.object({
   must_change_password: z.boolean(),
   user: z.object({
     id: z.string().min(1),
-    email: z.string().min(3),
+    // Nulo en una cuenta `member` (S10-D26): su correo llega después con GET /auth/me (S10-D77.8).
+    email: z.string().min(3).nullable(),
     role: z.enum(ROLES),
   }),
 });
@@ -53,7 +54,7 @@ export function sessionFromLogin(out: unknown): SessionPayload {
     accessToken: login.access_token,
     user: {
       id: login.user.id,
-      email: login.user.email,
+      email: login.user.email ?? "",
       role: login.user.role,
       memberId: null,
       gymName: DEFAULT_GYM_NAME,

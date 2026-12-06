@@ -4052,3 +4052,8 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - Se sigue el precedente de `0029`: `per-file-ignores` con `E501` solo para esos dos archivos en `api/pyproject.toml`. `test_ruff_banned_api.py` sigue verde (solo vigila `TID`).
 - Lección: el cierre de cada wave corre `ruff check .` y `ruff format --check .` sobre todo `api/`, no solo sobre `src`.
 - R2 (`3085ccf`): los LOW 4 a 7 de su revisión quedan aceptados con la razón anotada en el cuaderno.
+
+**S10-D95 · Cierre de X1 (`1dec647`, 2026-12-06).** Dos puntos del informe de X1 quedan decididos así:
+- «Con la sonda en verde» se lee como en S10-D55: `init-keys --data-class backup.signature` elige ML-DSA-65 si Transit interopera y Ed25519 si no; el guion exige que la firma del bus exista y verifique, no un algoritmo. Default defendible: la sonda decide el algoritmo, no si se firma.
+- Los pasos de estado sellado del api de `openbao-smoke.sh` (pasos 6a y siguientes) siguen omitiéndose dentro de `prod-smoke.sh`, porque corren antes de pasar el api a OpenBao y las llaves de desello viven solo en la memoria de ese proceso. El api sellado con OpenBao como proveedor lo cubre X2 en su variante OpenBao (sellar a mitad, job `failed` con código, desellar y reanudar), que debe resolver el desello sin escribir las llaves en un archivo. Si X2 no puede, vuelve aquí como deuda con número.
+- La cadena de migración dentro de `prod-smoke.sh` (pty en `tools`, `--yes`, custodia con la instantánea) solo se ejercita en V3.

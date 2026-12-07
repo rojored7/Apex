@@ -29,6 +29,7 @@ import { ACCOUNT_LABELS, STATUS_LABELS, type AccountStatusView, type MembershipS
 import { StatusTag } from "../shared/ui/StatusTag";
 import { LoadMore } from "../shared/ui/LoadMore";
 import { Segmented } from "../shared/ui/Segmented";
+import { Switch } from "../shared/ui/Switch";
 import { Tabs } from "../shared/ui/Tabs";
 import { TrendChart, type TrendPoint } from "../shared/ui/TrendChart";
 import { TopBar } from "../shared/ui/TopBar";
@@ -46,6 +47,7 @@ export const KIT_COMPONENTS = [
   "Pagination",
   "Chips",
   "LoadMore",
+  "Switch",
   "Segmented",
   "Tabs",
   "KpiCard",
@@ -154,6 +156,7 @@ function Dialogs() {
 function ListSamples() {
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState<string[]>(["all"]);
+  const [mail, setMail] = useState(true);
   const [level, setLevel] = useState("rx");
   return (
     <>
@@ -193,6 +196,10 @@ function ListSamples() {
       </Section>
       <Section name="LoadMore">
         <LoadMore hasMore loading={false} onLoadMore={noop} />
+      </Section>
+      <Section name="Switch">
+        <Switch label="Correo" hint="Los avisos de vencimiento siempre llegan por algún canal." checked={mail} onChange={setMail} />
+        <Switch label="Notificación en el celular (push)" checked={false} onChange={noop} disabled />
       </Section>
       <Section name="Segmented">
         <Segmented

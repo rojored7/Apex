@@ -22,6 +22,8 @@ export { FilterBar } from "./FilterBar";
 export type { DateRange, FilterBarProps, FilterOption, FilterSelect } from "./FilterBar";
 export { LoadMore } from "./LoadMore";
 export type { LoadMoreProps } from "./LoadMore";
+export { Switch } from "./Switch";
+export type { SwitchProps } from "./Switch";
 export { Chips } from "./Chips";
 export type { ChipOption, ChipsProps } from "./Chips";
 export { MaskedValue } from "./MaskedValue";

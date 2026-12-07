@@ -199,5 +199,5 @@ export const ROUTE_TABLE: readonly RouteDef[] = Object.freeze([
   route("/mi/wods", "Mis WODs", "portal", "me.wods.view", "portal", { load: () => import("../features/portal/pages/PortalWods") }),
   route("/mi/progreso", "Mi progreso", "portal", "me.progress.view", "portal", { load: () => import("../features/portal/pages/PortalProgress") }),
   route("/mi/datos", "Mis datos", "portal", "me.profile.update", "portal", { load: () => import("../features/portal/pages/PortalData") }),
-  route("/mi/avisos", "Mis avisos", "portal", "me.notifications.manage", "portal"),
+  route("/mi/avisos", "Mis avisos", "portal", "me.notifications.manage", "portal", { load: () => import("../features/portal/pages/PortalNotices") }),
 ]);

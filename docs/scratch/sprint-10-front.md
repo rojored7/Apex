@@ -195,3 +195,14 @@ LOW dejados con motivo:
   - `cb7c158`: en un teléfono oscuro el chip seleccionado quedaba negro sobre el fondo oscuro y el principal perdía contraste al pasar el puntero. `Chips` y `Button` solo miraban `data-theme="dark"` y el portal lo quita. Suman la regla `prefers-color-scheme` de `tokens.css`. Rojo medido: 2 fallas. Gate `web/shared` verde. Suite completa: 5.272 pruebas.
 - **P-REBUILD 3:** `apex-web:local` desde el worktree en `cb7c158`; web recreado, `healthy`.
 - **Limpieza:** `drop_caches`; sin procesos de prueba ni candados; en Docker solo `apex-*` más los ajenos de siempre.
+
+## F5 · Avisos y push (US-193, US-194)
+
+- Pantalla `/mi/avisos` (`PortalNotices`): PushToggle (este celular), ChannelSwitches (push, correo, WhatsApp del box) y NoticeList («Recibidos», 25 por página, «Cargar más»). Switch compartido en `shared/ui` (44 px, texto Activado/Desactivado).
+- `lib/push.ts` no hace nada hasta el gesto. Orden: primero el permiso (conserva el gesto en Safari), luego registro de `/sw.js` con alcance `/mi`, llave pública, suscripción y alta. El estado inicial lee `getRegistration("/mi")`, que no registra nada.
+- «Activas» exige la suscripción del navegador Y la fila `push` en `GET /me/channels` (otra cuenta en el mismo celular no cuenta). El 404 de la baja cuenta como éxito dentro de la mutación. Al volver a la pestaña se reevalúa el permiso.
+- La autorización de datos no se otorga desde el portal: sin ella todo queda apagado y se dice que se pide en recepción.
+- DESIGN-GAP: el diseño de Portal_Avisos no define Telegram para el socio; no se ofrece (CLAUDE.md: solo equipo).
+- Iconos PWA cuadrados 192 y 512: `apex-mark.png` al 60 % del lado sobre `--black` (#0E0E0E) con Chromium de Playwright (`canvas`), determinista. `sw.js`: ICON = icono 192; BADGE sigue siendo la marca sola.
+- Revisiones: typescript-reviewer (5 MEDIUM corregidos, LOW listados en el informe) y security-reviewer (sin MEDIUM o mayores).
+- Rojo medido y números de la suite: en el informe final de F5.

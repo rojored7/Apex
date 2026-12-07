@@ -261,3 +261,37 @@ export function renderPortal(ui: ReactElement, options: RenderPortalOptions = {}
   );
   return { mock, queryClient, user: userEvent.setup(), ...view };
 }
+
+// S10-F5 (US-193, US-194): avisos recibidos, canales y suscripción push.
+export type PortalChannelsFixture = components["schemas"]["MeChannelsOut"];
+export type PortalNoticeFixture = components["schemas"]["MeNotificationOut"];
+export const CHANNELS_PATH = "/me/channels";
+export const NOTICES_PATH = "/me/notifications";
+export const PUSH_KEY_PATH = "/me/push-public-key";
+export const PUSH_SUBSCRIPTION_PATH = "/me/push-subscription";
+/** Una llave VAPID pública ficticia (base64url de 65 bytes, como las reales). */
+export const FAKE_VAPID_KEY = "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U";
+
+/** Los canales del socio: WhatsApp activo y rigiendo, correo apagado y, sin suscripción viva, sin la fila de push. */
+export function meChannels(overrides: Partial<PortalChannelsFixture> = {}): PortalChannelsFixture {
+  return {
+    channels: [
+      { channel: "email", active: false, effective: false },
+      { channel: "whatsapp_link", active: true, effective: true },
+    ],
+    has_consent: true,
+    ...overrides,
+  };
+}
+
+/** Un aviso recibido por push el 20 oct 2026, 07:00 en Bogotá. */
+export function meNotice(n: number, overrides: Partial<PortalNoticeFixture> = {}): PortalNoticeFixture {
+  return {
+    id: `d0d0d0d0-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    target_date: "2026-10-28",
+    channel: "push",
+    sent_at: "2026-10-20T12:00:00Z",
+    body: `Tu plan Mensual vence el 28 de octubre. (${String(n)})`,
+    ...overrides,
+  };
+}

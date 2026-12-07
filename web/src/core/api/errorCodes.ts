@@ -44,6 +44,10 @@ export const API_ERROR_CODES = {
   notificationInFlight: "notification_in_flight",
   // S9-D29: registrar medidas de un socio sin autorización de datos (409; athletes/exceptions.py).
   consentRequired: "consent_required",
+  // S10-F5 (US-194): el push web del socio (notifications/exceptions.py y members/exceptions.py).
+  pushUnavailable: "push_unavailable",
+  pushEndpointInUse: "push_endpoint_in_use",
+  pushSubscriptionNotFound: "push_subscription_not_found",
   // S10-F3 (US-191): una segunda medida propia el mismo día (409; athletes/exceptions.py).
   metricExistsForDay: "metric_exists_for_day",
   // S9-F1 (S9-D15, S9-D13): mostrar o anular una medición anulada (409; athletes/exceptions.py).

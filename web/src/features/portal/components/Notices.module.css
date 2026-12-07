@@ -1,0 +1,180 @@
+/* S10-F5: «Mis avisos» (Portal_Avisos.html). Solo variables de tokens.css; los controles miden al menos --control (44 px). */
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+
+/* La caja de las notificaciones de este celular pesa más: es lo primero que el socio decide. */
+.boxStrong {
+  border-width: 2px;
+}
+
+.title {
+  margin: 0;
+  font: var(--text-h2);
+}
+
+.text {
+  margin: 0;
+  font: var(--text-body);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font: var(--text-caption);
+}
+
+.stateLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font: var(--text-body);
+}
+
+/* El estado se dice con icono y texto; el borde y el color solo lo refuerzan. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-3);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: var(--text-label);
+  white-space: nowrap;
+}
+
+.tagOn {
+  border-color: var(--blue-deep);
+  background: var(--blue-tint);
+}
+
+.tagBlocked {
+  border-color: var(--danger);
+}
+
+.action {
+  align-self: stretch;
+}
+
+.fieldset {
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.legend {
+  padding: 0 var(--space-1);
+  font: var(--text-h2);
+}
+
+.error {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font: var(--text-body);
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skeleton {
+  height: 132px;
+  background: var(--line);
+  border-radius: var(--radius-md);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.skeletonRow {
+  height: 56px;
+  background: var(--line);
+  border-radius: var(--radius-md);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeletonRow {
+    animation: none;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+  font: var(--text-body);
+}
+
+.notice:last-child {
+  border-bottom: 0;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font: var(--text-h2);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

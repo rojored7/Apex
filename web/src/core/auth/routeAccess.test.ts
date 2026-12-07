@@ -226,11 +226,11 @@ describe("portal del socio (S10-F1)", () => {
     }
   });
 
-  it("la ruta de F5 sigue sin página aunque el socio pueda entrar a su zona; /mi/datos (F4) ya la tiene", () => {
-    expect(canAccessRoute("member", "/mi/avisos")).toBe(true);
-    expect(isPageAvailable("member", "/mi/avisos")).toBe(false);
-    expect(canAccessRoute("member", "/mi/datos")).toBe(true);
-    expect(isPageAvailable("member", "/mi/datos")).toBe(true);
+  it("el socio entra a /mi/datos (F4) y a /mi/avisos (F5) y las dos tienen página", () => {
+    for (const path of ["/mi/datos", "/mi/avisos"]) {
+      expect(canAccessRoute("member", path), path).toBe(true);
+      expect(isPageAvailable("member", path), path).toBe(true);
+    }
   });
 
   it("sin la feature portal ninguna ruta del portal abre página", () => {

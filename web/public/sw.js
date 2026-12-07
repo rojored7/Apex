@@ -3,7 +3,9 @@
 // en el payload (sin datos personales; se ve en la pantalla bloqueada, L-3). Sin dependencias.
 "use strict";
 
-const ICON = "/brand/apex-mark.png";
+// El icono es cuadrado (192 px, la marca sobre --black); la insignia de Android es la marca sola, que se pinta como silueta.
+const ICON = "/brand/apex-icon-192.png";
+const BADGE = "/brand/apex-mark.png";
 const HOME = "/mi";
 const DEFAULT_TITLE = "APEX";
 const DEFAULT_BODY = "Tienes un aviso nuevo en APEX.";
@@ -40,7 +42,7 @@ self.addEventListener("push", function (event) {
     self.registration.showNotification(text(payload.title, DEFAULT_TITLE, MAX_TITLE), {
       body: text(payload.body, DEFAULT_BODY, MAX_BODY),
       icon: ICON,
-      badge: ICON,
+      badge: BADGE,
       data: { url: safeUrl(payload.url) },
     }),
   );

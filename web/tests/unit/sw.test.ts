@@ -95,6 +95,7 @@ describe("public/sw.js", () => {
     expect(shown[0]?.title).toBe("Aviso de APEX");
     expect(shown[0]?.options["body"]).toBe("Tienes un aviso nuevo");
     expect(String(shown[0]?.options["icon"])).toMatch(/^\/brand\//);
+    expect(shown[0]?.options["badge"]).toBe("/brand/apex-badge-96.png");
     expect(shown[0]?.options["data"]).toEqual({ url: "/mi/avisos" });
   });
 

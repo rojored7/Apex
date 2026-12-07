@@ -5,7 +5,7 @@
 
 // El icono es cuadrado (192 px, la marca sobre --black); la insignia de Android es la marca sola, que se pinta como silueta.
 const ICON = "/brand/apex-icon-192.png";
-const BADGE = "/brand/apex-mark.png";
+const BADGE = "/brand/apex-badge-96.png";
 const HOME = "/mi";
 const DEFAULT_TITLE = "APEX";
 const DEFAULT_BODY = "Tienes un aviso nuevo en APEX.";

@@ -60,7 +60,7 @@ describe("ChannelSwitches · lectura", () => {
     setup();
     await ready();
 
-    expect(push()).toBeDisabled();
+    expect(push()).toHaveAttribute("aria-disabled", "true");
     expect(push()).toHaveAccessibleDescription(/Notificaciones en este celular/);
   });
 
@@ -230,7 +230,7 @@ describe("ChannelSwitches · sin autorización de datos", () => {
     await ready();
 
     expect(screen.getByRole("note")).toHaveTextContent("Todavía no tenemos tu autorización de datos, así que no podemos enviarte avisos. Pídela en recepción.");
-    for (const control of screen.getAllByRole("switch")) expect(control).toBeDisabled();
+    for (const control of screen.getAllByRole("switch")) expect(control).toHaveAttribute("aria-disabled", "true");
   });
 
   it("nunca ofrece otorgar la autorización desde el portal", async () => {

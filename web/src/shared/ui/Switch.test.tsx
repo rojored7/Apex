@@ -65,13 +65,33 @@ describe("Switch", () => {
     expect(onChange).toHaveBeenNthCalledWith(1, true);
   });
 
-  it("deshabilitado no se acciona y lo dice a los lectores de pantalla", async () => {
+  it("deshabilitado no se acciona (clic, Espacio ni Enter) pero sigue enfocable y lo dice con aria-disabled", async () => {
     const { onChange, user } = setup({ disabled: true });
 
+    await user.tab();
+    expect(control()).toHaveFocus();
     await user.click(control());
+    await user.keyboard(" ");
+    await user.keyboard("{Enter}");
 
-    expect(control()).toBeDisabled();
+    expect(control()).toHaveAttribute("aria-disabled", "true");
+    expect(control()).not.toHaveAttribute("disabled");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("deshabilitado con ayuda: el foco anuncia la ayuda (aria-describedby)", async () => {
+    const { user } = setup({ disabled: true, hint: "Activa primero las notificaciones." });
+
+    await user.tab();
+
+    expect(control()).toHaveFocus();
+    expect(control()).toHaveAccessibleDescription("Activa primero las notificaciones.");
+  });
+
+  it("habilitado no lleva aria-disabled", () => {
+    setup();
+
+    expect(control()).not.toHaveAttribute("aria-disabled");
   });
 
   it("ocupado (guardando) queda anunciado y un clic más no cambia nada", async () => {

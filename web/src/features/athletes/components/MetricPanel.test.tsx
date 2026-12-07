@@ -83,6 +83,14 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+describe("MetricPanel · ayuda de las notas (S10-D31, L-6)", () => {
+  it("dice que el socio ve estas notas en su portal, asociado al campo con aria-describedby", () => {
+    renderPanel();
+
+    expect(notes()).toHaveAccessibleDescription(/El socio ve estas notas en su portal/);
+  });
+});
+
 describe("MetricPanel · formulario", () => {
   it("abre con el título, la fecha de hoy en Bogotá y los cuatro campos del contrato vacíos", () => {
     renderPanel();

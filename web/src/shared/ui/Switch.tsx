@@ -1,7 +1,7 @@
 // S10-F5 · US-193 (Portal_Avisos.html, «Por dónde quiero que me avisen»): interruptor de 44 px con etiqueta de texto.
 // - `<button role="switch">` con `aria-checked`: Espacio y Enter lo accionan. Toda la fila es el control, así el pulgar acierta.
 // - El estado se dice con texto («Activado» / «Desactivado») además de la posición de la perilla y el color.
-// - `busy` (guardando) deja el foco en su sitio pero ignora los clics; `disabled` lo deshabilita.
+// - `busy` (guardando) deja el foco en su sitio pero ignora los clics; `disabled` usa `aria-disabled` (sigue enfocable para que su ayuda se anuncie) y bloquea el cambio.
 // - La ayuda (`hint`) se anuncia con el interruptor (`aria-describedby`).
 import { useId } from "react";
 import { cx } from "./cx";
@@ -34,10 +34,10 @@ export function Switch({ label, checked, onChange, hint, disabled = false, busy 
       aria-labelledby={labelId}
       aria-describedby={hint === undefined ? undefined : hintId}
       aria-busy={busy ? true : undefined}
-      disabled={disabled}
+      aria-disabled={disabled ? true : undefined}
       className={cx(styles.switch, checked && styles.on)}
       onClick={() => {
-        if (!busy) onChange(!checked);
+        if (!busy && !disabled) onChange(!checked);
       }}
     >
       <span className={styles.text}>

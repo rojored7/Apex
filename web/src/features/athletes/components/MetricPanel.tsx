@@ -89,7 +89,7 @@ function MetricPanelForm({ memberId, consentMissing, onClose, onSaved }: Omit<Me
         <Field label="Altura (cm)" inputMode="numeric" autoComplete="off" error={errors.height_cm?.message} {...register("height_cm")} />
         <Field label="% grasa" inputMode="numeric" autoComplete="off" error={errors.body_fat_pct?.message} {...register("body_fat_pct")} />
       </div>
-      <Field label="Notas" name="notes" hint="Opcional. Hasta 500 caracteres." error={errors.notes?.message}>
+      <Field label="Notas" name="notes" hint="Opcional. Hasta 500 caracteres. El socio ve estas notas en su portal." error={errors.notes?.message}>
         {(control) => <textarea {...control} rows={4} {...register("notes")} />}
       </Field>
       <p className={styles.note}>Las medidas se guardan cifradas. No escribas documentos ni teléfonos en las notas.</p>

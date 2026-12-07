@@ -58,8 +58,9 @@ export interface BlobOptions extends Omit<RequestOptions, "body"> {
   /** Tiempo máximo de la descarga completa; por defecto BLOB_TIMEOUT_MS. */
   timeoutMs?: number;
   /**
-   * S6-F2: tipos que esta llamada acepta además de BLOB_CONTENT_TYPES (el CBOM es application/json).
-   * Es por llamada: el resto de las descargas sigue rechazando un 200 JSON (S6-D120).
+   * S6-F2: tipos EXACTOS (sin parámetros como charset) que esta llamada acepta en lugar de BLOB_CONTENT_TYPES
+   * (el CBOM es application/json o application/vnd.cyclonedx+json, S10-D60). Es por llamada: el resto de las
+   * descargas sigue rechazando un 200 JSON (S6-D120) y una llamada con `allow` no recibe un PDF ni un CSV.
    */
   allow?: readonly string[];
 }
@@ -264,7 +265,8 @@ async function requestBlob(path: string, options: BlobOptions): Promise<BlobResu
   const response = await send("GET", path, rest, { timeoutMs, binary: true });
   if (response.blob === null) throw new ApiError({ status: response.status, code: "network_error", message: GENERIC_MESSAGES.network_error });
   const type = (response.contentType ?? "").trim().toLowerCase();
-  if (![...BLOB_CONTENT_TYPES, ...allow].some((allowed) => type.startsWith(allowed))) {
+  const isAllowed = allow.length > 0 ? allow.some((allowed) => type.split(";")[0]?.trim() === allowed.toLowerCase()) : BLOB_CONTENT_TYPES.some((allowed) => type.startsWith(allowed));
+  if (!isAllowed) {
     throw new ApiError({ status: response.status, code: CLIENT_ERROR_CODES.unexpectedContentType, message: UNEXPECTED_CONTENT_MESSAGE });
   }
   return { blob: response.blob, filename: filenameFromDisposition(response.disposition), contentType: response.contentType };

@@ -744,6 +744,16 @@ describe("api.blob: tipos extra por llamada (S6-F2, CBOM)", () => {
     await expect(api.blob("/crypto/cbom")).rejects.toMatchObject({ code: "unexpected_content_type" });
   });
 
+  it("allow es exacto y reemplaza a los de descarga: ni un PDF, ni application/jsonfoo, ni un subtipo parecido pasan; el charset sí", async () => {
+    for (const type of ["application/pdf", "application/jsonfoo", "application/json-patch+json"]) {
+      fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200, headers: { "Content-Type": type } }));
+      await expect(api.blob("/crypto/cbom", { allow: ["application/json"] })).rejects.toMatchObject({ code: "unexpected_content_type" });
+    }
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200, headers: { "Content-Type": "application/vnd.cyclonedx+json; charset=utf-8" } }));
+    const result = await api.blob("/crypto/cbom", { allow: ["application/vnd.cyclonedx+json"] });
+    expect(await result.blob.text()).toBe("{}");
+  });
+
   it("allow no abre otros tipos: text/html sigue rechazado", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html></html>", { status: 200, headers: { "Content-Type": "text/html" } }));
 

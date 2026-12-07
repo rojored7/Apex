@@ -146,6 +146,7 @@ test.describe("llaves (preview)", () => {
 
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Exportar CBOM" }).click();
+    await page.getByRole("menuitem", { name: "CBOM de APEX (JSON)" }).click();
     expect((await download).suggestedFilename()).toBe("apex-cbom-2026-10-20.json");
     expect(api.cbomRequests()).toBe(1);
   });

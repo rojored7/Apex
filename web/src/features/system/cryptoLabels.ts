@@ -1,12 +1,20 @@
 // S6-F2 · US-143 a US-145: las palabras de la pantalla de llaves (propósito, operación, trabajo, proveedor y
 // estado del custodio). Un valor que el front no conoce se muestra tal cual, nunca se inventa.
-import type { CryptoJobView, CryptoKeyView, CryptoVerb, JobKind, KeyProvider, KeyPurpose, ProviderState } from "./schemas";
+import type { CryptoJobView, CryptoKeyView, CryptoVerb, JobKind, KeyProvider, KeyPurpose, ProviderState, WrapAlgorithm } from "./schemas";
 
 export const PURPOSE_LABELS: Readonly<Record<KeyPurpose, string>> = {
   encrypt: "Cifrado",
   index: "Índice ciego",
   sign: "Firma",
   kem: "Envoltura ML-KEM",
+};
+
+/** S10-F8 (US-197, S10-D49): cómo está envuelta la llave; se decide por esta columna, nunca por el proveedor. */
+export const WRAP_LABELS: Readonly<Record<WrapAlgorithm, string>> = {
+  A256GCMKW: "Clásica · archivo local",
+  "transit-aes256-gcm96": "Clásica · Transit",
+  "ML-KEM-768": "ML-KEM-768 (poscuántica)",
+  reference: "Por referencia",
 };
 
 export const PROVIDER_LABELS: Readonly<Record<KeyProvider, string>> = { local: "Local", openbao: "OpenBao" };

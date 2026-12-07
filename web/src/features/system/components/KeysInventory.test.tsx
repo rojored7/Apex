@@ -4,7 +4,7 @@
 // Nunca se pinta material de llave: el contrato no lo trae y Zod rechaza campos extra.
 import { screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
-import { KEYS, apiError, cryptoKey, keysReply, keysSummary, lastGet, renderKeys } from "../../../test/keys";
+import { KEYS, KEYS_PATH, apiError, cryptoKey, keysReply, keysSummary, lastGet, renderKeys } from "../../../test/keys";
 import { KeysInventory } from "./KeysInventory";
 
 afterEach(() => {
@@ -96,6 +96,62 @@ describe("KeysInventory · tabla", () => {
     await user.click(screen.getByRole("button", { name: "Volver" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+// S10-F8 (US-197, S10-D60): la columna «Envoltura» (cómo se envolvió la llave) y la fila `kem` de key.wrap.
+describe("KeysInventory · envoltura y kem", () => {
+  const KEM = cryptoKey({
+    id: "0f0f0f0f-0000-4000-8000-00000000000f",
+    purpose: "kem",
+    data_class: "key.wrap",
+    algorithm: "ML-KEM-768",
+    version: 1,
+    provider: "local",
+    wrap_algorithm: "ML-KEM-768",
+    rotated_at: null,
+    age_days: 3,
+    records_count: null,
+  });
+
+  it("trae la columna «Envoltura» entre Proveedor y Versión", async () => {
+    renderKeys(<KeysInventory />);
+    const table = await loadedTable();
+
+    const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.slice(2, 5)).toEqual(["Proveedor", "Envoltura", "Versión"]);
+  });
+
+  it("dice la envoltura en palabras: clásica local, clásica Transit, ML-KEM-768 y por referencia", async () => {
+    const handlers = { "GET /crypto/keys": (call: Parameters<typeof keysReply>[0]) => keysReply(call, [...KEYS, KEM]) };
+    renderKeys(<KeysInventory />, KEYS_PATH, { handlers });
+    const table = await loadedTable();
+
+    expect(within(rowOf(table, /member.birth_date/)).getByText("Clásica · archivo local")).toBeInTheDocument();
+    expect(within(rowOf(table, /member.phone/)).getByText("Clásica · Transit")).toBeInTheDocument();
+    expect(within(rowOf(table, /audit.signature/)).getByText("Por referencia")).toBeInTheDocument();
+    expect(within(rowOf(table, /key.wrap/)).getByText("ML-KEM-768 (poscuántica)")).toBeInTheDocument();
+  });
+
+  it("una llave kem se lista con su propósito, sin «Rotar» ni material", async () => {
+    const handlers = { "GET /crypto/keys": (call: Parameters<typeof keysReply>[0]) => keysReply(call, [KEM]) };
+    renderKeys(<KeysInventory />, KEYS_PATH, { handlers });
+    const table = await loadedTable();
+
+    const row = rowOf(table, /key.wrap/);
+    expect(within(row).getByText("Envoltura ML-KEM")).toBeInTheDocument();
+    expect(within(row).getByText("n/a")).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    expect(table).not.toHaveTextContent(/wrapped|public_key|vault:/);
+  });
+
+  // GET /crypto/keys filtra `purpose` solo por encrypt, index y sign (router.py): ofrecer o mandar «kem» daría 422.
+  it("el filtro Propósito no ofrece kem y un purpose=kem de la URL no viaja al api", async () => {
+    const { mock } = renderKeys(<KeysInventory />, `${KEYS_PATH}?purpose=kem`);
+    await loadedTable();
+
+    expect(within(screen.getByRole("combobox", { name: "Propósito" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Cualquiera", "Cifrado", "Índice ciego", "Firma"]);
+    expect(Object.fromEntries(lastGet(mock.calls, "/crypto/keys"))).toEqual({ limit: "25", offset: "0" });
   });
 });
 

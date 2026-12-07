@@ -90,6 +90,7 @@ test.describe("rotación de member.phone desde la pantalla de llaves contra el s
 
     const descarga = page.waitForEvent("download");
     await page.getByRole("button", { name: "Exportar CBOM" }).click();
+    await page.getByRole("menuitem", { name: "CBOM de APEX (JSON)" }).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toMatch(/^apex-cbom-\d{4}-\d{2}-\d{2}\.json$/);
     const ruta = await archivo.path();

@@ -40,9 +40,12 @@ export interface OpsUrlFilters {
   verb: CryptoVerb | "";
 }
 
+/** Los propósitos que el api acepta como filtro (router.py): la fila `kem` se lista pero no se filtra. */
+export const FILTERABLE_PURPOSES: readonly KeyPurpose[] = KEY_PURPOSES.filter((value) => value !== "kem");
+
 export function readKeysFilters(search: string | URLSearchParams): KeysUrlFilters {
   const url = asParams(search);
-  return { purpose: pick(url.get("purpose"), KEY_PURPOSES), state: pick(url.get("state"), KEY_STATES), provider: pick(url.get("provider"), KEY_PROVIDERS) };
+  return { purpose: pick(url.get("purpose"), FILTERABLE_PURPOSES), state: pick(url.get("state"), KEY_STATES), provider: pick(url.get("provider"), KEY_PROVIDERS) };
 }
 
 export function readOpsFilters(search: string | URLSearchParams): OpsUrlFilters {

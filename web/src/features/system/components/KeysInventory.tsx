@@ -6,6 +6,8 @@
 //   registros que contar) y «Rotar» solo en filas activas de propósito `encrypt` (canRotate): una `index` o
 //   `sign` no se rota desde aquí (409 purpose_not_rotatable) y una vieja ya no es la vigente.
 // - Nunca se pinta material de llave: el contrato no lo trae y el esquema `.strict()` rechaza campos extra.
+// - S10-F8 (US-197, S10-D60): columna «Envoltura» (`wrap_algorithm`, con etiquetas de cryptoLabels) y la fila `kem` de key.wrap
+//   (propósito «Envoltura ML-KEM», sin «Rotar»: no rota en v1.0).
 // DESIGN-GAP: Llaves.html tiene las columnas «Dónde vive» y «Límite» y los enlaces «Ver tarea» y «Ver»; el api
 // no publica el límite de rotación (solo `age_days`, que se muestra como «Antigüedad») ni se necesita la
 // ubicación del material (siempre «envuelta» en crypto_keys): «Dónde vive» pasa a «Proveedor» y «Ver tarea»
@@ -21,10 +23,10 @@ import { Pagination } from "../../../shared/ui/Pagination";
 import { StatusTag } from "../../../shared/ui/StatusTag";
 import { cryptoLabel } from "../../../shared/ui/statusLabel";
 import { useCryptoKeys } from "../api";
-import { KEYS_FILTERS, readKeysFilters, toKeysApiParams, type KeysFilter } from "../cryptoFilters";
-import { PROVIDER_LABELS, PURPOSE_LABELS, canRotate } from "../cryptoLabels";
+import { FILTERABLE_PURPOSES, KEYS_FILTERS, readKeysFilters, toKeysApiParams, type KeysFilter } from "../cryptoFilters";
+import { PROVIDER_LABELS, PURPOSE_LABELS, WRAP_LABELS, canRotate } from "../cryptoLabels";
 import { keysListError } from "../keysErrors";
-import { KEY_PROVIDERS, KEY_PURPOSES, KEY_STATES, type CryptoKeyView } from "../schemas";
+import { KEY_PROVIDERS, KEY_STATES, type CryptoKeyView } from "../schemas";
 import { RotateKeyModal } from "./RotateKeyModal";
 import styles from "./KeysInventory.module.css";
 
@@ -33,7 +35,7 @@ export const KEYS_EMPTY = "Todavía no hay llaves registradas. Las crea el siste
 const NOT_APPLICABLE = "n/a";
 const NO_DATE = "—";
 
-const PURPOSE_OPTIONS: FilterOption[] = KEY_PURPOSES.map((value) => ({ value, label: PURPOSE_LABELS[value] }));
+const PURPOSE_OPTIONS: FilterOption[] = FILTERABLE_PURPOSES.map((value) => ({ value, label: PURPOSE_LABELS[value] }));
 const STATE_OPTIONS: FilterOption[] = KEY_STATES.map((value) => ({ value, label: cryptoLabel(value) }));
 const PROVIDER_OPTIONS: FilterOption[] = KEY_PROVIDERS.map((value) => ({ value, label: PROVIDER_LABELS[value] }));
 
@@ -57,6 +59,7 @@ function columns(onRotate: (key: CryptoKeyView) => void): Column<CryptoKeyView>[
     },
     { key: "algorithm", header: "Algoritmo", render: (key) => key.algorithm },
     { key: "provider", header: "Proveedor", render: (key) => PROVIDER_LABELS[key.provider] },
+    { key: "wrap_algorithm", header: "Envoltura", render: (key) => WRAP_LABELS[key.wrap_algorithm] },
     { key: "version", header: "Versión", render: (key) => `v${String(key.version)}` },
     { key: "created_at", header: "Creada", render: (key) => <span className={styles.nowrap}>{formatDateTime(key.created_at)}</span> },
     { key: "rotated_at", header: "Última rotación", render: (key) => (key.rotated_at ? <span className={styles.nowrap}>{formatDateTime(key.rotated_at)}</span> : NO_DATE) },

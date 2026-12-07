@@ -85,6 +85,16 @@ export const NOTIFICATIONS = {
     rendered_subject: "Tu plan vence en 8 días",
     rendered_body: "Hola Laura, tu plan Mensual vence el 28 de octubre.",
   }),
+  // S10-D6/D8: un aviso de récord no tiene membresía y sale por push.
+  record: notification(5, {
+    member_name: "Sara Mejía",
+    membership_id: null,
+    record_id: "00000005-4444-4444-8444-444444444444",
+    channel: "push",
+    can_whatsapp: false,
+    rendered_subject: "Nuevo récord",
+    rendered_body: "Sara, nuevo récord en Back Squat: 100 kg. ¡Sigue así!",
+  }),
 } as const satisfies Record<string, NotificationFixture>;
 
 export const TODAY_ROWS: NotificationFixture[] = [NOTIFICATIONS.juan, NOTIFICATIONS.camila, NOTIFICATIONS.andres, NOTIFICATIONS.laura];

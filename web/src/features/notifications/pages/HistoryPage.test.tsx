@@ -5,6 +5,7 @@
 // - Estados: carga, vacío (con y sin filtros), error con Reintentar, 403.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
+import { NOTIFICATIONS } from "../../../test/notifications";
 import { apiError, callsOf, HISTORY_ROWS, pageOf, RULE_IDS, renderHistory } from "../../../test/notificationAdmin";
 import { setViewportWidth } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
@@ -33,7 +34,7 @@ describe("HistoryPage · estructura (Notif_Historial.html)", () => {
     expect(screen.getByRole("searchbox", { name: "Socio" })).toHaveAttribute("placeholder", "Nombre");
     expect(screen.getByLabelText("Desde")).toHaveValue("");
     expect(screen.getByLabelText("Hasta")).toHaveValue("");
-    expect(within(screen.getByRole("combobox", { name: "Canal" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos", "Correo", "WhatsApp manual"]);
+    expect(within(screen.getByRole("combobox", { name: "Canal" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos", "Correo", "WhatsApp manual", "Notificación push"]);
     expect(within(screen.getByRole("combobox", { name: "Resultado" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos", "Enviado", "Fallido", "Pendiente", "Omitido"]);
     await screen.findByRole("link", { name: "Juan Pérez" });
     expect(within(table()).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
@@ -172,6 +173,44 @@ describe("HistoryPage · filtros en la URL", () => {
       expect(lastCall(mock)?.toString()).toBe("limit=25&offset=0");
     });
     expect(router.state.location.search).toBe("");
+  });
+});
+
+// S10-D6 y S10-D8: un aviso de récord sale por push y no tiene membresía (`membership_id` nulo, `record_id` con valor).
+describe("HistoryPage · avisos de récord por push", () => {
+  const recordRows = [
+    { ...NOTIFICATIONS.record, rule_id: RULE_IDS.porVencer, status: "sent", sent_at: "2026-10-20T13:12:00Z" },
+    { ...NOTIFICATIONS.record, id: "00000009-1111-4111-8111-111111111111", rule_id: RULE_IDS.porVencer, status: "failed", last_error: "refused" },
+    { ...NOTIFICATIONS.record, id: "0000000a-1111-4111-8111-111111111111", rule_id: RULE_IDS.porVencer, status: "pending" },
+  ];
+
+  it("la fila sin membresía se pinta con el canal push y el detalle de una notificación, sin romper la tabla", async () => {
+    renderHistory("/avisos/historial", { handlers: { "GET /notifications": (call) => pageOf(call, recordRows) } });
+
+    await screen.findAllByRole("link", { name: "Sara Mejía" });
+    const rows = within(table()).getAllByRole("row");
+    const cells = (row: HTMLElement | undefined) => within(row as HTMLElement).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells(rows[1])).toEqual(["20 oct 2026, 8:12 a. m.", "Sara Mejía", "Por vencer", "Notificación push", "Enviado", "notificación enviada", "sistema", "Ver mensaje"]);
+    expect(cells(rows[2]).slice(3, 6)).toEqual(["Notificación push", "Fallido", "rechazado por el servidor"]);
+    expect(cells(rows[3]).slice(3, 6)).toEqual(["Notificación push", "Pendiente", "esperando envío"]);
+  });
+
+  it("Canal admite push y viaja al api", async () => {
+    const { user, mock } = renderHistory();
+    await screen.findByRole("link", { name: "Juan Pérez" });
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Canal" }), "push");
+
+    await waitFor(() => {
+      expect(lastCall(mock)?.toString()).toBe("limit=25&offset=0&channel=push");
+    });
+  });
+
+  it("?channel=push en la URL se aplica", async () => {
+    const { mock } = renderHistory("/avisos/historial?channel=push");
+    await screen.findByRole("link", { name: "Juan Pérez" });
+
+    expect(callsOf(mock, "GET /notifications")[0]?.get("channel")).toBe("push");
   });
 });
 

@@ -29,7 +29,7 @@ import { CHANNEL_LABELS, HISTORY_FILTERS, STATUS_LABELS, type HistoryFilter } fr
 import { MessagePanel } from "../components/MessagePanel";
 import { hasHistoryFilters, readHistoryFilters, toHistoryParams } from "../historyFilters";
 import { detailText, whenOf, whoText } from "../historyView";
-import { NOTIFICATION_CHANNELS, NOTIFICATION_STATUSES, type NotificationRowView } from "../schemas";
+import { NOTIFICATION_ROW_CHANNELS, NOTIFICATION_STATUSES, type NotificationRowView } from "../schemas";
 import styles from "./HistoryPage.module.css";
 
 export const HISTORY_EMPTY = "Todavía no hay envíos. Cuando el sistema genere avisos aparecerán aquí.";
@@ -40,7 +40,7 @@ const HEADER_ACTIONS: PageAction[] = [{ id: "rules", label: "Reglas y plantillas
 
 const STATUS_ORDER = ["sent", "failed", "pending", "skipped"] as const satisfies readonly (typeof NOTIFICATION_STATUSES)[number][];
 const STATUS_OPTIONS: FilterOption[] = STATUS_ORDER.map((value) => ({ value, label: STATUS_LABELS[value] }));
-const CHANNEL_OPTIONS: FilterOption[] = NOTIFICATION_CHANNELS.map((value) => ({ value, label: CHANNEL_LABELS[value] }));
+const CHANNEL_OPTIONS: FilterOption[] = NOTIFICATION_ROW_CHANNELS.map((value) => ({ value, label: CHANNEL_LABELS[value] }));
 const SELECTS = ["rule_id", "channel", "status"] as const;
 const isSelect = (name: string): name is (typeof SELECTS)[number] => (SELECTS as readonly string[]).includes(name);
 

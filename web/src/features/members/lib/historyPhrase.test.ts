@@ -210,3 +210,70 @@ describe("historyPhrase · atleta, otros cambios (revisión S9-V8)", () => {
     expect(fieldNameLabel("invalidated_at")).toBe("Fecha de invalidación");
   });
 });
+
+// S10-F7 (US-194, US-195, US-190): las filas nuevas de Sprint 10 que llegan al historial del socio con frase propia.
+describe("historyPhrase · portal, push, avisos y validación (Sprint 10)", () => {
+  const PUSH = "members.push_subscriptions";
+  const PREF = "members.member_channel_preferences";
+  const NOTICE = "notifications.notifications";
+  const WR = "results.wod_results";
+
+  it("suscripción push: activar y desactivar el celular", () => {
+    expect(historyPhrase(historyItem({ action: "insert", table_name: PUSH }))).toBe("ana activó el push en un celular");
+    expect(historyPhrase(historyItem({ table_name: PUSH, fields: ["disabled_at", "disabled_reason"] }))).toBe("ana desactivó el push de un celular");
+    expect(historyPhrase(historyItem({ table_name: PUSH, fields: ["user_agent"] }))).toBe("ana actualizó un celular con push");
+  });
+
+  it("canales de aviso del socio", () => {
+    expect(historyPhrase(historyItem({ action: "insert", table_name: PREF }))).toBe("ana cambió un canal de aviso");
+    expect(historyPhrase(historyItem({ table_name: PREF, fields: ["active"] }))).toBe("ana cambió un canal de aviso");
+  });
+
+  it("avisos: generar, omitir y otro cambio (el récord también es un aviso)", () => {
+    expect(historyPhrase(historyItem({ ...SYSTEM, action: "insert", table_name: NOTICE }))).toBe("Sistema generó un aviso");
+    expect(historyPhrase(historyItem({ table_name: NOTICE, fields: ["skip_reason", "status"] }))).toBe("ana omitió un aviso");
+    expect(historyPhrase(historyItem({ ...SYSTEM, table_name: NOTICE, fields: ["sent_at", "status"] }))).toBe("Sistema actualizó un aviso");
+  });
+
+  it("resultados del portal: validar, descartar, corregir y anular", () => {
+    expect(historyPhrase(historyItem({ table_name: WR, fields: ["status", "validated_at", "validated_by"] }))).toBe("ana validó un resultado");
+    expect(historyPhrase(historyItem({ table_name: WR, fields: ["reject_reason", "rejected_at", "rejected_by"] }))).toBe("ana descartó un resultado por validar");
+    expect(historyPhrase(historyItem({ table_name: WR, fields: ["is_current"] }))).toBe("ana corrigió un resultado");
+    expect(historyPhrase(historyItem({ table_name: WR, fields: ["is_current", "status", "voided_at", "voided_by", "void_reason"] }))).toBe("ana anuló un resultado");
+  });
+
+  it("el reveal por lote de las medidas propias nombra todos los campos", () => {
+    expect(historyPhrase(historyItem({ action: "reveal", table_name: "athletes.body_metrics", fields: ["weight_g", "height_cm"] }))).toBe("ana mostró el peso y la altura");
+    expect(historyPhrase(historyItem({ action: "reveal", table_name: "athletes.body_metrics", fields: ["weight_g", "height_cm", "body_fat_pct", "notes"] }))).toBe(
+      "ana mostró el peso, la altura, el % de grasa y las notas de una medición",
+    );
+  });
+
+  it("las entidades y los campos nuevos tienen nombre en español", () => {
+    expect(entityLabel(PUSH)).toBe("Suscripción push");
+    expect(entityLabel(PREF)).toBe("Canal de aviso");
+    expect(entityLabel(NOTICE)).toBe("Aviso");
+    for (const [field, label] of [
+      ["source", "Origen"],
+      ["validated_at", "Fecha de validación"],
+      ["validated_by", "Validado por"],
+      ["rejected_at", "Fecha de descarte"],
+      ["rejected_by", "Descartado por"],
+      ["reject_reason", "Motivo del descarte"],
+      ["disabled_at", "Fecha de desactivación"],
+      ["disabled_reason", "Motivo de desactivación"],
+      ["active", "Activo"],
+      ["channel", "Canal"],
+      ["skip_reason", "Motivo de omisión"],
+      ["record_id", "Récord"],
+    ] as const) {
+      expect(fieldNameLabel(field)).toBe(label);
+    }
+  });
+
+  it("ninguna frase nueva trae nombres de campo técnicos", () => {
+    for (const table_name of [PUSH, PREF, NOTICE, WR]) {
+      expect(historyPhrase(historyItem({ table_name, fields: ["disabled_reason", "reject_reason", "skip_reason"] }))).not.toMatch(/_/);
+    }
+  });
+});

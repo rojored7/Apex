@@ -17,7 +17,7 @@ import { Field } from "../../../shared/ui/Field";
 import { SidePanel } from "../../../shared/ui/SidePanel";
 import { useCreateTemplate, usePreviewTemplate, useUpdateTemplate } from "../adminApi";
 import { previewMessage, templateFieldProblem, templateWriteMessage } from "../adminErrors";
-import { EMPTY_TEMPLATE_FORM, TEMPLATE_VARIABLES, templateFormSchema, toTemplatePatch, type PreviewView, type TemplateFormValues, type TemplateRowView } from "../adminSchemas";
+import { EMPTY_TEMPLATE_FORM, TEMPLATE_VARIABLES, templateFormSchema, toTemplatePatch, VARIABLE_GROUPS, variablesText, type PreviewView, type TemplateFormValues, type TemplateRowView } from "../adminSchemas";
 import styles from "./AdminPanel.module.css";
 
 export interface TemplateEditorProps {
@@ -42,6 +42,12 @@ function Variables() {
           </li>
         ))}
       </ul>
+      {VARIABLE_GROUPS.map((group) => (
+        <p key={group.label} className={styles.note}>
+          {`${group.label}: ${variablesText(group.variables)}.`}
+        </p>
+      ))}
+      <p className={styles.note}>Una plantilla solo puede usar las variables del evento de las reglas que la usan.</p>
     </>
   );
 }

@@ -6,7 +6,7 @@
 // - Coach en solo lectura (sin botones de escritura); estados de carga, vacío, error y 403.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
-import { callsOf, apiError, RULES, RULE_IDS, TEMPLATES, TEMPLATE_IDS, pageOf, renderRules } from "../../../test/notificationAdmin";
+import { callsOf, apiError, RECORD_RULE, RULE_ROWS, RULES, RULE_IDS, TEMPLATES, TEMPLATE_IDS, pageOf, renderRules } from "../../../test/notificationAdmin";
 import { setViewportWidth } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
 
@@ -204,13 +204,28 @@ describe("RulesPage · alta de una regla (US-121)", () => {
     expect(mock.callsTo("POST /notification-rules")[0]?.body).toMatchObject({ trigger: "membership_expired", offset_days: 7, channel: "whatsapp_link" });
   });
 
-  it("una de récord envía el disparador nuevo, el canal push y el desfase en 0", async () => {
+  it("elegir Récord personal fija el canal push y 0 días, los bloquea y lo explica", async () => {
+    const { user } = await openNew();
+    const panel = dialog("Nueva regla");
+
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Evento/ }), "personal_record_set");
+
+    const channel = within(panel).getByRole("combobox", { name: /^Canal/ });
+    const days = within(panel).getByRole("textbox", { name: /^Días de desfase/ });
+    expect(channel).toHaveValue("push");
+    expect(channel).toBeDisabled();
+    expect(days).toHaveValue("0");
+    expect(days).toBeDisabled();
+    expect(within(panel).getByText(/El récord se avisa por push, al registrarlo/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Usa una plantilla con {nombre}, {movimiento} y {marca}/)).toBeInTheDocument();
+  });
+
+  it("una regla de récord envía el disparador, el canal push y el desfase en 0 sin tocar esos campos", async () => {
     const { user, mock } = await openNew();
     const panel = dialog("Nueva regla");
 
     await user.type(within(panel).getByRole("textbox", { name: /^Nombre/ }), "Récord");
     await user.selectOptions(within(panel).getByRole("combobox", { name: /^Evento/ }), "personal_record_set");
-    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Canal/ }), "push");
     await user.selectOptions(within(panel).getByRole("combobox", { name: /^Plantilla/ }), TEMPLATE_IDS.porVencer);
     await user.click(within(panel).getByRole("button", { name: "Crear regla" }));
 
@@ -220,18 +235,51 @@ describe("RulesPage · alta de una regla (US-121)", () => {
     expect(Object.is(body.offset_days, 0)).toBe(true);
   });
 
-  it("una de récord con otro canal se explica y no llama al api", async () => {
-    const { user, mock } = await openNew();
+  it("una regla de récord heredada con otro canal queda editable para corregirla", async () => {
+    const legacy = { ...RECORD_RULE, channel: "email" as const };
+    const { user } = renderRules("/avisos/reglas", { handlers: { "GET /notification-rules": (call) => pageOf(call, [...RULE_ROWS, legacy]) } });
+    await screen.findByText("Récord nuevo");
+
+    await user.click(screen.getByRole("button", { name: "Editar regla Récord nuevo" }));
+    const channel = within(dialog(/Editar regla · Récord nuevo/)).getByRole("combobox", { name: /^Canal/ });
+
+    expect(channel).toBeEnabled();
+    await user.selectOptions(channel, "push");
+    expect(channel).toBeDisabled();
+  });
+
+  it("al volver a un evento de membresía el canal y los días se liberan y Push sigue entre los canales", async () => {
+    const { user } = await openNew();
     const panel = dialog("Nueva regla");
-    mock.calls.length = 0;
 
-    await user.type(within(panel).getByRole("textbox", { name: /^Nombre/ }), "Récord");
     await user.selectOptions(within(panel).getByRole("combobox", { name: /^Evento/ }), "personal_record_set");
-    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Plantilla/ }), TEMPLATE_IDS.porVencer);
-    await user.click(within(panel).getByRole("button", { name: "Crear regla" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: /^Evento/ }), "membership_expiring");
 
-    expect(await within(panel).findByText("Un aviso de récord solo se envía por push.")).toBeInTheDocument();
-    expect(mock.callsTo("POST /notification-rules")).toHaveLength(0);
+    expect(within(panel).getByRole("combobox", { name: /^Canal/ })).toBeEnabled();
+    expect(within(panel).getByRole("textbox", { name: /^Días antes del fin/ })).toBeEnabled();
+    // Lo fijado queda como valor (no se borra en silencio); el usuario lo puede cambiar.
+    expect(within(panel).getByRole("combobox", { name: /^Canal/ })).toHaveValue("push");
+    expect(within(panel).getByRole("textbox", { name: /^Días antes del fin/ })).toHaveValue("0");
+    expect(within(within(panel).getByRole("combobox", { name: /^Canal/ })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Correo", "WhatsApp manual", "Notificación push"]);
+  });
+
+  it("editar una regla de récord la abre con el canal y los días bloqueados y no manda cambios que no hubo", async () => {
+    const { user, mock } = renderRules("/avisos/reglas", { handlers: { "GET /notification-rules": (call) => pageOf(call, [...RULE_ROWS, RECORD_RULE]), [`PATCH /notification-rules/${RECORD_RULE.id}`]: (call) => ({ status: 200, body: { ...RECORD_RULE, ...(call.body as object) } }) } });
+    await screen.findByText("Récord nuevo");
+    expect(within(table("Reglas")).getByText("al registrar el récord")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Editar regla Récord nuevo" }));
+    const panel = dialog(/Editar regla · Récord nuevo/);
+
+    expect(within(panel).getByRole("combobox", { name: /^Canal/ })).toBeDisabled();
+    expect(within(panel).getByRole("combobox", { name: /^Canal/ })).toHaveValue("push");
+    await user.clear(within(panel).getByRole("textbox", { name: /^Nombre/ }));
+    await user.type(within(panel).getByRole("textbox", { name: /^Nombre/ }), "Marca nueva");
+    await user.click(within(panel).getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => {
+      expect(mock.callsTo(`PATCH /notification-rules/${RECORD_RULE.id}`)[0]?.body).toEqual({ name: "Marca nueva" });
+    });
   });
 
   it("un 422 con campo muestra el mensaje del api bajo ese campo", async () => {
@@ -445,6 +493,16 @@ describe("RulesPage · plantillas (US-120)", () => {
 
     const panel = dialog("Nueva plantilla");
     for (const variable of ["{nombre}", "{plan}", "{vence}", "{dias}"]) expect(within(panel).getByText(variable)).toBeInTheDocument();
+  });
+
+  it("el editor dice qué variables valen para cada evento (vencimiento y récord)", async () => {
+    await openNewTemplate();
+    const panel = dialog("Nueva plantilla");
+
+    expect(within(within(panel).getByRole("list", { name: "Variables disponibles" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["{nombre}", "{plan}", "{vence}", "{dias}", "{movimiento}", "{marca}"]);
+    expect(within(panel).getByText("Avisos de vencimiento: {nombre}, {plan}, {vence} y {dias}.")).toBeInTheDocument();
+    expect(within(panel).getByText("Aviso de récord: {nombre}, {movimiento} y {marca}.")).toBeInTheDocument();
+    expect(within(panel).getByText(/solo puede usar las variables del evento de las reglas que la usan/)).toBeInTheDocument();
   });
 
   it("sin nombre, asunto ni mensaje muestra los errores y no llama al api", async () => {

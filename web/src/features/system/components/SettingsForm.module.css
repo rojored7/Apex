@@ -29,6 +29,11 @@
   font: var(--text-caption);
 }
 
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
 .form {
   display: flex;
   flex-direction: column;

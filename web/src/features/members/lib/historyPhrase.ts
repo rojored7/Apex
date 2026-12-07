@@ -19,6 +19,9 @@ const ATTENDANCE_TABLE = "classes.attendance";
 const METRICS_TABLE = "athletes.body_metrics";
 const RECORDS_TABLE = "athletes.personal_records";
 const RESULTS_TABLE = "results.wod_results";
+const PUSH_TABLE = "members.push_subscriptions";
+const CHANNEL_PREFS_TABLE = "members.member_channel_preferences";
+const NOTICES_TABLE = "notifications.notifications";
 
 /** El campo revelado con su artículo (los cinco cifrados de v0.1). */
 const REVEALED_FIELDS: Readonly<Record<string, string>> = Object.freeze({
@@ -42,6 +45,10 @@ const VOID_FIELD = "voided";
 const STATUS_FIELD = "status";
 const VOIDED_AT_FIELD = "voided_at";
 const INVALIDATED_AT_FIELD = "invalidated_at";
+const DISABLED_AT_FIELD = "disabled_at";
+const SKIP_REASON_FIELD = "skip_reason";
+const VALIDATED_FIELDS: readonly string[] = ["validated_at", "validated_by"];
+const REJECTED_FIELDS: readonly string[] = ["rejected_at", "rejected_by", "reject_reason"];
 
 /** "a", "a y b", "a, b y c". */
 export function joinWords(words: readonly string[]): string {
@@ -102,10 +109,30 @@ function recordWhat(item: MemberHistoryItemView): string | null {
   return item.fields.includes(INVALIDATED_AT_FIELD) ? "invalidó un récord" : "modificó un récord";
 }
 
+// S10-F7: un resultado del portal se valida (validated_*) o se descarta (rejected_*); `status` solo, o con voided_*, es la anulación.
 function resultWhat(item: MemberHistoryItemView): string | null {
   if (item.action === "insert") return "registró un resultado";
   if (item.action !== "update") return null;
+  if (item.fields.some((field) => REJECTED_FIELDS.includes(field))) return "descartó un resultado por validar";
+  if (item.fields.some((field) => VALIDATED_FIELDS.includes(field))) return "validó un resultado";
   return item.fields.includes(STATUS_FIELD) ? "anuló un resultado" : "corrigió un resultado";
+}
+
+// S10-F7: el push del celular, los canales de aviso del socio y los avisos (el de récord es uno más).
+function pushWhat(item: MemberHistoryItemView): string | null {
+  if (item.action === "insert") return "activó el push en un celular";
+  if (item.action !== "update") return null;
+  return item.fields.includes(DISABLED_AT_FIELD) ? "desactivó el push de un celular" : "actualizó un celular con push";
+}
+
+function channelPrefWhat(item: MemberHistoryItemView): string | null {
+  return item.action === "insert" || item.action === "update" ? "cambió un canal de aviso" : null;
+}
+
+function noticeWhat(item: MemberHistoryItemView): string | null {
+  if (item.action === "insert") return "generó un aviso";
+  if (item.action !== "update") return null;
+  return item.fields.includes(SKIP_REASON_FIELD) ? "omitió un aviso" : "actualizó un aviso";
 }
 
 const BY_TABLE: Readonly<Record<string, (item: MemberHistoryItemView) => string | null>> = Object.freeze({
@@ -116,12 +143,16 @@ const BY_TABLE: Readonly<Record<string, (item: MemberHistoryItemView) => string 
   [METRICS_TABLE]: metricWhat,
   [RECORDS_TABLE]: recordWhat,
   [RESULTS_TABLE]: resultWhat,
+  [PUSH_TABLE]: pushWhat,
+  [CHANNEL_PREFS_TABLE]: channelPrefWhat,
+  [NOTICES_TABLE]: noticeWhat,
 });
 
+// S10-B4: el `reveal` por lote de las medidas propias trae varios campos; se nombran todos.
 function revealWhat(item: MemberHistoryItemView): string {
-  const field = item.fields[0];
   const names = item.table_name === METRICS_TABLE ? REVEALED_METRIC_FIELDS : REVEALED_FIELDS;
-  return `mostró ${(field !== undefined ? names[field] : undefined) ?? "un dato"}`;
+  const known = item.fields.map((field) => names[field]).filter((name): name is string => name !== undefined);
+  return `mostró ${known.length > 0 ? joinWords(known) : "un dato"}`;
 }
 
 function what(item: MemberHistoryItemView): string {

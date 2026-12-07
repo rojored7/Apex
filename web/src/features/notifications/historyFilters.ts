@@ -4,7 +4,7 @@
 // - Solo pasa lo que el api acepta: estado y canal de las listas del contrato, regla con forma de UUID y
 //   fechas reales (AAAA-MM-DD). Un rango invertido no viaja; cualquier otro valor se descarta.
 import { isUuid } from "../../shared/lib/ids";
-import { NOTIFICATION_CHANNELS, NOTIFICATION_STATUSES } from "./schemas";
+import { NOTIFICATION_ROW_CHANNELS, NOTIFICATION_STATUSES } from "./schemas";
 import type { HistoryFilter } from "./adminSchemas";
 
 export interface HistoryUrlFilters {
@@ -49,7 +49,7 @@ export function readHistoryFilters(raw: Readonly<Record<HistoryFilter, readonly 
   const inverted = validFrom !== "" && validTo !== "" && validFrom > validTo;
   return {
     status: oneOf(NOTIFICATION_STATUSES, first("status")),
-    channel: oneOf(NOTIFICATION_CHANNELS, first("channel")),
+    channel: oneOf(NOTIFICATION_ROW_CHANNELS, first("channel")),
     rule_id: isUuid(rule) ? rule : "",
     from: inverted ? "" : validFrom,
     to: inverted ? "" : validTo,

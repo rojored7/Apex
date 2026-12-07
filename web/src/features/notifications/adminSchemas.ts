@@ -35,8 +35,35 @@ export const STATUS_LABELS: Readonly<Record<NotificationStatus, string>> = {
   skipped: "Omitido",
 };
 
-/** Variables que acepta una plantilla (rules.py, ALLOWED_VARIABLES). */
-export const TEMPLATE_VARIABLES = ["nombre", "plan", "vence", "dias", "movimiento", "marca"] as const;
+const EXPIRY_VARIABLES = ["nombre", "plan", "vence", "dias"] as const;
+
+/**
+ * Variables que vale usar según el evento de la regla (rules.py, VARIABLES_BY_TRIGGER, S10-D41). Nunca un dato
+ * cifrado ni una medida: `marca` es el valor del récord ya escrito por el servidor.
+ */
+export const VARIABLES_BY_TRIGGER: Readonly<Record<RuleTrigger, readonly string[]>> = {
+  membership_expiring: EXPIRY_VARIABLES,
+  membership_expired: EXPIRY_VARIABLES,
+  personal_record_set: ["nombre", "movimiento", "marca"],
+};
+
+/** Lo que acepta el api en una plantilla que ninguna regla usa todavía: la unión (rules.py, ALLOWED_VARIABLES). */
+export const TEMPLATE_VARIABLES: readonly string[] = [...new Set(Object.values(VARIABLES_BY_TRIGGER).flat())];
+
+/** "{a}, {b} y {c}". */
+export function variablesText(names: readonly string[]): string {
+  const tagged = names.map((name) => `{${name}}`);
+  return tagged.length <= 1 ? (tagged[0] ?? "") : `${tagged.slice(0, -1).join(", ")} y ${tagged.at(-1) ?? ""}`;
+}
+
+/** Las variables explicadas por evento: dos filas porque por vencer y vencida comparten las suyas. */
+export const VARIABLE_GROUPS: readonly { label: string; variables: readonly string[] }[] = [
+  { label: "Avisos de vencimiento", variables: VARIABLES_BY_TRIGGER.membership_expiring },
+  { label: "Aviso de récord", variables: VARIABLES_BY_TRIGGER.personal_record_set },
+];
+
+/** El evento de récord se avisa solo por push, al registrarlo y sin desfase (S10-D5). */
+export const RECORD_RULE_FIXED = { channel: "push", days: "0" } as const satisfies Pick<RuleFormValues, "channel" | "days">;
 
 export const ruleRowSchema = z
   .object({

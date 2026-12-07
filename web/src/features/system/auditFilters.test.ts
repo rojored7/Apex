@@ -118,6 +118,14 @@ describe("AUDIT_TABLES (S9-V8)", () => {
     expect(AUDIT_TABLES.map((t) => t.value).sort()).toEqual([...API_AUDITABLE].sort());
   });
 
+  // S10-F7: desde el portal, una cuenta de rol socio también es un auth.users; la etiqueta ya no dice «del equipo».
+  it("auth.users nombra tanto al equipo como a las cuentas del portal; el resto de las frases nuevas tienen texto", () => {
+    expect(tableLabel("auth.users")).toBe("Cuenta de acceso (equipo o socio)");
+    expect(tableLabel("members.push_subscriptions")).toBe("Suscripción push");
+    expect(tableLabel("notifications.notifications")).toBe("Aviso");
+    expect(tableLabel("crypto.crypto_keys")).toBe("Llave");
+  });
+
   it("la URL con la tabla de medidas y la acción reveal se conserva", () => {
     expect(readAuditFilters(new URLSearchParams("table=athletes.body_metrics&action=reveal"))).toMatchObject({ table: "athletes.body_metrics", action: "reveal" });
   });

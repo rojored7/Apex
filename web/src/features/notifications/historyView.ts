@@ -6,10 +6,16 @@
 // - whenOf: el instante que se muestra: el del envío y, si no hubo, el de la creación del aviso.
 import { LAST_ERROR_LABELS, type NotificationRowView } from "./schemas";
 
+const SENT_TEXT: Readonly<Record<NotificationRowView["channel"], string>> = {
+  whatsapp_link: "enlace abierto",
+  email: "correo enviado",
+  push: "notificación enviada",
+};
+
 export function detailText(row: NotificationRowView): string {
   if (row.status === "skipped") return row.skip_reason ? `motivo: ${row.skip_reason}` : "omitido";
   if (row.status === "failed") return LAST_ERROR_LABELS[row.last_error ?? "unknown"] ?? "error desconocido";
-  if (row.status === "sent") return row.channel === "whatsapp_link" ? "enlace abierto" : "correo enviado";
+  if (row.status === "sent") return SENT_TEXT[row.channel];
   return "esperando envío";
 }
 

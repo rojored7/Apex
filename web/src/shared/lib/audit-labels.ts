@@ -68,6 +68,10 @@ export const ENTITY_LABELS: Readonly<Record<string, string>> = Object.freeze({
   "results.wod_results": "Resultado",
   "athletes.body_metrics": "Medición",
   "athletes.personal_records": "Récord",
+  // S10-F7: el push, los canales y los avisos (también los de récord) llegan al historial del socio.
+  "members.push_subscriptions": "Suscripción push",
+  "members.member_channel_preferences": "Canal de aviso",
+  "notifications.notifications": "Aviso",
 });
 
 export const FIELD_LABELS: Readonly<Record<string, string>> = Object.freeze({
@@ -122,6 +126,19 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = Object.freeze({
   invalidated_at: "Fecha de invalidación",
   invalidated_by: "Invalidado por",
   invalidated_reason: "Motivo de invalidación",
+  // S10-F7: resultados del portal (validar o descartar), suscripciones push y avisos
+  source: "Origen",
+  validated_at: "Fecha de validación",
+  validated_by: "Validado por",
+  rejected_at: "Fecha de descarte",
+  rejected_by: "Descartado por",
+  reject_reason: "Motivo del descarte",
+  disabled_at: "Fecha de desactivación",
+  disabled_reason: "Motivo de desactivación",
+  active: "Activo",
+  channel: "Canal",
+  skip_reason: "Motivo de omisión",
+  record_id: "Récord",
 });
 
 /** Campos cifrados por el bus en v0.1 (CLAUDE.md, bus de criptografía, regla 9). */

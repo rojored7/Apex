@@ -37,6 +37,48 @@ const whatsappSwitch = () => within(group("WhatsApp")).getByRole("checkbox", { n
 const telegramSwitch = () => within(group("Telegram")).getByRole("checkbox", { name: "Avisar al equipo por Telegram" });
 const save = () => screen.getByRole("button", { name: "Guardar" });
 
+const pushSwitch = () => within(group("Push")).getByRole("switch", { name: "Enviar avisos push" });
+
+// S10-D5 y S10-D7 (US-194 CA4): el interruptor Push; el intervalo del envío solo se lee, lo cambia la consola.
+describe("ChannelsSettingsForm · Push", () => {
+  it("trae el grupo Push apagado, con el intervalo en solo lectura y la forma de cambiarlo", async () => {
+    await renderLoaded();
+
+    expect(pushSwitch()).toHaveAttribute("aria-checked", "false");
+    expect(within(group("Push")).getByText("Intervalo del envío: cada 5 minutos (300 s).")).toBeInTheDocument();
+    expect(within(group("Push")).getByText(/Se cambia por consola/)).toBeInTheDocument();
+    expect(within(group("Push")).getByText("push-interval --set")).toBeInTheDocument();
+    expect(within(group("Push")).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(group("Push")).queryByRole("spinbutton")).not.toBeInTheDocument();
+  });
+
+  it("el intervalo se dice en minutos o segundos según el valor", async () => {
+    await renderLoaded({}, channelsSection({ push: { enabled: true, send_interval_s: 90 } }, 1));
+
+    expect(pushSwitch()).toHaveAttribute("aria-checked", "true");
+    expect(within(group("Push")).getByText("Intervalo del envío: cada 90 segundos (90 s).")).toBeInTheDocument();
+  });
+
+  it("encenderlo y guardar manda push.enabled y conserva el intervalo leído", async () => {
+    const saved = channelsSection({ push: { enabled: true, send_interval_s: 300 } }, 1);
+    const { mock, user } = await renderLoaded({ "PATCH /settings/channels": { status: 200, body: saved } });
+
+    await user.click(pushSwitch());
+    expect(pushSwitch()).toHaveAttribute("aria-checked", "true");
+    await user.click(save());
+
+    expect(await screen.findByText("Cambios guardados")).toBeInTheDocument();
+    expect(mock.callsTo("PATCH /settings/channels")[0]?.body).toMatchObject({ value: { push: { enabled: true, send_interval_s: 300 } }, version: 0 });
+  });
+
+  it("no tiene un campo para el intervalo ni pide secretos", async () => {
+    await renderLoaded();
+
+    expect(screen.queryByLabelText(/intervalo/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/vapid|llave privada/i)).not.toBeInTheDocument();
+  });
+});
+
 describe("ChannelsSettingsForm", () => {
   it("muestra los tres canales con sus valores y todo apagado por defecto", async () => {
     await renderLoaded();

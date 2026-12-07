@@ -59,7 +59,7 @@ export const AUDIT_TABLES: readonly { value: string; label: string }[] = [
   { value: "memberships.membership_freezes", label: "Congelamiento" },
   { value: "payments.payments", label: "Pago" },
   { value: "plans.plans", label: "Plan" },
-  { value: "auth.users", label: "Usuario del equipo" },
+  { value: "auth.users", label: "Cuenta de acceso (equipo o socio)" },
   { value: "auth.one_time_tokens", label: "Enlace de acceso" },
   { value: "settings.settings_sections", label: "Configuración" },
   { value: "audit.verifications", label: "Verificación de la cadena" },

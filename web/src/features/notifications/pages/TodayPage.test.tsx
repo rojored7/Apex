@@ -36,6 +36,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// S10-D6 y S10-D8: un aviso de récord pendiente sale por push y no tiene membresía (`membership_id` nulo).
+describe("TodayPage · aviso de récord por push", () => {
+  const withRecord = [juan, NOTIFICATIONS.record];
+
+  it("la fila sin membresía se pinta con 'Push por enviar', sin Abrir WhatsApp y con Omitir", async () => {
+    renderToday("/avisos/hoy", { rows: withRecord });
+
+    const row = within(await screen.findByRole("link", { name: "Sara Mejía" }).then((l) => l.closest("li") as HTMLElement));
+    expect(row.getByText("Push por enviar")).toBeInTheDocument();
+    expect(row.queryByRole("button", { name: /WhatsApp/ })).not.toBeInTheDocument();
+    expect(row.getByRole("button", { name: "Omitir aviso de Sara Mejía" })).toBeInTheDocument();
+  });
+
+  it("un push fallido dice el motivo y la nota cuenta los push aparte", async () => {
+    renderToday("/avisos/hoy", { rows: [juan, { ...NOTIFICATIONS.record, status: "failed", last_error: "refused" }] });
+
+    expect(await screen.findByText("Push: falló · rechazado por el servidor")).toBeInTheDocument();
+    expect(screen.getByText("2 por atender: 1 esperan WhatsApp, 0 son de correo, 1 es de push.")).toBeInTheDocument();
+  });
+});
+
 describe("TodayPage · estructura (PorAvisarHoy.html)", () => {
   it("muestra el título con la fecha, la nota, Historial, Regenerar lista deshabilitado y Cómo funciona", async () => {
     renderToday();

@@ -56,8 +56,10 @@ const isWhatsapp = (row: NotificationRowView): boolean => row.channel === "whats
 function noteText(total: number, items: readonly NotificationRowView[]): string {
   if (items.length < total) return `${formatCount(total)} por atender.`;
   const whatsapp = items.filter(isWhatsapp).length;
-  const mail = items.length - whatsapp;
-  return `${formatCount(total)} por atender: ${formatCount(whatsapp)} esperan WhatsApp, ${formatCount(mail)} ${mail === 1 ? "es" : "son"} de correo.`;
+  const push = items.filter((row) => row.channel === "push").length;
+  const mail = items.length - whatsapp - push;
+  const pushText = push > 0 ? `, ${formatCount(push)} ${push === 1 ? "es" : "son"} de push` : "";
+  return `${formatCount(total)} por atender: ${formatCount(whatsapp)} esperan WhatsApp, ${formatCount(mail)} ${mail === 1 ? "es" : "son"} de correo${pushText}.`;
 }
 
 export default function TodayPage() {

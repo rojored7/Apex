@@ -5,6 +5,8 @@
 // - Con `rule` el mismo panel edita ("Editar regla · <nombre>") y envía solo lo que cambió (`dirtyFields`);
 //   sin cambios no sale nada y el panel se cierra.
 // - 422 con campo y 409 con el mensaje del api; 404, 403, 429, 5xx y red como aviso. Un solo envío a la vez.
+// - S10-D5 (US-194, US-195): el evento «Récord personal nuevo» fija el canal push y 0 días (campos bloqueados y
+//   explicados); «Notificación push» también está entre los canales de las reglas de vencimiento.
 // DESIGN-GAP: Notif_Reglas.html dibuja más eventos (quedan N clases, días sin entrenar, socio creado, pago
 // registrado), días separados por coma ("1, 7, 15") y una lista de canales en orden de intento con push y
 // Telegram; el contrato (RuleCreate, S5-D213) tiene dos eventos, un desfase y un canal por regla (correo o
@@ -20,6 +22,7 @@ import { ruleFieldProblem, ruleWriteMessage } from "../adminErrors";
 import {
   CHANNEL_LABELS,
   EMPTY_RULE_FORM,
+  RECORD_RULE_FIXED,
   RULE_CHANNELS,
   RULE_TRIGGERS,
   ruleFormSchema,
@@ -27,6 +30,8 @@ import {
   toRuleBody,
   toRulePatch,
   TRIGGER_LABELS,
+  VARIABLES_BY_TRIGGER,
+  variablesText,
   type RuleFormValues,
   type RuleRowView,
   type TemplateRowView,
@@ -57,6 +62,7 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
   const form = useForm<RuleFormValues>({ resolver, defaultValues: initialValues });
   const {
     register,
+    setValue,
     control,
     formState: { errors, isDirty, dirtyFields },
   } = form;
@@ -67,7 +73,21 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
   const isPending = create.isPending || update.isPending;
   const title = rule ? editRuleTitle(rule.name) : "Nueva regla";
   const isExpired = trigger === "membership_expired";
+  const channelValue = useWatch({ control, name: "channel" });
+  const daysValue = useWatch({ control, name: "days" });
   const isRecord = trigger === "personal_record_set";
+  // Se bloquea solo lo que ya vale lo fijo: una fila heredada con otro valor se puede corregir (sin trampa).
+  const lockChannel = isRecord && channelValue === RECORD_RULE_FIXED.channel;
+  const lockDays = isRecord && daysValue.trim() === RECORD_RULE_FIXED.days;
+
+  // S10-D5: el récord se avisa solo por push, al registrarlo; elegirlo fija el canal y los días y los bloquea.
+  const triggerField = register("trigger", {
+    onChange: (event: { target: { value: string } }) => {
+      if (event.target.value !== "personal_record_set") return;
+      setValue("channel", RECORD_RULE_FIXED.channel, { shouldDirty: true, shouldValidate: true });
+      setValue("days", RECORD_RULE_FIXED.days, { shouldDirty: true, shouldValidate: true });
+    },
+  });
 
   const close = (): void => {
     if (isPending) return;
@@ -136,7 +156,7 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
         <Field label="Nombre" autoComplete="off" required error={errors.name?.message} {...register("name")} />
         <Field label="Evento" name="trigger" required error={errors.trigger?.message}>
           {(control_) => (
-            <select {...control_} {...register("trigger")}>
+            <select {...control_} {...triggerField}>
               {RULE_TRIGGERS.map((value) => (
                 <option key={value} value={value}>
                   {TRIGGER_LABELS[value]}
@@ -150,9 +170,10 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
           inputMode="numeric"
           autoComplete="off"
           required
+          disabled={lockDays}
           hint={
             isRecord
-              ? "No aplica: el aviso sale al registrar el récord (deja 0)."
+              ? "El récord se avisa por push, al registrarlo: los días quedan en 0."
               : isExpired
                 ? "1 o más. Por ejemplo, 7 avisa a la semana de vencida."
                 : "0 avisa el mismo día del fin; 3 avisa tres días antes."
@@ -160,9 +181,9 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
           error={errors.days?.message}
           {...register("days")}
         />
-        <Field label="Canal" name="channel" required error={errors.channel?.message}>
+        <Field label="Canal" name="channel" required {...(isRecord ? { hint: "Fijo: un récord solo sale por notificación push." } : {})} error={errors.channel?.message}>
           {(control_) => (
-            <select {...control_} {...register("channel")}>
+            <select {...control_} {...register("channel")} disabled={lockChannel}>
               {RULE_CHANNELS.map((value) => (
                 <option key={value} value={value}>
                   {CHANNEL_LABELS[value]}
@@ -171,7 +192,13 @@ export function RuleForm({ open, rule = null, templates, onClose, onSaved }: Rul
             </select>
           )}
         </Field>
-        <Field label="Plantilla" name="template_id" required error={errors.template_id?.message}>
+        <Field
+          label="Plantilla"
+          name="template_id"
+          required
+          {...(isRecord ? { hint: `Usa una plantilla con ${variablesText(VARIABLES_BY_TRIGGER.personal_record_set)}.` } : {})}
+          error={errors.template_id?.message}
+        >
           {(control_) => (
             <select {...control_} {...register("template_id")}>
               <option value="">Elige una plantilla</option>

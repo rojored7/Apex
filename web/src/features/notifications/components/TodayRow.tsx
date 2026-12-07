@@ -25,14 +25,17 @@ export function whenText(targetDate: string, today: string): string {
   return targetDate === today ? "Para hoy" : `Del ${formatDate(targetDate)}`;
 }
 
+const CHANNEL_NAMES: Readonly<Record<NotificationRowView["channel"], string>> = { email: "Correo", whatsapp_link: "WhatsApp", push: "Push" };
+
 /** La etiqueta de canal y estado, siempre con texto (el color solo la refuerza). */
 export function tagText(row: NotificationRowView): string {
   if (row.channel === "whatsapp_link") return "WhatsApp pendiente";
+  const name = CHANNEL_NAMES[row.channel];
   if (row.status === "failed") {
     const reason = LAST_ERROR_LABELS[row.last_error ?? "unknown"] ?? "error desconocido";
-    return `Correo: falló · ${reason}`;
+    return `${name}: falló · ${reason}`;
   }
-  return "Correo por enviar";
+  return `${name} por enviar`;
 }
 
 export function TodayRow({ row, onOpened, onSkip }: TodayRowProps) {

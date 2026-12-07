@@ -6,7 +6,8 @@
 // - Estados: carga, vacío, error con Reintentar (404, 403, 429 y el resto en palabras de la pantalla).
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { ROUTE_TABLE } from "../../../config/routeTable";
-import { CHANNELS_PATH, channelsOut, MEMBER_NOTIFICATIONS_PATH, MEMBER_ID, MEMBER_ROWS, apiError, pageOf, RULE_ROWS } from "../../../test/memberNotifications";
+import { NOTIFICATIONS } from "../../../test/notifications";
+import { CHANNELS_PATH, channelsOut, MEMBER_NOTIFICATIONS_PATH, MEMBER_ID, MEMBER_ROWS, apiError, pageOf, RULE_IDS, RULE_ROWS } from "../../../test/memberNotifications";
 import { DELETED_TAB_MEMBER, listCallsTo, renderMemberTab } from "../../../test/memberTabs";
 import { setViewportWidth } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
@@ -98,6 +99,15 @@ describe("NotificationsTab · contenido", () => {
 
     const panel = screen.getByRole("dialog", { name: "Mensaje para Laura Gómez" });
     expect(within(panel).getByText("Tu plan Trimestral vence hoy")).toBeInTheDocument();
+  });
+
+  it("un aviso de récord (push, sin membresía) se lista con su canal y su detalle", async () => {
+    const record = { ...NOTIFICATIONS.record, member_id: MEMBER_ID, member_name: "Laura Gómez", rule_id: RULE_IDS.porVencer, status: "sent", sent_at: "2026-10-21T13:00:00Z" };
+    renderTab({ handlers: { [`GET ${MEMBER_NOTIFICATIONS_PATH}`]: (call) => pageOf(call, [record]) } });
+
+    await screen.findByText("notificación enviada");
+    const cells = within(within(table()).getAllByRole("row")[1] as HTMLElement).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells.slice(1, 5)).toEqual(["Por vencer", "Notificación push", "Enviado", "notificación enviada"]);
   });
 
   it("el coach también la ve y puede cambiar las preferencias", async () => {

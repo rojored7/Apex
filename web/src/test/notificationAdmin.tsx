@@ -28,9 +28,9 @@ export interface TemplateFixture {
 export interface RuleFixture {
   id: string;
   name: string;
-  trigger: "membership_expiring" | "membership_expired";
+  trigger: "membership_expiring" | "membership_expired" | "personal_record_set";
   offset_days: number;
-  channel: "email" | "whatsapp_link";
+  channel: "email" | "whatsapp_link" | "push";
   template_id: string;
   is_active: boolean;
   created_at: string;
@@ -49,6 +49,9 @@ export const RULES: Record<"porVencer" | "venceHoy" | "vencido", RuleFixture> = 
   venceHoy: { id: RULE_IDS.venceHoy, name: "Vence hoy", trigger: "membership_expiring", offset_days: 0, channel: "whatsapp_link", template_id: TEMPLATE_IDS.porVencer, is_active: true, created_at: STAMP, updated_at: STAMP },
   vencido: { id: RULE_IDS.vencido, name: "Vencido", trigger: "membership_expired", offset_days: 1, channel: "whatsapp_link", template_id: TEMPLATE_IDS.vencido, is_active: false, created_at: STAMP, updated_at: STAMP },
 };
+
+/** S10-D5: una regla de récord, siempre por push y con desfase 0. */
+export const RECORD_RULE: RuleFixture = { id: "99999999-4444-4444-8444-999999999999", name: "Récord nuevo", trigger: "personal_record_set", offset_days: 0, channel: "push", template_id: TEMPLATE_IDS.porVencer, is_active: true, created_at: STAMP, updated_at: STAMP };
 
 export const RULE_ROWS: RuleFixture[] = [RULES.porVencer, RULES.venceHoy, RULES.vencido];
 export const TEMPLATE_ROWS: TemplateFixture[] = [TEMPLATES.porVencer, TEMPLATES.vencido];

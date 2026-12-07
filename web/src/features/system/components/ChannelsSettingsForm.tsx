@@ -5,14 +5,19 @@
 // - Cada canal con credenciales muestra una insignia desde `credentials_present` (S5-D204): "Credenciales
 //   listas" o "Faltan credenciales en .env". Los secretos viven en el entorno del servidor: este
 //   formulario nunca pide ni muestra contraseñas, tokens ni claves.
+// - S10-D5 y S10-D7 (US-194 CA4): grupo «Push» con el interruptor compartido (Switch). El intervalo del envío
+//   se muestra en solo lectura: lo cambia la consola (`push-interval --set`), el guardado del api lo conserva.
 // DESIGN-GAP:
+// - Config.html no dibuja el canal push (llega en v1.0): el grupo sigue el patrón de los otros canales.
 // - Config.html dibuja "Correo · proveedor: Brevo · remitente configurado · Probar envío" y "Telegram ·
 //   bot no configurado": el api no expone el proveedor ni tiene "Probar envío" (S5-D204: solo
 //   `credentials_present`), así que la insignia reemplaza ese texto y no hay botón de prueba.
 // - Config.html pone "WhatsApp manual" como una casilla sin más; aquí suma el indicativo del país
 //   (`country_code`), que el api usa para armar el enlace wa.me.
+import { useWatch } from "react-hook-form";
 import { cx } from "../../../shared/ui/cx";
 import { Field } from "../../../shared/ui/Field";
+import { Switch } from "../../../shared/ui/Switch";
 import { useSettingsSection, type ChannelsSettings, type SettingsSection, type SettingsSectionApi } from "../api";
 import { channelsSettingsSchema, REPLY_TO_MAX, SENDER_NAME_MAX, type ChannelsSettingsForm as ChannelsForm } from "../schemas";
 import styles from "./SettingsForm.module.css";
@@ -47,6 +52,14 @@ function toInput(values: ChannelsForm): ChannelsSettings {
   };
 }
 
+/** "cada 5 minutos (300 s)", "cada minuto (60 s)", "cada 90 segundos (90 s)". */
+export function intervalText(seconds: number): string {
+  const whole = seconds % 60 === 0 && seconds >= 60;
+  const minutes = seconds / 60;
+  const every = whole ? (minutes === 1 ? "cada minuto" : `cada ${String(minutes)} minutos`) : `cada ${String(seconds)} segundos`;
+  return `${every} (${String(seconds)} s)`;
+}
+
 function CredentialsBadge({ ready }: { ready: boolean | null }) {
   if (ready === null) return <span className={styles.badge}>{NO_CREDENTIALS_NEEDED}</span>;
   return <span className={cx(styles.badge, !ready && styles.badgeWarn)}>{ready ? CREDENTIALS_READY : CREDENTIALS_MISSING}</span>;
@@ -64,6 +77,7 @@ function ChannelsFields({ section, api, onDirtyChange }: SettingsFormProps & { s
   });
   const { register, formState } = form;
   const { credentials_present: credentials } = section;
+  const pushEnabled = useWatch({ control: form.control, name: "push.enabled" });
 
   return (
     <SettingsFormFrame
@@ -132,6 +146,21 @@ function ChannelsFields({ section, api, onDirtyChange }: SettingsFormProps & { s
           <CredentialsBadge ready={credentials.telegram} />
         </div>
         <p className={styles.note}>Es un canal interno del equipo (resumen diario y alertas): nunca le escribe a un socio.</p>
+      </fieldset>
+      <fieldset className={styles.group}>
+        <legend className={styles.legend}>Push</legend>
+        <Switch
+          label="Enviar avisos push"
+          hint="Llegan al celular de los socios que activaron el push en el portal."
+          checked={pushEnabled}
+          onChange={(next) => {
+            form.setValue("push.enabled", next, { shouldDirty: true });
+          }}
+        />
+        <p className={styles.note}>{`Intervalo del envío: ${intervalText(section.value.push.send_interval_s)}.`}</p>
+        <p className={styles.note}>
+          Se cambia por consola, no desde esta pantalla: <code className={styles.mono}>push-interval --set</code> con un valor de 60 a 3600 segundos.
+        </p>
       </fieldset>
     </SettingsFormFrame>
   );

@@ -4104,3 +4104,40 @@ Brechas de diseño sin cambio del api: «Cambiar foto» y «Unidad para cargas»
 - Aplica igual al cierre de la Wave 5b si sigue sin cambios fuera de `web/` y `docs/`.
 
 La preview encontró dos defectos de front, corregidos con TDD en `a4ef022` (documento con el tipo repetido) y `cb7c158` (oscuro del teléfono en `Chips` y `Button`). La cobertura de líneas del front quedó en 97,46 % (97,7 % en la Wave 3e). Las pruebas de `portalErrors.ts` y `BenchmarksPanel.tsx` se suman antes de F5, para no llegar a V1 bajo la línea base.
+
+**S10-D102 · Cierre de F5 (`232aeec`, 2026-12-07) y cobertura previa (`e6ce907`).** El trabajo previo de cobertura (`e6ce907`) sumó pruebas de `portalErrors.ts`, `BenchmarksPanel.tsx` y `planFormat.ts` sin tocar código de producción. Con F5, la cobertura de líneas del front quedó en 97,78 %, por encima de la línea base de 97,7 % (S10-D101), y la carpeta del portal en 99,4 %.
+
+El rojo: el agente no guardó el conteo antes de implementar. El orquestador lo midió después, sobre `e6ce907` (el código sin F5) con las pruebas de `232aeec`, en un worktree temporal que ya se borró. Fallan los 10 archivos.
+- Los 6 archivos nuevos fallan porque el módulo que prueban no existe: `Switch`, `push`, `noticeErrors`, `ChannelSwitches` (dos archivos) y `PortalNotices`.
+- Los 4 archivos que cambiaron fallan en 4 pruebas, por la ruta `/mi/avisos` y el componente número 20 del catálogo; sus otras 213 pruebas pasan.
+- Es un rojo medido después, no antes; queda anotado así.
+
+El sello `web/portal` se volvió a correr sobre el árbol confirmado: 3 archivos y 72 pruebas, verde. `web/shared` con `Switch.test.tsx`: 11 pruebas, verde.
+
+Revisión: sin CRITICAL ni HIGH; los 5 MEDIUM se corrigieron con pruebas. Son: un solo botón para activar y desactivar, el estado en `aria-live`, «Activas» solo con suscripción del navegador y fila `push` en el api, relectura de canales tras el 404 y nueva revisión al volver a la pestaña.
+
+LOW aceptados:
+- El alcance `/mi` del service worker coincide por prefijo de texto (`/mi-algo`). No existe ninguna ruta así, y cambiarlo a `/mi/` obliga a mover a la vez el manifiesto, `getRegistration` y las pruebas.
+- Falta `cancelQueries` antes de `setQueryData`: una relectura en vuelo puede pisar un instante el resultado del `PATCH`, y la siguiente lectura lo corrige.
+- Si el api borra la suscripción y el navegador no logra darse de baja, el api ya no envía nada a esa suscripción.
+- Un VAPID público mal formado cae en el mensaje genérico, sin filtrar nada.
+- El service worker sigue registrado tras desactivar, y no envía nada.
+- La expresión de la consulta en `sw.js` admite `%` e `=`, pero la ruta queda fija a `/mi` del mismo origen.
+- El ícono de 512 sirve para `any` y `maskable`: tiene un margen del 60 %.
+
+Pasan a F6 (primer trabajo del slice):
+- el `Switch` deshabilitado no recibe foco y su ayuda no se anuncia; se cambia `disabled` por `aria-disabled`, porque F6 y F7 usan el mismo componente;
+- un `badge` de 96x96 monocromo para `sw.js`, porque Android deforma `apex-mark.png`.
+
+E2E en Chromium sin ventana: no puede suscribirse a un servicio push real, informa el permiso como «denied» y no muestra notificaciones. Por eso `portal-push.spec.ts` sustituye tres cosas:
+- una suscripción falsa con un host que el api acepta;
+- `Notification.permission` forzado a «granted»;
+- `showNotification` reemplazado por un registro.
+
+La prueba sí demuestra que el manejador real de `sw.js` corre con un `push` entregado por CDP y pide el título, el texto, el ícono y la URL correctos. Que la notificación aparezca en pantalla no se probó de forma automática. El ícono es de la misma ruta de origen y `img-src 'self'` lo permite por especificación.
+
+`vapid-keys --out` no tiene defecto. Git Bash de Windows convierte `/tmp/...` en una ruta de Windows antes de que llegue a Docker, y esa ruta no existe dentro del contenedor. Con `MSYS_NO_PATHCONV=1` el comando escribe el archivo 600 y solo imprime la pública. P-E2E se enmienda: los comandos de `tools` con rutas del contenedor se lanzan desde Git Bash con `MSYS_NO_PATHCONV=1`. En F5, el par desechable se generó dentro de un contenedor `--rm` y la privada no tocó el disco.
+
+Los dos commits llevan la línea `Co-Authored-By` del modelo que los escribió (Sonnet). No se reescriben, porque la atribución es cierta.
+
+El portal no ofrece Telegram: CLAUDE.md lo reserva al equipo. El comentario `DESIGN-GAP` de `PortalNotices.tsx` lo explica.

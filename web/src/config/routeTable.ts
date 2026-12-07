@@ -193,11 +193,11 @@ export const ROUTE_TABLE: readonly RouteDef[] = Object.freeze([
   // S2-F5: Gimnasio, Privacidad y Membresías (S2-D15).
   route("/sistema/configuracion", "Configuración", "settings", "settings.manage", "panel", { load: () => import("../features/system/pages/ConfigPage") }),
 
-  // Portal del socio (v1.0). S10-F1 (US-187, US-188): Inicio, Pagos, WODs y Progreso tienen página; las otras dos llegan con F4 y F5.
+  // Portal del socio (v1.0). S10-F1 a S10-F4 (US-187 a US-192): Inicio, Pagos, WODs, Progreso y Datos tienen página; Avisos llega con F5.
   route("/mi", "Inicio", "portal", "me.home.view", "portal", { load: () => import("../features/portal/pages/PortalHome") }),
   route("/mi/pagos", "Mis pagos", "portal", "me.payments.view", "portal", { load: () => import("../features/portal/pages/PortalPayments") }),
   route("/mi/wods", "Mis WODs", "portal", "me.wods.view", "portal", { load: () => import("../features/portal/pages/PortalWods") }),
   route("/mi/progreso", "Mi progreso", "portal", "me.progress.view", "portal", { load: () => import("../features/portal/pages/PortalProgress") }),
-  route("/mi/datos", "Mis datos", "portal", "me.profile.update", "portal"),
+  route("/mi/datos", "Mis datos", "portal", "me.profile.update", "portal", { load: () => import("../features/portal/pages/PortalData") }),
   route("/mi/avisos", "Mis avisos", "portal", "me.notifications.manage", "portal"),
 ]);

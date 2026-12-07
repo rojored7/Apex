@@ -20,6 +20,7 @@ export type PortalBenchmarkFixture = components["schemas"]["MeBenchmarkSeriesOut
 export type PortalMetricFixture = components["schemas"]["MeMetricOut"];
 export type PortalRecordFixture = components["schemas"]["MeRecordOut"];
 export type PortalRmFixture = components["schemas"]["MeRmOut"];
+export type PortalProfileFixture = components["schemas"]["MeProfileOut"];
 export type PortalBenchmarkRowFixture = components["schemas"]["MeBenchmarkRowOut"];
 
 export const SUMMARY_PATH = "/me/summary";
@@ -32,6 +33,8 @@ export const RECORDS_PATH = "/me/records";
 export const RMS_PATH = "/me/rms";
 export const BENCHMARKS_PATH = "/me/benchmarks";
 export const METRICS_PATH = "/me/metrics";
+export const PROFILE_PATH = "/me";
+export const PASSWORD_PATH = "/me/password";
 export const benchmarkPath = (benchmarkId: string): string => `/me/benchmarks/${benchmarkId}`;
 export const receiptPath = (paymentId: string): string => `${PAYMENTS_PATH}/${paymentId}/receipt.pdf`;
 
@@ -129,6 +132,24 @@ export function benchmarkSeries(overrides: Partial<PortalBenchmarkFixture> = {})
 /** Una medida propia en claro (MeMetricOut): por defecto 61,8 kg del 12 oct, registrada por el socio. */
 export function meMetric(overrides: Partial<PortalMetricFixture> = {}): PortalMetricFixture {
   return { measured_on: "2026-10-12", weight_g: 61_800, height_cm: null, body_fat_pct: null, notes: null, recorded_by_me: true, ...overrides };
+}
+
+/** Mis datos (MeProfileOut): documento ENMASCARADO, el resto en claro; con autorización de datos del 12 mar 2026. */
+export function meProfile(overrides: Partial<PortalProfileFixture> = {}): PortalProfileFixture {
+  return {
+    first_name: "Laura",
+    last_name: "Gómez",
+    sex: "F",
+    document_type: "CC",
+    document: "••••4321",
+    birth_date: "1994-05-17",
+    phone: "3105550221",
+    email: "laura@correo.com",
+    emergency_contact: { name: "Marta Gómez", phone: "3115550008", relationship: "madre" },
+    member_since: "2026-03-04T15:00:00Z",
+    data_consent_at: "2026-03-12T15:00:00Z",
+    ...overrides,
+  };
 }
 
 /** Un récord propio (MeRecordOut): por defecto Back Squat 1RM de 85 kg, vigente. */

@@ -7,6 +7,8 @@
 // useSubmitResult (POST /me/results: la marca nace «Por validar»; al terminar se relee todo lo del portal).
 // S10-F3 (US-191): usePortalRecords, usePortalRms y usePortalBenchmarks (listas de «Cargar más»); usePortalMetrics (GET /me/metrics, datos de salud en
 // claro: gcTime 0 y sin relectura al enfocar, nada queda en la caché al salir de «Medidas») y useAddMyMetric (POST /me/metrics, solo fecha, peso en gramos y notas).
+// S10-F4 (US-192): usePortalProfile (GET /me: documento enmascarado, el resto en claro; gcTime 0 y sin relectura al enfocar: cada lectura deja una fila `reveal`),
+// useUpdateProfile (PATCH /me, 204: se espera la relectura de GET /me) y useChangeMyPassword (POST /me/password: el access nuevo entra a la sesión).
 // El recibo (GET /me/payments/{id}/receipt.pdf) lo baja PaymentRow con `useBlobDownload`: el PDF no pasa por la caché.
 import {
   useInfiniteQuery,
@@ -17,17 +19,29 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import type { z } from "zod";
+import { z } from "zod";
 import { api } from "../../core/api/client";
 import { pageSchema, type Page } from "../../core/api/page";
 import { listParams } from "../../core/api/query";
 import { parseResponse } from "../../core/api/response";
+import { CLIENT_ERROR_CODES } from "../../core/api/errorCodes";
+import { ApiError } from "../../core/api/errors";
 import { useSensitiveMutation } from "../../core/api/useSensitiveMutation";
+import {
+  adoptAccessToken,
+  getSession,
+  setSession,
+} from "../../core/auth/session";
 import {
   invalidatePortalViews,
   PORTAL_QUERY_KEY,
 } from "../../shared/data/portal";
 import type { ScoreValues } from "../../shared/results/score";
+import {
+  meProfileSchema,
+  type MeProfileView,
+  type ProfilePatch,
+} from "./profileSchemas";
 import {
   meBenchmarkRowSchema,
   meBenchmarkSchema,
@@ -251,5 +265,91 @@ export function useAddMyMetric(): UseMutationResult<
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: METRICS_KEY });
     },
+  });
+}
+
+/** Raíz propia, fuera de PORTAL_KEY: enviar un resultado no debe volver a abrir «Mis datos» (una fila `reveal` cada vez). */
+const PROFILE_KEY = ["portal-health", "profile"] as const;
+
+/** Mis datos (teléfono, correo y contacto en claro; documento enmascarado). Sin caché al salir ni relectura al enfocar; sin reintentos (cada lectura cuenta en `portal-reveal`). */
+export function usePortalProfile(): UseQueryResult<MeProfileView> {
+  return useQuery({
+    queryKey: PROFILE_KEY,
+    retry: false,
+    queryFn: async ({ signal }) =>
+      parseResponse(meProfileSchema, await api.get<unknown>("/me", { signal })),
+    gcTime: 0,
+    // Cada lectura deja una fila `reveal`: solo se relee al guardar (invalidateQueries) o con «Reintentar».
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** PATCH /me: el api responde 204 sin releer; la mutación termina cuando GET /me ya volvió con lo guardado. */
+export function useUpdateProfile(): UseMutationResult<
+  undefined,
+  Error,
+  ProfilePatch
+> {
+  const queryClient = useQueryClient();
+  return useSensitiveMutation<undefined, Error, ProfilePatch>({
+    mutationFn: async (patch) => {
+      await api.patch<unknown>("/me", { body: patch });
+      return undefined;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROFILE_KEY }),
+  });
+}
+
+export interface ChangeMyPasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+const accessTokenOutSchema = z.object({
+  access_token: z.string().min(1),
+  token_type: z.literal("bearer"),
+  expires_in: z.number().int().positive(),
+});
+
+export const SESSION_CHANGED_MESSAGE =
+  "Tu contraseña se cambió, pero tu sesión se cerró mientras tanto. Inicia sesión con la contraseña nueva.";
+
+async function changeMyPassword({
+  currentPassword,
+  newPassword,
+}: ChangeMyPasswordInput): Promise<undefined> {
+  // La sesión que pidió el cambio: si al volver es otra (o ninguna), el token nuevo no es de ella.
+  const requestedBy = getSession().user?.id;
+  const out = parseResponse(
+    accessTokenOutSchema,
+    await api.post<unknown>("/me/password", {
+      body: { current_password: currentPassword, new_password: newPassword },
+    }),
+  );
+  const { user } = getSession();
+  if (!user || user.id !== requestedBy)
+    throw new ApiError({
+      status: 0,
+      code: CLIENT_ERROR_CODES.sessionChanged,
+      message: SESSION_CHANGED_MESSAGE,
+    });
+  setSession({
+    accessToken: out.access_token,
+    user: { ...user, mustChangePassword: false },
+  });
+  adoptAccessToken(out.access_token, out.expires_in);
+  return undefined;
+}
+
+/** POST /me/password (alias socio de /auth/me/password): el api revoca las demás sesiones y devuelve un access nuevo. Las contraseñas no quedan en la caché (useSensitiveMutation). */
+export function useChangeMyPassword(): UseMutationResult<
+  undefined,
+  Error,
+  ChangeMyPasswordInput
+> {
+  return useSensitiveMutation<undefined, Error, ChangeMyPasswordInput>({
+    mutationFn: changeMyPassword,
   });
 }

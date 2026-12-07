@@ -8,8 +8,9 @@
 // - recordsError, rmsError, benchmarksError y metricsError (S10-F3): GET /me/records, /me/rms, /me/benchmarks y /me/metrics (las medidas suman el 409 de
 //   autorización de datos y el 503 del custodio de llaves); moreProgressError: «Cargar más» de cualquiera de las tres listas.
 // - weightSaveError (S10-F3): POST /me/metrics en el formulario «Registrar mi peso», con el campo cuando el 422 lo trae.
+// - profileError, profileSaveError y passwordSaveError (S10-F4): GET /me, PATCH /me (con el campo cuando el 422 lo trae) y POST /me/password.
 // - wodDetailError: GET /me/wod-today (la descripción; el WOD se ve igual con su título).
-import { API_ERROR_CODES } from "../../core/api/errorCodes";
+import { API_ERROR_CODES, CLIENT_ERROR_CODES } from "../../core/api/errorCodes";
 import { isApiError, type ApiError } from "../../core/api/errors";
 import {
   HTTP_CONFLICT,
@@ -25,6 +26,7 @@ import {
   toScreenError,
   waitText,
 } from "../../shared/lib/apiMessages";
+import { SESSION_CHANGED_MESSAGE } from "./api";
 import { WEIGHT_MESSAGES, type RejectReason } from "./schemas";
 
 export const PORTAL_ERROR_MESSAGES = {
@@ -217,3 +219,115 @@ export function submitMessage(error: unknown): string {
     return SUBMIT_MESSAGES.tooMany(waitText(error.retryAfterS));
   return SUBMIT_MESSAGES.failed;
 }
+
+export const PROFILE_ERROR_MESSAGES = {
+  readFailed: "No pudimos cargar tus datos. Intenta de nuevo en un momento.",
+  cryptoRead:
+    "Tus datos están cifrados y el servicio que los abre no está disponible por ahora. Intenta de nuevo en unos minutos.",
+  saveFailed: "No pudimos guardar tus datos. Intenta de nuevo en un momento.",
+  cryptoSave:
+    "Tus datos se guardan cifrados y el servicio que los cifra no está disponible por ahora. Intenta de nuevo en unos minutos.",
+  conflict:
+    "Tu ficha no admite cambios en este momento. Pregunta en recepción.",
+  phone: "El servidor no aceptó el teléfono. Revísalo: solo números.",
+  email: "El servidor no aceptó el correo. Revísalo e intenta de nuevo.",
+  contact:
+    "El servidor no aceptó el contacto de emergencia. Revisa el nombre, el teléfono y el parentesco.",
+  invalid: "El servidor no aceptó los datos. Revísalos e intenta de nuevo.",
+  forbidden: "Esta cuenta no tiene un perfil de socio.",
+  tooMany: (wait: string): string =>
+    `Hiciste muchos cambios seguidos. Espera ${wait} e intenta de nuevo.`,
+} as const;
+
+const PE = PROFILE_ERROR_MESSAGES;
+
+/** GET /me: el 503 del custodio de llaves se explica (los datos están cifrados). */
+export function profileError(error: unknown): ApiError | null {
+  return toScreenError(
+    error,
+    (e) =>
+      isCryptoDown(e)
+        ? PE.cryptoRead
+        : statusMessage(e, {
+            forbidden: M.noMemberProfile,
+            tooMany: M.tooManyReads,
+            generic: PE.readFailed,
+          }),
+    PE.readFailed,
+  );
+}
+
+const CONTACT_FIELDS: Readonly<Record<string, "contactName" | "contactPhone" | "contactRelationship">> = {
+  "emergency_contact.name": "contactName",
+  "emergency_contact.phone": "contactPhone",
+  "emergency_contact.relationship": "contactRelationship",
+};
+
+export interface ProfileSaveError {
+  message: string;
+  /** El campo del formulario al que pertenece el error (un 422 del api), si lo trae. */
+  field?: "phone" | "email" | "contactName" | "contactPhone" | "contactRelationship";
+}
+
+/** El error de «Guardar» en «Mis datos» en palabras de la pantalla: nunca el texto del api. */
+export function profileSaveError(error: unknown): ProfileSaveError {
+  if (!isApiError(error)) return { message: PE.saveFailed };
+  const connection = connectionMessage(error);
+  if (connection !== null) return { message: connection };
+  if (error.status === HTTP_UNPROCESSABLE) {
+    if (error.field === "phone") return { message: PE.phone, field: "phone" };
+    if (error.field === "email") return { message: PE.email, field: "email" };
+    const sub = CONTACT_FIELDS[error.field ?? ""];
+    if (sub) return { message: PE.contact, field: sub };
+    if (error.field?.startsWith("emergency_contact") === true)
+      return { message: PE.contact };
+    return { message: PE.invalid };
+  }
+  if (error.status === HTTP_CONFLICT) return { message: PE.conflict };
+  if (isCryptoDown(error)) return { message: PE.cryptoSave };
+  if (error.status === HTTP_FORBIDDEN) return { message: PE.forbidden };
+  if (error.status === HTTP_TOO_MANY)
+    return { message: PE.tooMany(waitText(error.retryAfterS)) };
+  return { message: PE.saveFailed };
+}
+
+export const PASSWORD_SAVE_MESSAGES = {
+  currentWrong:
+    "La contraseña actual no es correcta. Revísala e intenta de nuevo.",
+  rejected: "El servidor no aceptó esta contraseña. Elige otra.",
+  newRejected:
+    "Esa contraseña no se acepta: es muy común o muy parecida a la actual. Elige otra.",
+  forbidden: "Esta cuenta no tiene un perfil de socio.",
+  tooMany: (wait: string): string =>
+    `Hiciste muchos intentos seguidos. Espera ${wait} e intenta de nuevo.`,
+  failed:
+    "No pudimos cambiar tu contraseña. Revisa lo escrito e intenta de nuevo en un momento.",
+} as const;
+
+export interface PasswordSaveError {
+  message: string;
+  /** El campo de la contraseña al que pertenece el error (un 422 del api), si lo trae. */
+  field?: "currentPassword" | "newPassword";
+}
+
+/** El error de «Cambiar contraseña»: el 429 dice cuánto esperar; el 422 va bajo su campo. */
+export function passwordSaveError(error: unknown): PasswordSaveError {
+  const S = PASSWORD_SAVE_MESSAGES;
+  if (!isApiError(error)) return { message: S.failed };
+  if (error.code === CLIENT_ERROR_CODES.sessionChanged)
+    return { message: SESSION_CHANGED_MESSAGE };
+  const connection = connectionMessage(error);
+  if (connection !== null) return { message: connection };
+  if (error.status === HTTP_UNPROCESSABLE) {
+    if (error.field === "current_password")
+      return { message: S.currentWrong, field: "currentPassword" };
+    if (error.field === "new_password")
+      return { message: S.newRejected, field: "newPassword" };
+    return { message: S.rejected };
+  }
+  if (error.status === HTTP_FORBIDDEN) return { message: S.forbidden };
+  if (error.status === HTTP_TOO_MANY)
+    return { message: S.tooMany(waitText(error.retryAfterS)) };
+  return { message: S.failed };
+}
+

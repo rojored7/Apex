@@ -39,6 +39,11 @@ export async function abrirCuentaDePortal(page: Page, token: string, socioId: st
 
 /** El socio abre el enlace, fija su contraseña y entra: devuelve su página, ya en `/mi`. La contraseña no sale de aquí. */
 export async function activarYEntrar(context: BrowserContext, activationUrl: string, email: string): Promise<Page> {
+  return (await activarYEntrarConClave(context, activationUrl, email)).page;
+}
+
+/** Igual que `activarYEntrar`, pero devuelve también la contraseña generada: para las specs que la cambian o vuelven a entrar. Nunca se imprime. */
+export async function activarYEntrarConClave(context: BrowserContext, activationUrl: string, email: string): Promise<{ page: Page; password: string }> {
   exigirStackLocal(process.env.E2E_BASE_URL);
   const member = await context.newPage();
   const password = `Socio-${crypto.randomUUID()}-e2e!`;
@@ -53,5 +58,5 @@ export async function activarYEntrar(context: BrowserContext, activationUrl: str
   await member.getByLabel("Contraseña").fill(password);
   await member.getByRole("button", { name: "Entrar" }).click();
   await expect.poll(() => new URL(member.url()).pathname).toBe("/mi");
-  return member;
+  return { page: member, password };
 }

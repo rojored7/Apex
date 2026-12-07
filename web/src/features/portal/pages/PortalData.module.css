@@ -1,0 +1,92 @@
+/* S10-F4: «Yo» (Portal_Datos.html). Solo variables de tokens.css; las filas miden al menos --control (44 px). */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  border-bottom: 1px solid var(--line);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.row,
+.summary,
+.rowButton,
+.rowLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control);
+  padding: var(--space-3) 0;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: var(--text-body);
+  text-decoration: none;
+}
+
+.summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.rowButton {
+  width: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rowTitle {
+  font: var(--text-body);
+}
+
+.rowNote {
+  color: var(--muted);
+  font: var(--text-caption);
+}
+
+.chevron {
+  color: var(--muted);
+  flex: none;
+}
+
+.summary:hover,
+.rowButton:hover,
+.rowLink:hover {
+  color: var(--blue-deep);
+}
+
+.summary:focus-visible,
+.rowButton:focus-visible,
+.rowLink:focus-visible {
+  outline: 2px solid var(--apex-blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chevron {
+    transition: transform 150ms ease;
+  }
+
+  details[open] > .summary .chevron {
+    transform: rotate(90deg);
+  }
+}

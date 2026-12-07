@@ -145,3 +145,42 @@ LOW dejados con motivo:
 - Imagen `apex-web:local` desde el worktree y `web` recreado desde el árbol principal; P-E2E enmendado (bandera, copia del `.env` en el scratchpad, `sed` de CI con las claves que faltan añadidas, rutas absolutas, `E2E_BASE_URL=http://localhost:8180`, `trap` que restaura, recrea `api web` sin el overlay y borra la bandera). La primera corrida falló por falta de `E2E_ADMIN_*` (no es del código); la segunda los tomó de la carpeta de claves.
 - `portal-home.spec.ts` (con el recorrido de Progreso: las cuatro pestañas con axe, registrar el peso, verlo «Registrado por ti» y el 409 del segundo peso del día) y `portal-results.spec.ts`: 2 de 2 pasan, axe a 390 × 844 sin violaciones.
 - `.env`: las líneas `USER_*`/`LOGIN_*` coinciden (`cmp`) con las de antes; no queda bandera ni copia; `api`, `web` y `worker` sanos. Solo hubo un consentimiento: el socio de la spec se crea con `data_consent: true` (como los helpers).
+
+## S10-F4 · Mis datos y contraseña
+
+Rama `sprint-10-front` (worktree). US-192; S10-D35, S10-D46, S10-D84, S10-D97 a D99.
+
+### Rojo
+
+Con stubs que devuelven `null` (`ProfileForm`, `PasswordForm`, `ConsentRow`, `InstallGuide`, `PortalData`): `ProfileForm.test.tsx` (tres campos editables: Teléfono, Correo y el grupo «Contacto de emergencia»; fijos como texto con «Para corregirlos, acércate a recepción.»; documento enmascarado; tras el 204 invalida y vuelve a pedir `GET /me`; aviso de que el correo de acceso no cambia; el contacto viaja siempre entero), `PasswordForm.test.tsx` (429 explicado, 422 por campo), `ConsentRow.test.tsx` (solo lectura), `InstallGuide.test.tsx` y `PortalData.test.tsx`.
+
+Medido (`npx vitest run` de los cinco archivos): `Test Files  5 failed (5)`, `Tests  45 failed | 1 passed (46)`. El único que pasa es «sin interruptor ni botón» de `ConsentRow`, que con un stub vacío es cierto de forma trivial.
+
+### Verde
+
+- `profileSchemas.ts` (contrato de `GET /me`, formulario, `toProfilePatch` que manda solo lo que cambió y el contacto de emergencia entero, esquema de contraseña con la política de `core/auth/passwordPolicy`), hooks `usePortalProfile` (raíz `["portal-health","profile"]`, `gcTime` 0, `staleTime` infinito, sin relectura al enfocar ni al reconectar, sin reintentos: cada lectura deja una fila `reveal`), `useUpdateProfile` (espera la relectura) y `useChangeMyPassword` (`POST /me/password`, access nuevo a la sesión como en `features/auth`, que no se importa), errores en palabras de la pantalla.
+- Los «tres campos editables» son tres grupos: teléfono, correo y contacto de emergencia (nombre, teléfono y parentesco, porque el api exige enviarlo entero).
+- Autorización de datos: fila de solo lectura (decisión del usuario). Manifiesto web: ya existía (`public/manifest.webmanifest`, alcance `/mi`); `InstallGuide` explica la instalación.
+- Ruta `/mi/datos` con página; actualizadas `routes.test.ts` y `features.test.ts`.
+- DESIGN-GAP (ya en `BRECHAS.md` 18.6): «Cambiar foto» y «Unidad para cargas». Sin cambios del api.
+
+### Revisión
+
+`typescript-reviewer`: 0 CRITICAL, 0 HIGH, 3 MEDIUM; `security-reviewer`: 0 CRITICAL, 0 HIGH, 1 MEDIUM. Corregido:
+- MEDIUM (seguridad): `passwordSaveError` repetía el texto del api para `new_password`; ahora usa un texto propio.
+- MEDIUM: una relectura podía pisar lo que el socio escribía: `staleTime` infinito, sin relectura al reconectar y `reset(..., { keepDirtyValues: true })`.
+- MEDIUM: la línea base tras guardar usa los valores recortados (`cleanProfileValues`).
+- MEDIUM: la relectura tras guardar cuesta una fila `reveal`; se conserva a propósito (S10-D35: «el front invalida y vuelve a pedir») y queda comentado en `api.ts`.
+- LOW corregidos: el aviso de error se borra al editar; los 422 de `emergency_contact.*` van a su subcampo; el mensaje de sesión cambiada sale de la constante local.
+
+LOW dejados con motivo:
+- `ConsentRow` importa el CSS de `PortalData`: son filas de la misma pantalla y no hay otro consumidor.
+- `setLeaving` tras `logout()` con el componente ya desmontado: React 19 lo ignora sin aviso.
+- La cancelación de lecturas en vuelo al cerrar sesión (`core/auth/session.ts`) queda fuera de este slice (toca `core`).
+- El `status` de éxito de «Cambiar contraseña» no se anuncia si el socio cierra el `<details>`: efecto menor.
+- Alto de 220 px del esqueleto y punto de corte de 380 px sin token equivalente (como en F1).
+
+### Pruebas, E2E y `.env`
+
+- P-E2E enmendado (S10-D97): `portal-data.spec.ts` (cambia el teléfono, recarga y lo ve; cambia la contraseña, cierra sesión y entra con la nueva), `portal-home.spec.ts` y `portal-results.spec.ts`: 3 de 3 pasan; axe a 390 × 844 sin violaciones (datos, y con «Cambiar contraseña» abierto). `helpers/portal.ts` suma `activarYEntrarConClave`.
+- `.env`: las 11 líneas `USER_*`/`LOGIN_*` coinciden (`cmp`) con las de antes; sin bandera ni copia; `api`, `web` y `worker` sanos.

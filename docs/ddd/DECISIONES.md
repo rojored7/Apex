@@ -4075,3 +4075,25 @@ Además, A2 había dejado en rojo `tests/cli/test_cli_base.py` (`cli_base.py` 21
 - Brechas de diseño anotadas con `// DESIGN-GAP:` y sin cambio del api: «¿Qué escaló?» (`MeWodOut` no trae ids de movimientos, S10-D29; se envía `scaled_movement_ids: []`), búsqueda y filtros del historial, marcas PR y Benchmark por fila, leaderboard del día y «Pedir corrección». Tras un descarte, Inicio dice «Aún no registras…» porque el resultado descartado no es vigente; la pantalla de WODs sí muestra «Descartado» con el motivo.
 
 **S10-D99 · Cierre de F3 (`c1dd318`, 2026-12-06).** Revisión sin CRITICAL ni HIGH; los MEDIUM corregidos (entre ellos, las medidas viven en su propia raíz de consulta `["portal-health","metrics"]` para que enviar un resultado no las vuelva a pedir ni deje otra fila de auditoría). El sello `web/portal` se volvió a correr sobre el árbol confirmado: 2 archivos y 46 pruebas, verde. `weightInputToGrams` sube de `features/athletes` a `shared/data/score.ts` y la reexportación de `features/results/schemas.ts` desaparece (S10-D98 cerrado). LOW aceptados: filas con llave `fecha-índice` porque el api no devuelve id; `levelSchema` y `DATE_PATTERN` duplicados a propósito como contratos separados; el valor `rounds * 100_000` del gráfico solo ordena en vertical; la serie de un benchmark que falla no ofrece «Reintentar»; el conmutador de benchmark sin `aria-controls`. Un `npx prettier` corrido por error dejó líneas reformateadas sin cambio de lógica en `features/portal/{api,portalErrors,schemas}.ts`; el lint y la suite pasan y se aceptan así. Brechas de diseño sin cambio del api: la preferencia de unidad, la línea «1RM en el tiempo» (`/me/rms` solo da el RM vigente) y las medidas que toma el coach, que se muestran como «Registrado por tu coach».
+
+**S10-D100 · Cierre de F4 (`56e4b26`, 2026-12-06) y de los slices de la Wave 5a.** El rojo se midió sobre stubs: 45 de 46 pruebas en rojo; la única que pasa es «sin interruptor ni botón» de la fila del consentimiento, que se cumple sola en un stub vacío. El sello `web/portal` se volvió a correr sobre el árbol confirmado: 2 archivos y 34 pruebas, verde. La revisión no tuvo CRITICAL ni HIGH. Los cuatro MEDIUM quedaron así:
+- Corregidos:
+  - el error de `new_password` ya no repite el texto del api;
+  - una nueva lectura ya no pisa lo que el socio escribe (`staleTime` infinito y `keepDirtyValues`);
+  - la base del formulario se toma de los valores recortados.
+- Se mantiene a propósito: el `GET /me` que se repite tras cada guardado, porque S10-D35 pide invalidar y volver a pedir. Deja una fila `reveal` de auditoría por guardado.
+
+Lectura del plan: «tres campos editables» son tres grupos, Teléfono, Correo y Contacto de emergencia. El contacto tiene tres entradas: nombre, teléfono y parentesco. `PATCH /me` envía solo lo que cambió del primer nivel. Si cambia cualquier parte del contacto, va el objeto entero (parentesco `null` si está vacío). Si el contacto se vacía del todo, va `emergency_contact: null`. Esto sigue lo anotado sobre el reemplazo entero del contacto.
+
+LOW aceptados:
+- `ConsentRow` usa el módulo CSS de `PortalData`: son filas de la misma pantalla y nadie más lo usa.
+- `setLeaving` corre después de `logout()` sobre un componente ya desmontado; React 19 lo ignora.
+- No se cancelan las lecturas en vuelo al cerrar sesión, porque eso toca `core/auth/session.ts`, fuera del slice.
+- El éxito de «Cambiar contraseña» no se anuncia si el socio cerró el `<details>`.
+- La altura de 220 px del esqueleto y el corte de 380 px no tienen token, igual que en F1.
+
+Dos correcciones tardías no quedaron en el cuaderno y se anotan aquí:
+- el `superRefine` pasó a dos `.refine`, por la regla de `errorCodes.test` que prohíbe un `code:` literal fuera de `core/api`;
+- se actualizaron `routeAccess.test.ts`, `routes.test.ts` y `features.test.ts` por la ruta `/mi/datos`.
+
+Brechas de diseño sin cambio del api: «Cambiar foto» y «Unidad para cargas» (fila 18.6 de `docs/BRECHAS.md`). El manifiesto web ya existía (`public/manifest.webmanifest`, alcance `/mi`) y no se tocó.

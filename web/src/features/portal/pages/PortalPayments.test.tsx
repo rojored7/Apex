@@ -290,4 +290,46 @@ describe("PortalPayments · estados", () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("un año más viejo en la URL aparece como un chip más y queda elegido", async () => {
+    setup({ route: "/mi/pagos?year=2024" });
+
+    const chip = await screen.findByRole("button", { name: "2024" });
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByRole("button", { name: /^(2026|2025|2024|Todos)$/ }).map((button) => button.textContent)).toEqual(["2026", "2025", "2024", "Todos"]);
+  });
+
+  it("volver al año actual desde otro año quita `?year=` de la URL", async () => {
+    const { user } = setup({ route: "/mi/pagos?year=2025" });
+    await screen.findByRole("list", { name: "Pagos" });
+
+    await user.click(screen.getByRole("button", { name: "2026" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("where").textContent).toBe("/mi/pagos");
+    });
+  });
+
+  it("sin pagos y con «Todos» dice que aparecerán cuando pague una membresía", async () => {
+    setup({ route: "/mi/pagos?year=todos", payments: [] });
+
+    expect(await screen.findByText("Cuando pagues una membresía, aparecerá aquí.")).toBeInTheDocument();
+  });
+
+  it("el Reintentar del cuadro de la membresía vuelve a pedir el resumen", async () => {
+    let calls = 0;
+    const { user } = setup({
+      extra: {
+        [SUMMARY_KEY]: () => {
+          calls += 1;
+          return calls === 1 ? apiError(500, "internal_error") : { status: 200, body: summary() };
+        },
+      },
+    });
+    const box = await screen.findByRole("region", { name: "Membresía actual" });
+
+    await user.click(await within(box).findByRole("button", { name: "Reintentar" }));
+
+    expect(await within(box).findByText("Pagado: $ 120.000")).toBeInTheDocument();
+  });
 });

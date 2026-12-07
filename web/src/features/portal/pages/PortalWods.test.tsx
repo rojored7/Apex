@@ -238,4 +238,37 @@ describe("PortalWods · accesibilidad", () => {
     await screen.findByRole("list", { name: "Mis resultados" });
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("lista los movimientos con su carga: hombres y mujeres, solo una o ninguna", async () => {
+    setup({
+      wod: wod({
+        movements: [
+          { position: 1, movement_name: "Thruster", reps: "21", load_rx_m_g: 43_000, load_rx_f_g: 29_000, is_primary: true, notes: "" },
+          { position: 2, movement_name: "Pull-up", reps: "12", load_rx_m_g: null, load_rx_f_g: null, is_primary: false, notes: "" },
+          { position: 3, movement_name: "Clean", reps: "9", load_rx_m_g: 60_000, load_rx_f_g: null, is_primary: false, notes: "" },
+        ],
+      }),
+    });
+
+    const list = await screen.findByRole("list", { name: "Movimientos" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["21 Thruster · 43 kg / 29 kg", "12 Pull-up", "9 Clean · 60 kg"]);
+  });
+
+  it("un WOD sin descripción, sin movimientos, sin límite y sin benchmark muestra solo lo que tiene", async () => {
+    setup({ wod: wod({ description: "", movements: [], time_cap_s: null, benchmark_id: null, benchmark_name: null }) });
+
+    const card = await screen.findByRole("region", { name: "WOD de hoy" });
+    expect(within(card).queryByRole("list", { name: "Movimientos" })).not.toBeInTheDocument();
+    expect(within(card).queryByText("Benchmark")).not.toBeInTheDocument();
+    expect(within(card).queryByText(/^Límite/)).not.toBeInTheDocument();
+    expect(within(card).queryByText(/^3 rondas por tiempo/)).not.toBeInTheDocument();
+    expect(within(card).getByText("Por tiempo")).toBeInTheDocument();
+  });
+
+  it("un WOD de benchmark lo rotula «Benchmark»", async () => {
+    setup();
+
+    const card = await screen.findByRole("region", { name: "WOD de hoy" });
+    expect(within(card).getByText("Benchmark")).toBeInTheDocument();
+  });
 });

@@ -194,6 +194,21 @@ describe("ProfileForm · guardar", () => {
   });
 });
 
+describe("ProfileForm · cambios que no cambian nada", () => {
+  it("un espacio sobrante al final no es un cambio: no se envía nada y «Guardar» vuelve a quedar apagado", async () => {
+    const { user, mock } = setup();
+    await ready();
+
+    await user.type(within(contact()).getByLabelText("Parentesco"), " ");
+    await user.click(save());
+
+    await waitFor(() => {
+      expect(save()).toBeDisabled();
+    });
+    expect(mock.callsTo(PATCH_KEY)).toHaveLength(0);
+  });
+});
+
 describe("ProfileForm · validación del lado del cliente", () => {
   it("un teléfono y un correo inválidos se explican bajo su campo y no se envía nada", async () => {
     const { user, mock } = setup();

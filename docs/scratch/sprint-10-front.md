@@ -184,3 +184,14 @@ LOW dejados con motivo:
 
 - P-E2E enmendado (S10-D97): `portal-data.spec.ts` (cambia el teléfono, recarga y lo ve; cambia la contraseña, cierra sesión y entra con la nueva), `portal-home.spec.ts` y `portal-results.spec.ts`: 3 de 3 pasan; axe a 390 × 844 sin violaciones (datos, y con «Cambiar contraseña» abierto). `helpers/portal.ts` suma `activarYEntrarConClave`.
 - `.env`: las 11 líneas `USER_*`/`LOGIN_*` coinciden (`cmp`) con las de antes; sin bandera ni copia; `api`, `web` y `worker` sanos.
+
+## Cierre de la Wave 5a (F1 a F4, 2026-12-07)
+
+- **P-GATES** (worktree limpio `.claude/worktrees/gates` en `d4a338b`; S10-D101): `npm ci`; web lint, `tsc --noEmit`, Vitest con cobertura (294 archivos, 5.270 pruebas, cobertura de líneas 97,46 %) y build en verde. El api, `infra/` y `scripts/` son idénticos a `4491adb` (`git diff --quiet`), que pasó P-GATES completo en la Wave 3e; los scripts de X1 y X2 cerraron en la Wave 3f.
+- **Cobertura:** 97,46 % contra 97,7 % de la Wave 3e. Lo nuevo sin cubrir se concentra en `features/portal/portalErrors.ts` (28 de 140 sentencias) y `components/BenchmarksPanel.tsx` (8 de 31). Las pruebas se suman antes de F5.
+- **Preview en 8180** (guion `scratchpad/w5a-preview.cjs`; un socio ficticio nuevo «Vista Previa» por corrida, creado con el admin de desarrollo; 390 × 844). Inicio, Pagos, WODs, Progreso y Mis datos, en claro y oscuro: ninguna desborda en horizontal, 0 errores de consola, y la barra inferior no tapa el final de ninguna pantalla. El oscuro se probó emulando un teléfono oscuro, porque el portal sigue al teléfono y no lee `apex.theme`.
+- **Hallazgos de la preview, corregidos:**
+  - `a4ef022`: el documento salía «CC CC •••• 1021». El api ya entrega el tipo dentro del valor enmascarado; el fixture del front usaba otro formato. El fixture pasa al formato real. Rojo medido: 1 falla. Sello `web/portal` verde.
+  - `cb7c158`: en un teléfono oscuro el chip seleccionado quedaba negro sobre el fondo oscuro y el principal perdía contraste al pasar el puntero. `Chips` y `Button` solo miraban `data-theme="dark"` y el portal lo quita. Suman la regla `prefers-color-scheme` de `tokens.css`. Rojo medido: 2 fallas. Gate `web/shared` verde. Suite completa: 5.272 pruebas.
+- **P-REBUILD 3:** `apex-web:local` desde el worktree en `cb7c158`; web recreado, `healthy`.
+- **Limpieza:** `drop_caches`; sin procesos de prueba ni candados; en Docker solo `apex-*` más los ajenos de siempre.

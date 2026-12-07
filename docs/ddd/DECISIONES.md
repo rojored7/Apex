@@ -4097,3 +4097,10 @@ Dos correcciones tardías no quedaron en el cuaderno y se anotan aquí:
 - se actualizaron `routeAccess.test.ts`, `routes.test.ts` y `features.test.ts` por la ruta `/mi/datos`.
 
 Brechas de diseño sin cambio del api: «Cambiar foto» y «Unidad para cargas» (fila 18.6 de `docs/BRECHAS.md`). El manifiesto web ya existía (`public/manifest.webmanifest`, alcance `/mi`) y no se tocó.
+
+**S10-D101 · P-GATES de las waves solo de front cuando el api no cambió (2026-12-07).** En el cierre de la Wave 5a, el api, `infra/` y `scripts/` eran idénticos byte a byte (`git diff --quiet 4491adb HEAD -- api infra`) al SHA que pasó P-GATES completo en la Wave 3e. Los scripts de X1 y X2 cerraron en la Wave 3f.
+- Default defendible: P-GATES corre completa la parte web de `run-gates.sh` en el worktree limpio y omite repetir el api, que no aporta información nueva.
+- La corrida completa del api vuelve en V1 («P-GATES sobre el último commit»).
+- Aplica igual al cierre de la Wave 5b si sigue sin cambios fuera de `web/` y `docs/`.
+
+La preview encontró dos defectos de front, corregidos con TDD en `a4ef022` (documento con el tipo repetido) y `cb7c158` (oscuro del teléfono en `Chips` y `Button`). La cobertura de líneas del front quedó en 97,46 % (97,7 % en la Wave 3e). Las pruebas de `portalErrors.ts` y `BenchmarksPanel.tsx` se suman antes de F5, para no llegar a V1 bajo la línea base.

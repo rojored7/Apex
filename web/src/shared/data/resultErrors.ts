@@ -48,3 +48,37 @@ export function voidMessage(error: unknown): string {
   if (error.status === HTTP_TOO_MANY) return VOID_MESSAGES.tooMany(waitText(error.retryAfterS));
   return VOID_MESSAGES.failed;
 }
+
+// S10-F6 · US-190: validar, descartar y corregir un envío del portal.
+export const PENDING_MESSAGES = {
+  forbidden: "No puedes validar ni descartar tu propio resultado. Pídele a otra persona del equipo que lo haga.",
+  notFound: "Este resultado ya no existe. Actualizamos la lista.",
+  notPending: "Este resultado ya no está por validar. Actualizamos la lista.",
+  notRejectable: "Este envío ya no se puede descartar. Cierra este aviso y actualiza la lista.",
+  reason: "Elige un motivo de la lista.",
+  superseded: "El resultado cambió mientras lo editabas. Cierra este formulario: actualizamos la lista.",
+  invalid: "Revisa la marca: el servidor no la aceptó. Corrígela y vuelve a guardar.",
+  tooMany: (wait: string): string => `Hiciste muchos cambios seguidos. Espera ${wait} e intenta de nuevo.`,
+  failed: "No pudimos completar la acción. Intenta de nuevo en un momento.",
+} as const;
+
+function pendingMessage(error: unknown, conflict: string): string {
+  if (!isApiError(error)) return PENDING_MESSAGES.failed;
+  const connection = connectionMessage(error);
+  if (connection !== null) return connection;
+  if (error.status === HTTP_FORBIDDEN) return PENDING_MESSAGES.forbidden;
+  if (error.status === HTTP_NOT_FOUND) return PENDING_MESSAGES.notFound;
+  if (error.status === HTTP_CONFLICT) return conflict;
+  if (error.status === HTTP_UNPROCESSABLE) return PENDING_MESSAGES.reason;
+  if (error.status === HTTP_TOO_MANY) return PENDING_MESSAGES.tooMany(waitText(error.retryAfterS));
+  return PENDING_MESSAGES.failed;
+}
+
+export const validateMessage = (error: unknown): string => pendingMessage(error, PENDING_MESSAGES.notPending);
+export const rejectMessage = (error: unknown): string => pendingMessage(error, PENDING_MESSAGES.notRejectable);
+
+/** PUT /results al corregir un envío: 409 es que el pendiente cambió; 422 es la marca. */
+export function correctMessage(error: unknown): string {
+  if (isApiError(error) && error.status === HTTP_UNPROCESSABLE) return PENDING_MESSAGES.invalid;
+  return pendingMessage(error, PENDING_MESSAGES.superseded);
+}

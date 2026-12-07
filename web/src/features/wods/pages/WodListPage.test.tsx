@@ -126,6 +126,12 @@ describe("WodListPage · lista y estados", () => {
     expect(screen.getAllByText("Benchmark").length).toBeGreaterThan(0);
   });
 
+  it("un WOD con resultados por validar lo dice con un chip de texto «n por validar»; sin pendientes no lo dibuja (S10-F6)", async () => {
+    renderPage({ "GET /wods": wodsPage([WODS.fran, wodRow("f2f2f2f2-0000-4000-8000-000000000009", { date: "2026-10-23", title: "Cindy", pending_count: 2 })]) });
+    expect(await screen.findByText("2 por validar")).toBeInTheDocument();
+    expect(screen.getAllByText(/por validar/)).toHaveLength(1);
+  });
+
   it("el socio no ve la pantalla", () => {
     signOutForTests();
     signInAs("member");

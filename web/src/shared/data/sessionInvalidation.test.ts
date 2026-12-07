@@ -35,6 +35,7 @@ const WOD = {
   benchmark_name: null,
   is_benchmark: false,
   result_count: 0,
+  pending_count: 0,
   movements: [],
   created_at: "2026-10-21T10:00:00Z",
   updated_at: "2026-10-21T10:00:00Z",

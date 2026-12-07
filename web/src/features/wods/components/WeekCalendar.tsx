@@ -19,6 +19,9 @@ export interface WeekCalendarProps {
 
 export const resultsText = (count: number): string => (count === 1 ? "1 resultado" : `${formatCount(count)} resultados`);
 
+/** El chip de los envíos del portal sin validar: dice el número con texto, no solo con color. */
+export const pendingText = (count: number): string => `${formatCount(count)} por validar`;
+
 export function WeekCalendar({ dates, wods, today }: WeekCalendarProps) {
   return (
     <ol className={styles.week} aria-label="Semana">
@@ -40,6 +43,7 @@ export function WeekCalendar({ dates, wods, today }: WeekCalendarProps) {
                 </span>
                 <span className={styles.movements}>{wod.movement_names.join(" · ")}</span>
                 {wod.result_count > 0 ? <span className={styles.results}>{resultsText(wod.result_count)}</span> : null}
+                {wod.pending_count > 0 ? <span className={styles.pending}>{pendingText(wod.pending_count)}</span> : null}
               </Link>
             ) : (
               <Link to={`/wods/nuevo?date=${date}`} className={styles.create}>

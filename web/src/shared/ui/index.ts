@@ -28,6 +28,8 @@ export { Chips } from "./Chips";
 export type { ChipOption, ChipsProps } from "./Chips";
 export { MaskedValue } from "./MaskedValue";
 export type { MaskedValueProps } from "./MaskedValue";
+export { LinkField } from "./LinkField";
+export type { LinkFieldProps } from "./LinkField";
 export { HistoryAside } from "./HistoryAside";
 export type { HistoryAsideProps } from "./HistoryAside";
 export { TopBar } from "./TopBar";

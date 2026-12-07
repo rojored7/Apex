@@ -14,6 +14,8 @@ const ADMIN_ONLY = [
   "memberships.cancel",
   "payments.void",
   "results.void",
+  // S10-F6 (US-185): abrir la cuenta de portal de un socio desde su ficha.
+  "members.portalAccess",
   "payments.export",
   "audit.view",
   "users.manage",

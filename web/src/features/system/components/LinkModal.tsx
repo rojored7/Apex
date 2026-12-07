@@ -17,7 +17,7 @@ import { Modal } from "../../../shared/ui/Modal";
 import { useResendLink, type IssuedLink } from "../api";
 import type { LinkPurpose } from "../schemas";
 import { userActionMessage } from "../userActions";
-import { LinkField } from "./LinkField";
+import { LinkField } from "../../../shared/ui/LinkField";
 import styles from "./LinkModal.module.css";
 
 export interface LinkTarget {

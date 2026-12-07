@@ -23,7 +23,7 @@ import { Button } from "../../../shared/ui/Button";
 import { Field } from "../../../shared/ui/Field";
 import { SidePanel } from "../../../shared/ui/SidePanel";
 import { useCreateUser, type CreatedUser } from "../api";
-import { LinkField } from "./LinkField";
+import { LinkField } from "../../../shared/ui/LinkField";
 import { userHref } from "../userLinks";
 import { createUserSchema, type CreateUserForm } from "../schemas";
 import styles from "./NewUserPanel.module.css";

@@ -10,7 +10,7 @@ import { SessionRoleProvider } from "../../../core/auth";
 import { apiError } from "../../../test/classes";
 import { mockApi, testQueryClient, type MockHandler } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
-import { auditPage, boardPage, resultsPage, sessionsOfWod, wodFull, WODS } from "../../../test/wods";
+import { auditPage, boardPage, resultRow, resultsPage, sessionsOfWod, wodFull, WODS } from "../../../test/wods";
 import WodDetailPage from "./WodDetailPage";
 
 const WOD_ID = WODS.fran.id;
@@ -164,5 +164,31 @@ describe("WodDetailPage", () => {
     const { container } = renderPage();
     await screen.findByText("Valentina R.");
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// S10-F6 · US-190: la pestaña «Por validar (n)» del WOD (WOD_Detalle.html).
+describe("WodDetailPage · Por validar (S10-F6)", () => {
+  const PENDING_ROWS = [resultRow("c1c1c1c1-0000-4000-8000-000000000011", "Ana", { status: "pending", source: "portal", seconds: 702 })];
+
+  it("la pestaña dice cuántos hay (pending_count) con texto y abre la bandeja con su lista", async () => {
+    const { user, mock } = renderPage({
+      [`GET /wods/${WOD_ID}`]: { status: 200, body: wodFull(WODS.fran, { result_count: 4, pending_count: 1 }) },
+      [`GET /wods/${WOD_ID}/results`]: (call) => (new URL(call.url, "http://apex.test").searchParams.get("status") === "pending" ? resultsPage(PENDING_ROWS) : resultsPage()),
+    });
+    await screen.findByText("Valentina R.");
+    await user.click(screen.getByRole("tab", { name: "Por validar (1)" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Por validar (1)" })).toBeInTheDocument();
+    expect(within(await screen.findByRole("list", { name: "Resultados por validar" })).getByRole("button", { name: "Validar" })).toBeInTheDocument();
+    expect(mock.callsTo(`GET /wods/${WOD_ID}/results`).some((call) => new URL(call.url, "http://apex.test").searchParams.get("status") === "pending")).toBe(true);
+  });
+
+  it("sin pendientes la pestaña dice (0) y la bandeja «Nada por validar»", async () => {
+    const { user } = renderPage({ [`GET /wods/${WOD_ID}/results`]: resultsPage([]) });
+    await screen.findByText("Valentina R.");
+    await user.click(screen.getByRole("tab", { name: "Por validar (0)" }));
+
+    expect(await screen.findByText("Nada por validar")).toBeInTheDocument();
   });
 });

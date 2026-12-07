@@ -37,6 +37,8 @@ export const wodRowSchema = z.object({
   movement_count: z.number().int().nonnegative(),
   movement_names: z.array(z.string()),
   result_count: z.number().int().nonnegative(),
+  // S10-F6: los envíos del portal sin validar; la lista los marca con un chip.
+  pending_count: z.number().int().nonnegative(),
 });
 
 export const wodMovementSchema = z.object({
@@ -62,6 +64,7 @@ export const wodSchema = z.object({
   benchmark_name: z.string().nullable(),
   is_benchmark: z.boolean(),
   result_count: z.number().int().nonnegative(),
+  pending_count: z.number().int().nonnegative(),
   movements: z.array(wodMovementSchema),
   created_at: z.string(),
   updated_at: z.string(),

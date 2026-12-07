@@ -3,6 +3,8 @@
 // - useWodResults: GET /wods/{id}/results?include_superseded (todos los resultados, con quién y cuándo).
 // - useWodSessions: GET /class-sessions?wod_id (las sesiones que usan el WOD).
 // - useVoidResult: POST /results/{id}/void (solo admin, S8-D46 b); el motivo no queda en la caché de mutaciones.
+// - S10-F6 (US-190): usePendingResults (GET /wods/{id}/results?status=pending), useValidateResult, useRejectResult (motivo de una lista
+//   cerrada) y useCorrectResult (PUT /results con supersedes_id: un resultado validado que reemplaza al pendiente).
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../../core/api/client";
@@ -10,6 +12,9 @@ import { pageSchema, type Page } from "../../core/api/page";
 import { listParams } from "../../core/api/query";
 import { parseResponse } from "../../core/api/response";
 import { useSensitiveMutation } from "../../core/api/useSensitiveMutation";
+import type { ScoreValues } from "../results/score";
+import { isApiError } from "../../core/api/errors";
+import { HTTP_CONFLICT, HTTP_NOT_FOUND } from "../../core/api/status";
 import { invalidateAthleteViews } from "./athletes";
 
 export const RESULT_LEVELS = ["rx", "rx_plus", "scaled"] as const;
@@ -155,6 +160,123 @@ export function useVoidResult(): UseMutationResult<null, Error, VoidResultVariab
     },
     onSuccess: () => {
       invalidateResultViews(queryClient);
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------------------
+// S10-F6 · US-190: la bandeja «Por validar».
+// ---------------------------------------------------------------------------------------
+export const PENDING_PAGE_SIZE = 50;
+
+/** Un 409 o un 404 es que el envío ya cambió (otra persona lo validó, lo descartó o lo reemplazó): la lista se relee. */
+function refreshIfStale(queryClient: QueryClient, error: unknown): void {
+  if (isApiError(error) && (error.status === HTTP_CONFLICT || error.status === HTTP_NOT_FOUND)) invalidateResultViews(queryClient);
+}
+
+export interface PendingResultsParams {
+  limit: number;
+  offset: number;
+}
+
+/** Los envíos del portal sin validar de un WOD (solo los vigentes pendientes; la lista pagina en el servidor). */
+export function usePendingResults(wodId: string, params: PendingResultsParams): UseQueryResult<Page<WodResultRowView>> {
+  return useQuery({
+    queryKey: [...WOD_RESULTS_QUERY_KEY, wodId, "pending", params],
+    queryFn: async ({ signal }) => parseResponse(pageSchema(wodResultRowSchema), await api.get<unknown>(`${wodPath(wodId)}/results`, { query: listParams({ ...params, status: "pending" }), signal })),
+    placeholderData: keepPreviousData,
+    enabled: wodId !== "",
+  });
+}
+
+/** POST /results/{id}/validate: el resultado entra al leaderboard; las vistas se releen. */
+export function useValidateResult(): UseMutationResult<null, Error, string> {
+  const queryClient = useQueryClient();
+  return useSensitiveMutation<null, Error, string>({
+    mutationFn: async (id) => {
+      parseResponse(voidedSchema, await api.post<unknown>(`/results/${encodeURIComponent(id)}/validate`));
+      return null;
+    },
+    onSuccess: () => {
+      invalidateResultViews(queryClient);
+    },
+    onError: (error) => {
+      refreshIfStale(queryClient, error);
+    },
+  });
+}
+
+/** Los motivos de descarte son una lista cerrada, sin texto libre (S10-D34); el socio ve el texto que le toca. */
+export const REJECT_REASONS = [
+  { value: "marca_incorrecta", label: "Marca incorrecta" },
+  { value: "no_asistio", label: "No asistió a la clase" },
+  { value: "duplicado", label: "Duplicado" },
+  { value: "otro", label: "Otro" },
+] as const;
+export type RejectReason = (typeof REJECT_REASONS)[number]["value"];
+
+export interface RejectResultVariables {
+  id: string;
+  reason: RejectReason;
+}
+
+/** POST /results/{id}/reject {reason}. */
+export function useRejectResult(): UseMutationResult<null, Error, RejectResultVariables> {
+  const queryClient = useQueryClient();
+  return useSensitiveMutation<null, Error, RejectResultVariables>({
+    mutationFn: async ({ id, reason }) => {
+      parseResponse(voidedSchema, await api.post<unknown>(`/results/${encodeURIComponent(id)}/reject`, { body: { reason } }));
+      return null;
+    },
+    onSuccess: () => {
+      invalidateResultViews(queryClient);
+    },
+    onError: (error) => {
+      refreshIfStale(queryClient, error);
+    },
+  });
+}
+
+export interface CorrectResultVariables {
+  wodId: string;
+  memberId: string;
+  /** La clase del envío, si la trae (un envío del portal no tiene). */
+  sessionId: string | null;
+  score: ScoreValues;
+  /** El envío pendiente que se reemplaza. */
+  supersedesId: string;
+}
+
+/** PUT /results con supersedes_id: la corrección queda validada y el pendiente deja de ser vigente. */
+export function useCorrectResult(): UseMutationResult<null, Error, CorrectResultVariables> {
+  const queryClient = useQueryClient();
+  return useSensitiveMutation<null, Error, CorrectResultVariables>({
+    mutationFn: async ({ wodId, memberId, sessionId, score, supersedesId }) => {
+      parseResponse(
+        voidedSchema,
+        await api.put<unknown>("/results", {
+          body: {
+            wod_id: wodId,
+            member_id: memberId,
+            ...(sessionId === null ? {} : { session_id: sessionId }),
+            level: score.level,
+            capped: score.capped,
+            scaled_movement_ids: score.scaled_movement_ids,
+            ...(score.seconds === null ? {} : { seconds: score.seconds }),
+            ...(score.rounds === null ? {} : { rounds: score.rounds }),
+            ...(score.reps === null ? {} : { reps: score.reps }),
+            ...(score.load_g === null ? {} : { load_g: score.load_g }),
+            supersedes_id: supersedesId,
+          },
+        }),
+      );
+      return null;
+    },
+    onSuccess: () => {
+      invalidateResultViews(queryClient);
+    },
+    onError: (error) => {
+      refreshIfStale(queryClient, error);
     },
   });
 }

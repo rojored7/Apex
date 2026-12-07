@@ -146,6 +146,8 @@ export function renderMemberDetail(entry = `/socios/${MEMBER_ID}`, { handlers = 
     // S6-F3: la pestaña Adjuntos; por defecto, vacía.
     [`GET ${DETAIL_PATH}/attachments`]: emptyPage,
     "GET /payments/methods": ok({ items: [] }),
+    // S10-F6: «Acceso al portal» de la pestaña Datos (solo admin); por defecto, sin acceso.
+    [`GET ${DETAIL_PATH}/portal-account`]: ok({ status: "none", user_id: null }),
     ...handlers,
   });
   const router = createMemoryRouter(

@@ -1,10 +1,11 @@
 // S2-F4a/F4b: un enlace de un solo uso (activación o recuperación) en un campo de solo
-// lectura con "Copiar". Lo usan el alta (NewUserPanel) y el reenvío (LinkModal). El enlace
-// se muestra y se copia, nunca se abre ni se interpreta; al enfocar el campo se selecciona
+// lectura con "Copiar". Lo usan el alta (NewUserPanel), el reenvío (LinkModal), la TV y, desde S10-F6, «Acceso al portal» de la ficha (members)
+// (por eso vive en shared/ui).
+// El enlace se muestra y se copia, nunca se abre ni se interpreta; al enfocar el campo se selecciona
 // para copiarlo a mano si el portapapeles no está disponible.
 import { useState } from "react";
-import { Button } from "../../../shared/ui/Button";
-import { Field } from "../../../shared/ui/Field";
+import { Button } from "./Button";
+import { Field } from "./Field";
 import styles from "./LinkField.module.css";
 
 export interface LinkFieldProps {

@@ -88,6 +88,7 @@ export interface WodRowFixture {
   movement_count: number;
   movement_names: string[];
   result_count: number;
+  pending_count: number;
 }
 
 export function wodRow(id: string, overrides: Partial<WodRowFixture> = {}): WodRowFixture {
@@ -103,6 +104,7 @@ export function wodRow(id: string, overrides: Partial<WodRowFixture> = {}): WodR
     movement_count: 2,
     movement_names: ["Thruster", "Pull-up"],
     result_count: 0,
+    pending_count: 0,
     ...overrides,
   };
 }
@@ -156,6 +158,7 @@ export function wodFull(row: WodRowFixture = WODS.fran, overrides: Record<string
     benchmark_name: row.benchmark_name,
     is_benchmark: row.is_benchmark,
     result_count: row.result_count,
+    pending_count: row.pending_count,
     movements,
     created_at: "2026-10-01T15:00:00Z",
     updated_at: "2026-10-01T15:00:00Z",

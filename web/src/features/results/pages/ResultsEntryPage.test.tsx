@@ -214,3 +214,73 @@ describe("ResultsEntryPage · alguien que no hizo check-in", () => {
     expect(mock.callsTo("POST /attendance")[0]?.body).toEqual({ session_id: SESSION_ID, member_id: MEMBER_ROWS.camila.id });
   });
 });
+
+// S10-F6 · US-190: un envío del portal («Por validar») en la tablet de resultados.
+describe("ResultsEntryPage · por validar (S10-F6)", () => {
+  const PENDING = resultOut(mid(5), { status: "pending", source: "portal", session_id: null, seconds: 702, validated_by: null, validated_at: null });
+  const withPending = () => attendanceResults([...ATTENDEE_ROWS, attendeeRow(5, "Ana", "Botero", PENDING)]);
+  const KIOSK_PATH = `/clases/${SESSION_ID}/resultados`;
+
+  it("la lista marca «Por validar» con texto junto a la marca enviada", async () => {
+    renderPage({ [ATTENDANCE]: withPending() });
+    await screen.findByRole("heading", { level: 2, name: "Laura Gómez" });
+
+    expect(attendeeButton("Ana Botero")).toHaveTextContent("Por validar");
+    expect(attendeeButton("Ana Botero")).toHaveTextContent("11:42 RX");
+    expect(attendeeButton("Diego Mora")).not.toHaveTextContent("Por validar");
+  });
+
+  it("guardar sobre un envío pendiente es un reemplazo: lo dice, y manda supersedes_id con la clase de la tablet", async () => {
+    const { user, mock } = renderPage({ [ATTENDANCE]: withPending(), "PUT /results": (call) => ({ status: 201, body: resultOut((call.body as { member_id: string }).member_id) }) });
+    await screen.findByRole("heading", { level: 2, name: "Laura Gómez" });
+    await user.click(attendeeButton("Ana Botero"));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Ana Botero" })).toBeInTheDocument();
+    expect(screen.getByText(/Este resultado lo envió el socio y está por validar/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Guardar y siguiente/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Reemplazar y siguiente/ }));
+
+    await waitFor(() => {
+      expect(mock.callsTo("PUT /results")).toHaveLength(1);
+    });
+    expect(puts(mock)[0]).toMatchObject({ member_id: mid(5), supersedes_id: PENDING.id, session_id: SESSION_ID, seconds: 702 });
+  });
+
+  it("muestra la bandeja «Por validar (1)» con Validar, Corregir y Descartar de 56 px", async () => {
+    const { user, mock } = renderPage({ [ATTENDANCE]: withPending(), [`POST /results/${PENDING.id}/validate`]: { status: 200, body: { id: PENDING.id } } });
+
+    const inbox = await screen.findByRole("region", { name: "Por validar" });
+    expect(within(inbox).getByRole("heading", { level: 2, name: "Por validar (1)" })).toBeInTheDocument();
+    const row = within(inbox).getByRole("listitem", { name: /Ana Botero/ });
+    for (const name of ["Validar", "Corregir", "Descartar"]) expect(within(row).getByRole("button", { name })).toHaveClass("lg");
+    await user.click(within(row).getByRole("button", { name: "Validar" }));
+
+    await waitFor(() => {
+      expect(mock.callsTo(`POST /results/${PENDING.id}/validate`)).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(mock.callsTo(ATTENDANCE).length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("sin envíos por validar no dibuja la bandeja", async () => {
+    renderPage();
+    await screen.findByRole("heading", { level: 2, name: "Laura Gómez" });
+
+    expect(screen.queryByRole("region", { name: "Por validar" })).not.toBeInTheDocument();
+  });
+
+  it("en el quiosco la bandeja solo ofrece «Reemplazar», que elige al atleta", async () => {
+    cleanup();
+    signOutForTests();
+    signInAs("coach", { kioskPath: KIOSK_PATH });
+    const { user } = renderPage({ [ATTENDANCE]: withPending() });
+
+    const inbox = await screen.findByRole("region", { name: "Por validar" });
+    for (const name of ["Validar", "Corregir", "Descartar"]) expect(within(inbox).queryByRole("button", { name })).not.toBeInTheDocument();
+    await user.click(within(inbox).getByRole("button", { name: "Reemplazar" }));
+
+    expect(attendeeButton("Ana Botero")).toHaveAttribute("aria-current", "true");
+    expect(await screen.findByRole("heading", { level: 2, name: "Ana Botero" })).toBeInTheDocument();
+  });
+});

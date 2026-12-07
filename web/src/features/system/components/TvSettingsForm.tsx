@@ -13,7 +13,7 @@ import { Field } from "../../../shared/ui/Field";
 import { useRegenerateTvToken, useRevokeTvToken, useSettingsSection, type IssuedTvLink, type SettingsSection, type SettingsSectionApi, type TvView } from "../api";
 import { tvSettingsSchema, TV_REFRESH_MAX, TV_REFRESH_MIN, type TvSettingsForm as TvForm } from "../schemas";
 import { regenerateTokenError, revokeTokenError } from "../tvErrors";
-import { LinkField } from "./LinkField";
+import { LinkField } from "../../../shared/ui/LinkField";
 import { SectionLoadState, SettingsFormFrame, type SettingsFormProps } from "./SettingsFormFrame";
 import styles from "./SettingsForm.module.css";
 import tvStyles from "./TvSettingsForm.module.css";

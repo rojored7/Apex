@@ -31,6 +31,8 @@ const TABLE = {
   "payments.void": ADMIN,
   // S8-F3 (S8-D46 b): anular un resultado puesto en el socio o la clase equivocados.
   "results.void": ADMIN,
+  // S10-F6 (US-185): abrir la cuenta de portal de un socio desde su ficha y reenviarle la invitación.
+  "members.portalAccess": ADMIN,
   "payments.export": ADMIN,
   "audit.view": ADMIN,
   "users.manage": ADMIN,

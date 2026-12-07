@@ -7,6 +7,7 @@
 // - "Contacto de emergencia": el api lo enmascara entero ("Registrado"); "Mostrar" lo trae como
 //   "Nombre · Parentesco · Teléfono".
 // - "Autorización de datos": la fecha y la versión registradas, o "Sin registrar".
+// S10-F6 (US-185): «Acceso al portal» (solo admin, socio vivo): estado de la cuenta, crear y reenviar la invitación.
 // DESIGN-GAP:
 // - Socio_Ficha.html muestra el nombre y el parentesco del contacto en claro y solo enmascara su
 //   teléfono; el api cifra y enmascara el contacto completo (v0.1, CLAUDE.md "Campos cifrados").
@@ -19,6 +20,7 @@
 // caja con "Reintentar"; la ficha sigue en pantalla. DESIGN-GAP: el diseño muestra "antes → después"
 // enmascarado en "Cambió teléfono"; el api no manda valores (S4A-D20), solo la frase.
 import { Link } from "react-router";
+import { Can } from "../../../core/auth/Can";
 import { formatDate } from "../../../core/i18n/format";
 import { HistoryAside } from "../../../shared/ui/HistoryAside";
 import { useMemberHistoryPreview } from "../api";
@@ -29,6 +31,7 @@ import { useMemberOutlet } from "../memberOutlet";
 import { SEX_LABELS, type MemberDetailView, type RevealField } from "../schemas";
 import styles from "./MemberDataTab.module.css";
 import { MemberSensitiveField } from "./MemberSensitiveField";
+import { PortalAccess } from "./PortalAccess";
 
 const CONTACT_FIELDS: readonly { field: Exclude<RevealField, "emergency_contact">; label: string }[] = [
   { field: "document", label: "Documento" },
@@ -126,6 +129,11 @@ export default function MemberDataTab() {
             <PlainItem label="Ley 1581" value={consentText(member)} />
           </div>
         </section>
+        {member.deleted_at === null ? (
+          <Can action="members.portalAccess">
+            <PortalAccess key={member.id} memberId={member.id} className={styles.box} />
+          </Can>
+        ) : null}
       </div>
       <RecentHistory memberId={member.id} />
     </div>

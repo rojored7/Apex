@@ -262,3 +262,38 @@ describe("ConfirmModal · ayuda y tope del motivo (S3-F4, M-7, D17)", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 });
+
+describe("ConfirmModal · motivo de una lista cerrada (S10-F6, S10-D34)", () => {
+  const OPTIONS = [
+    { value: "marca_incorrecta", label: "Marca incorrecta" },
+    { value: "no_asistio", label: "No asistió a la clase" },
+    { value: "duplicado", label: "Duplicado" },
+    { value: "otro", label: "Otro" },
+  ] as const;
+
+  it("con reasonOptions el motivo es un selector con esas opciones y sin texto libre", async () => {
+    await open({ ...voidPayment, minReasonLength: 1, reasonOptions: OPTIONS });
+
+    const select = screen.getByRole("combobox", { name: /Motivo/ });
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(Array.from((select as HTMLSelectElement).options).map((option) => option.textContent)).toEqual(["Elige un motivo", "Marca incorrecta", "No asistió a la clase", "Duplicado", "Otro"]);
+  });
+
+  it("no deja confirmar sin elegir y entrega el valor elegido (no la etiqueta)", async () => {
+    const onConfirm = vi.fn(() => Promise.resolve());
+    const user = await open({ ...voidPayment, minReasonLength: 1, reasonOptions: OPTIONS, onConfirm });
+
+    expect(screen.getByRole("button", { name: "Anular pago" })).toBeDisabled();
+    await user.selectOptions(screen.getByRole("combobox", { name: /Motivo/ }), "no_asistio");
+    await user.click(screen.getByRole("button", { name: "Anular pago" }));
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledWith("no_asistio");
+  });
+
+  it("el foco empieza en el selector", async () => {
+    await open({ ...voidPayment, minReasonLength: 1, reasonOptions: OPTIONS });
+
+    expect(screen.getByRole("combobox", { name: /Motivo/ })).toHaveFocus();
+  });
+});

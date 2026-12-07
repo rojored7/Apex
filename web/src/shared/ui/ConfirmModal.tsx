@@ -11,6 +11,13 @@ import { Button } from "./Button";
 import styles from "./ConfirmModal.module.css";
 import { Field } from "./Field";
 
+export interface ReasonOption {
+  value: string;
+  label: string;
+}
+
+export const REASON_PLACEHOLDER = "Elige un motivo";
+
 export interface ConfirmModalProps {
   open: boolean;
   /** La pregunta: "¿Anular este pago?". */
@@ -31,6 +38,8 @@ export interface ConfirmModalProps {
   maxReasonLength?: number;
   /** S3-F4: ayuda bajo el motivo (M-7: "No escribas teléfonos, documentos ni datos de salud."). */
   reasonHint?: string;
+  /** S10-F6: una lista cerrada de motivos (selector en lugar de texto libre); `onConfirm` recibe el `value` elegido. */
+  reasonOptions?: readonly ReasonOption[];
   /** Texto que hay que teclear exacto para habilitar la acción. */
   confirmText?: string;
   /** S5-F4: deshabilita la acción desde fuera (por ejemplo, la espera de un 503 busy). */
@@ -54,6 +63,7 @@ function ConfirmContent({
   minReasonLength = 3,
   maxReasonLength,
   reasonHint,
+  reasonOptions,
   confirmText,
   confirmDisabled = false,
   onConfirm,
@@ -125,16 +135,33 @@ function ConfirmContent({
             {...(reasonHint ? { hint: reasonHint } : {})}
             {...(shownReasonError ? { error: shownReasonError } : {})}
           >
-            {(control) => (
-              <textarea
-                {...control}
-                rows={3}
-                value={reason}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                }}
-              />
-            )}
+            {(control) =>
+              reasonOptions ? (
+                <select
+                  {...control}
+                  value={reason}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                  }}
+                >
+                  <option value="">{REASON_PLACEHOLDER}</option>
+                  {reasonOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <textarea
+                  {...control}
+                  rows={3}
+                  value={reason}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                  }}
+                />
+              )
+            }
           </Field>
         ) : null}
         {confirmText !== undefined ? (

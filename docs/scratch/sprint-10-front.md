@@ -206,3 +206,10 @@ LOW dejados con motivo:
 - Iconos PWA cuadrados 192 y 512: `apex-mark.png` al 60 % del lado sobre `--black` (#0E0E0E) con Chromium de Playwright (`canvas`), determinista. `sw.js`: ICON = icono 192; BADGE sigue siendo la marca sola.
 - Revisiones: typescript-reviewer (5 MEDIUM corregidos, LOW listados en el informe) y security-reviewer (sin MEDIUM o mayores).
 - Rojo medido y números de la suite: en el informe final de F5.
+
+## S10-F6 panel, acceso al portal y bandeja por validar
+
+- Job 0 (82960b9): Switch con aria-disabled, badge 96x96 del push, ayuda L-6 en notas de medidas.
+- Job 1: `PortalAccess` en la pestaña Datos (solo admin, socio vivo; cuatro estados; el enlace solo si `email_sent: false`, solo en estado local, se suelta con «Listo»). `PendingInbox` y `WodPendingInbox` en `web/src/shared/results/` (no en features/results: una feature no importa de otra). Pestaña «Por validar (n)» en WOD_Detalle; en la tablet la bandeja sale del payload de asistencia (quiosco: solo «Reemplazar»). `ConfirmModal` suma `reasonOptions`. `LinkField` se movió a `shared/ui`. Chip «n por validar» en la lista de WODs. `pending_count` es obligatorio en los esquemas de WOD.
+- Revisiones: typescript-reviewer y security-reviewer; corregidos 2 HIGH, 1 MEDIUM de seguridad (motivo validado en ejecución) y varios MEDIUM; aceptados con razón: `scaled_movement_ids` no viene en la fila (se re-elige al corregir), contador de la tablet cuenta la clase, LOW de uuid/url en esquemas.
+- E2E: `web/tests/e2e/stack/results-validate.spec.ts`, corrido con portal-results y member-detail (3 ok).

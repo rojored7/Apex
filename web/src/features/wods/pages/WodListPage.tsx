@@ -15,7 +15,7 @@ import { MessagePage } from "../../../shared/ui/MessagePage";
 import { PageHeader } from "../../../shared/ui/PageHeader";
 import { Pagination } from "../../../shared/ui/Pagination";
 import { Segmented } from "../../../shared/ui/Segmented";
-import { resultsText, WeekCalendar } from "../components/WeekCalendar";
+import { pendingText, resultsText, WeekCalendar } from "../components/WeekCalendar";
 import { wodsListError } from "../wodFormErrors";
 import { WOD_SCORE_LABELS, type WodRowView } from "../wodSchemas";
 import { useWods, type WodsParams } from "../wodsApi";
@@ -44,7 +44,7 @@ const LIST_COLUMNS: Column<WodRowView>[] = [
   { key: "score_type", header: "Tipo de marca", render: (row) => WOD_SCORE_LABELS[row.score_type] },
   { key: "benchmark", header: "Benchmark", render: (row) => (row.is_benchmark ? "Benchmark" : "—") },
   { key: "movements", header: "Movimientos", render: (row) => row.movement_names.join(" · ") },
-  { key: "results", header: "Resultados", align: "end", render: (row) => resultsText(row.result_count) },
+  { key: "results", header: "Resultados", align: "end", render: (row) => (row.pending_count > 0 ? `${resultsText(row.result_count)} · ${pendingText(row.pending_count)}` : resultsText(row.result_count)) },
 ];
 
 function WeekView() {

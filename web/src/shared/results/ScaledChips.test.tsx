@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
-import { MOV_KB, MOV_PULL, MOV_RUN } from "../../../test/results";
+import { MOV_KB, MOV_PULL, MOV_RUN } from "../../test/results";
 import { ScaledChips } from "./ScaledChips";
 
 const MOVEMENTS = [

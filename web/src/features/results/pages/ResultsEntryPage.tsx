@@ -14,7 +14,7 @@ import { Button } from "../../../shared/ui/Button";
 import { useSaveResult, useSessionAttendance } from "../api";
 import { AddWalkIn } from "../components/AddWalkIn";
 import { AttendeeResults, OTHER_SESSION_LABEL, isElsewhere } from "../components/AttendeeResults";
-import { ScoreForm } from "../components/ScoreForm";
+import { ScoreForm } from "../../../shared/results/ScoreForm";
 import { attendeesLoadError, saveMessage } from "../resultErrors";
 import { attendeeName, type AttendeeResultView, type ScoreValues, type ScoringType } from "../schemas";
 import styles from "./ResultsEntryPage.module.css";
@@ -124,7 +124,8 @@ export default function ResultsEntryPage() {
           <ScoreForm
             key={`${selected.member_id}:${selected.result?.id ?? "nuevo"}`}
             wod={wod}
-            memberName={attendeeName(selected)}
+            heading={attendeeName(selected)}
+            label={`Resultado de ${attendeeName(selected)}`}
             initial={selected.result}
             pending={save.isPending}
             error={saveError}

@@ -3,8 +3,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
-import { MOV_PULL, resultOut, scoringWod } from "../../../test/results";
-import type { ScoreValues } from "../schemas";
+import { MOV_PULL, resultOut, scoringWod } from "../../test/results";
+import type { ScoreValues } from "./score";
 import { ScoreForm } from "./ScoreForm";
 
 type WodType = "time" | "rounds_reps" | "reps" | "load";
@@ -13,7 +13,7 @@ function setup(scoreType: WodType = "time", props: Partial<Parameters<typeof Sco
   const onSubmit = vi.fn<(values: ScoreValues) => void>();
   const onSkip = vi.fn();
   const wod = scoringWod({ score_type: scoreType, time_cap_s: scoreType === "time" ? 1200 : null });
-  render(<ScoreForm wod={wod} memberName="Laura Gómez" initial={null} pending={false} error={null} onSubmit={onSubmit} onSkip={onSkip} {...props} />);
+  render(<ScoreForm wod={wod} heading="Laura Gómez" label="Resultado de Laura Gómez" initial={null} pending={false} error={null} onSubmit={onSubmit} onSkip={onSkip} {...props} />);
   return { onSubmit, onSkip, user: userEvent.setup() };
 }
 

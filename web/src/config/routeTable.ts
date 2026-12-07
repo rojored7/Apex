@@ -196,7 +196,7 @@ export const ROUTE_TABLE: readonly RouteDef[] = Object.freeze([
   // Portal del socio (v1.0). S10-F1 (US-187, US-188): Inicio y Pagos ya tienen página; las otras cuatro llegan con F2 a F5.
   route("/mi", "Inicio", "portal", "me.home.view", "portal", { load: () => import("../features/portal/pages/PortalHome") }),
   route("/mi/pagos", "Mis pagos", "portal", "me.payments.view", "portal", { load: () => import("../features/portal/pages/PortalPayments") }),
-  route("/mi/wods", "Mis WODs", "portal", "me.wods.view", "portal"),
+  route("/mi/wods", "Mis WODs", "portal", "me.wods.view", "portal", { load: () => import("../features/portal/pages/PortalWods") }),
   route("/mi/progreso", "Mi progreso", "portal", "me.progress.view", "portal"),
   route("/mi/datos", "Mis datos", "portal", "me.profile.update", "portal"),
   route("/mi/avisos", "Mis avisos", "portal", "me.notifications.manage", "portal"),

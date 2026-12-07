@@ -1,0 +1,25 @@
+/* S10-F2: etiqueta del estado de un resultado. Solo variables de tokens.css. */
+.state {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font: var(--text-label);
+  white-space: nowrap;
+}
+
+.validated {
+  border-color: var(--blue-deep);
+  color: var(--blue-deep);
+}
+
+.pending {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.rejected {
+  border-color: var(--danger);
+  color: var(--danger);
+}

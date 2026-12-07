@@ -1,0 +1,45 @@
+/* S10-F2: fila de «Mi historial». Solo variables de tokens.css. */
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font: var(--text-body);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--muted);
+  font: var(--text-caption);
+}
+
+.reason {
+  color: var(--ink);
+  font: var(--text-caption);
+}
+
+.side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-end;
+  font: var(--text-body);
+}

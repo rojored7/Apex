@@ -55,10 +55,9 @@ test.describe("alta y activación de un coach contra el stack", () => {
       if (cuerpo.email_sent === true) {
         await expect(panel.getByText(`Enlace enviado por correo a ${COACH_EMAIL}.`)).toBeVisible();
         await expect(panel.getByRole("textbox", { name: "Enlace de activación" })).toHaveCount(0);
-        // return (no test.skip) para que el finally limpie siempre al coach.
-        test.info().annotations.push({ type: "enlace-por-correo", description: "El enlace salió por correo: la activación con enlace se prueba con el correo sin configurar." });
-        return;
       }
+      // S10-D97: test.skip lanza dentro del try, el finally limpia siempre al coach y el reporte dice «skipped», no «passed».
+      test.skip(cuerpo.email_sent === true, "El enlace salió por correo: la activación con enlace se prueba con el correo sin configurar (la CI no tiene SMTP).");
       const linkBox = panel.getByRole("textbox", { name: "Enlace de activación" });
       await expect(linkBox).toBeVisible();
       await expect(panel.getByText("Entrega este enlace por un medio seguro; vence en 72 horas.")).toBeVisible();

@@ -4,34 +4,16 @@
 // - En /mi/pagos ve el pago, descarga el recibo (PDF) y elige el chip «Todos».
 // - Un coach que abre /mi es redirigido a su inicio.
 // - axe en Inicio y Pagos, en 390 × 844.
-// Si el correo del ensayo está configurado, el api envía el enlace y no lo devuelve (email_sent): la spec lo anota y termina.
+// Si el correo del ensayo está configurado, el api envía el enlace y no lo devuelve (email_sent): la spec se omite (test.skip) y la CI la corre completa.
 // Sin E2E_BASE_URL se omite. Idempotente: correo, documento y contraseña únicos por corrida; todo lo creado se borra al terminar.
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
 import { axeViolations } from "../helpers/axe";
-import { borrarUsuario, crearCoach, crearPlan, darDeBajaPlan, darDeBajaSocio, documentoAleatorio, loginComo, sameOriginHeaders, venderMembresia, type CoachCreado, type PlanCreado } from "../helpers/stack";
+import { abrirCuentaDePortal, activarYEntrar, crearSocioConCorreo, type SocioDePortal } from "../helpers/portal";
+import { borrarUsuario, crearCoach, crearPlan, darDeBajaPlan, darDeBajaSocio, loginComo, venderMembresia, type CoachCreado, type PlanCreado } from "../helpers/stack";
 
 const ON_STACK = process.env.E2E_BASE_URL !== undefined;
-const API = "/api/v1";
 const PORTAL_VIEWPORT = { width: 390, height: 844 } as const;
 const PRECIO = 120_000;
-
-interface SocioDePortal {
-  id: string;
-  email: string;
-  nombre: string;
-}
-
-/** POST /members con correo (el portal lo exige) y autorización de datos. El correo nunca se imprime. */
-async function crearSocioConCorreo(page: Page, token: string): Promise<SocioDePortal> {
-  const email = `portal-${crypto.randomUUID()}@apex.test`;
-  const nombre = `Laura${Date.now().toString(36)}`;
-  const created = await page.request.post(`${API}/members`, {
-    headers: { Authorization: `Bearer ${token}`, ...sameOriginHeaders() },
-    data: { first_name: nombre, last_name: "Portal", document_type: "CC", document: documentoAleatorio(), email, data_consent: true },
-  });
-  if (!created.ok()) throw new Error(`POST /members respondió ${String(created.status())}.`);
-  return { id: ((await created.json()) as { id: string }).id, email, nombre };
-}
 
 test.describe("Portal del socio, Inicio y Pagos, contra el stack", () => {
   test.skip(!ON_STACK, "solo contra el stack (E2E_BASE_URL) con B1, B2 y A1; en preview no hay api");
@@ -56,31 +38,15 @@ test.describe("Portal del socio, Inicio y Pagos, contra el stack", () => {
       socio = await crearSocioConCorreo(page, token);
       plan = await crearPlan(page, PRECIO);
       await venderMembresia(page, socio.id, plan.id, { amount_cop: PRECIO, method: "nequi", reference: `E2E-${Date.now().toString(36)}` });
-      const account = await page.request.post(`${API}/members/${socio.id}/portal-account`, { headers: { Authorization: `Bearer ${token}`, ...sameOriginHeaders() } });
-      expect(account.status()).toBe(201);
-      const body = (await account.json()) as { email_sent: boolean; activation_url: string | null };
-      if (body.email_sent || body.activation_url === null) {
-        test.info().annotations.push({ type: "enlace-por-correo", description: "El enlace salió por correo: la activación con enlace se prueba con el correo sin configurar." });
-        return;
-      }
+      const body = await abrirCuentaDePortal(page, token, socio.id);
+      // S10-D97: test.skip lanza dentro del try, el finally limpia y el reporte dice «skipped» (no «passed» sin haber probado nada).
+      test.skip(body.email_sent || body.activation_url === null, "El enlace salió por correo: la activación con enlace se prueba con el correo sin configurar (la CI no tiene SMTP).");
+      const activationUrl = body.activation_url ?? "";
 
       // 1. El socio activa su cuenta en otro contexto, con el enlace, y entra.
       const context = await browser.newContext({ viewport: PORTAL_VIEWPORT });
       contextos.push(context);
-      const member = await context.newPage();
-      const password = `Socio-${crypto.randomUUID()}-e2e!`;
-      await member.goto(new URL(body.activation_url, "http://apex.invalid").pathname);
-      await expect(member.getByRole("heading", { level: 1, name: "Nueva contraseña" })).toBeVisible();
-      await member.getByLabel(/^Contraseña nueva/).fill(password);
-      await member.getByLabel(/^Repite la contraseña nueva/).fill(password);
-      await member.getByRole("button", { name: "Guardar contraseña" }).click();
-      await expect(member.getByRole("heading", { level: 1, name: "Iniciar sesión" })).toBeVisible();
-      await member.getByRole("textbox", { name: "Correo" }).fill(socio.email);
-      await member.getByLabel("Contraseña").fill(password);
-      await member.getByRole("button", { name: "Entrar" }).click();
-
-      // 2. Cae en /mi y ve su plan y la navegación inferior del portal.
-      await expect.poll(() => new URL(member.url()).pathname).toBe("/mi");
+      const member = await activarYEntrar(context, activationUrl, socio.email);
       await expect(member.getByRole("heading", { level: 1, name: `Hola, ${socio.nombre}` })).toBeVisible();
       const card = member.getByRole("region", { name: "Mi plan" });
       await expect(card.getByText(plan.nombre)).toBeVisible();

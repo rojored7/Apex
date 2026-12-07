@@ -1,35 +1,48 @@
-// S8-F4 · US-169 y US-170 (front): el formulario de marca de la tablet (Resultados_Registro.html, panel derecho).
+// S8-F4 · US-169 y US-170 (tablet) y S10-F2 · US-189 (portal): el formulario de marca (Resultados_Registro.html, panel derecho; Portal_WODs.html).
 // - Campos por `score_type`: tiempo mm:ss (con «No terminó» y repeticiones si hay time cap), rondas + reps, reps o carga en kg.
-// - Nivel con Segmented de 56 px; «¿Qué escaló?» (chips del WOD) solo con Escalado. React Hook Form + Zod (scoreFormSchema).
-// - Prellena la marca existente (corregir); «Guardar y siguiente» valida y entrega la marca ya en la forma del contrato.
+// - Nivel con Segmented de 56 px; «¿Qué escaló?» (chips del WOD) solo con Escalado y solo si el WOD trae movimientos con id. React Hook Form + Zod.
+// - Prellena la marca existente (corregir); al enviar valida y entrega la marca ya en la forma del contrato.
+// - La tablet pone el nombre del atleta como título, «Guardar y siguiente ›» y «Omitir»; el portal no pone título, pide «Enviar» y no omite.
 // DESIGN-GAP: «Nota (opcional)» y «anterior en <WOD>» no existen en el contrato (EP-24).
 import { useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "../../../shared/lib/zodResolver";
-import { Button } from "../../../shared/ui/Button";
-import { Field } from "../../../shared/ui/Field";
-import { Segmented } from "../../../shared/ui/Segmented";
-import { LEVEL_FULL, RESULT_LEVELS, scoreFormFrom, scoreFormSchema, toScoreValues, type ResultLevel, type ResultView, type ScoreFormValues, type ScoreValues, type ScoringType, type ScoringWod } from "../schemas";
+import { zodResolver } from "../lib/zodResolver";
+import { Button } from "../ui/Button";
+import { Field } from "../ui/Field";
+import { Segmented } from "../ui/Segmented";
+import { LEVEL_FULL, RESULT_LEVELS, SCORING_TYPES, scoreFormFrom, scoreFormSchema, toScoreValues, type ResultLevel, type ScoreFormValues, type ScoreFormWod, type ScoreSource, type ScoreValues, type ScoringType } from "./score";
 import { ScaledChips } from "./ScaledChips";
 import styles from "./ScoreForm.module.css";
 
 export interface ScoreFormProps {
-  wod: ScoringWod;
-  memberName: string;
+  wod: ScoreFormWod;
+  /** Título del formulario (el atleta en la tablet); sin él no se dibuja encabezado. */
+  heading?: string | undefined;
+  /** Nombre accesible del formulario. */
+  label: string;
   /** La marca ya registrada (corregir); null para un resultado nuevo. */
-  initial: ResultView | null;
+  initial: ScoreSource | null;
   pending: boolean;
   /** Error del servidor al guardar, ya en palabras de la pantalla. */
   error: string | null;
   onSubmit: (values: ScoreValues) => void;
-  onSkip: () => void;
+  /** Sin esto no hay botón «Omitir» (el portal no tiene siguiente). */
+  onSkip?: (() => void) | undefined;
+  submitLabel?: string;
+  /** El texto de «No terminó» según quién habla (el portal lo dice en primera persona). */
+  cappedLabel?: string;
 }
 
 const LEVEL_OPTIONS = RESULT_LEVELS.map((level) => ({ value: level, label: LEVEL_FULL[level] }));
 
-export function ScoreForm({ wod, memberName, initial, pending, error, onSubmit, onSkip }: ScoreFormProps) {
+/** Un WOD sin tipo de marca conocido (`none` u otro) no tiene formulario. */
+export function ScoreForm(props: ScoreFormProps) {
+  return (SCORING_TYPES as readonly string[]).includes(props.wod.score_type) ? <ScoreFormBody {...props} /> : null;
+}
+
+function ScoreFormBody({ wod, heading, label, initial, pending, error, onSubmit, onSkip, submitLabel = "Guardar y siguiente ›", cappedLabel = "No terminó" }: ScoreFormProps) {
   const scoreType = wod.score_type as ScoringType;
-  const resolver = useMemo(() => zodResolver<ScoreFormValues>(scoreFormSchema(scoreType, wod.time_cap_s)), [scoreType, wod.time_cap_s]);
+  const resolver = useMemo(() => zodResolver<ScoreFormValues>(scoreFormSchema(scoreType, wod.time_cap_s, cappedLabel)), [scoreType, wod.time_cap_s, cappedLabel]);
   const form = useForm<ScoreFormValues>({ resolver, defaultValues: scoreFormFrom(initial), mode: "onSubmit" });
   const { register, control, setValue, handleSubmit, formState } = form;
   const level = useWatch({ control, name: "level" });
@@ -44,14 +57,14 @@ export function ScoreForm({ wod, memberName, initial, pending, error, onSubmit, 
     <form
       className={styles.form}
       noValidate
-      aria-label={`Resultado de ${memberName}`}
+      aria-label={label}
       onSubmit={(event) => {
         void handleSubmit((values) => {
           onSubmit(toScoreValues(values, scoreType));
         })(event);
       }}
     >
-      <h2 className={styles.name}>{memberName}</h2>
+      {heading === undefined ? null : <h2 className={styles.name}>{heading}</h2>}
       {error ? (
         <p role="alert" className={styles.error}>
           {error}
@@ -72,7 +85,7 @@ export function ScoreForm({ wod, memberName, initial, pending, error, onSubmit, 
               setValue("capped", !capped, { shouldDirty: true });
             }}
           >
-            No terminó
+            {cappedLabel}
           </Button>
         ) : null}
       </div>
@@ -96,11 +109,13 @@ export function ScoreForm({ wod, memberName, initial, pending, error, onSubmit, 
         />
       ) : null}
       <div className={styles.actions}>
-        <Button type="button" size="lg" variant="secondary" onClick={onSkip} disabled={pending}>
-          Omitir
-        </Button>
+        {onSkip === undefined ? null : (
+          <Button type="button" size="lg" variant="secondary" onClick={onSkip} disabled={pending}>
+            Omitir
+          </Button>
+        )}
         <Button type="submit" size="lg" disabled={pending} loading={pending}>
-          Guardar y siguiente ›
+          {submitLabel}
         </Button>
       </div>
     </form>

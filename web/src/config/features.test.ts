@@ -35,12 +35,12 @@ describe("features", () => {
     expect(isRouteEnabled({ feature: "portal" }, new Set(["members"]))).toBe(false);
   });
 
-  it("S10-F1 (US-187, US-188): /mi y /mi/pagos tienen página; las otras cuatro del portal siguen sin ella hasta F2 a F5", () => {
+  it("S10-F1 y S10-F2 (US-187 a US-189): /mi, /mi/pagos y /mi/wods tienen página; las otras tres del portal siguen sin ella hasta F3 a F5", () => {
     const withPage = ROUTE_TABLE.filter((r) => r.path.startsWith("/mi") && r.load).map((r) => r.path);
 
-    expect(withPage).toEqual(["/mi", "/mi/pagos"]);
-    for (const path of ["/mi", "/mi/pagos"]) expect(ROUTE_TABLE.find((r) => r.path === path)).toMatchObject({ feature: "portal", layout: "portal" });
-    for (const path of ["/mi/wods", "/mi/progreso", "/mi/datos", "/mi/avisos"]) expect(ROUTE_TABLE.find((r) => r.path === path)?.load).toBeUndefined();
+    expect(withPage).toEqual(["/mi", "/mi/pagos", "/mi/wods"]);
+    for (const path of ["/mi", "/mi/pagos", "/mi/wods"]) expect(ROUTE_TABLE.find((r) => r.path === path)).toMatchObject({ feature: "portal", layout: "portal" });
+    for (const path of ["/mi/progreso", "/mi/datos", "/mi/avisos"]) expect(ROUTE_TABLE.find((r) => r.path === path)?.load).toBeUndefined();
   });
 
   it("S9-F1: la pestaña Atleta es hija de la ficha con página (load), feature athletes y athletes.view", () => {

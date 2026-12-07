@@ -69,7 +69,7 @@ describe("tabla de rutas (routeTable.ts)", () => {
     }
   });
 
-  it("tienen página el acceso (S2-F3, S2-F4a), Inicio, Socios (S2-F6), la ficha con sus pestañas Datos (S3-F1), Membresías y Pagos (S3-F7), Historial (S4A-F2) y la edición (S3-F1), Planes (S2-F7), Membresías (S3-F5), Vender (S3-F3), Pagos (S3-F6), Por avisar hoy (S5-F1), Reglas e Historial (S5-F2), Usuarios (S2-F4a), Auditoría (S4A-F1), Llaves (S6-F2), Clases (S7-F3), Horario (S7-F2), Asistencia (S7-F5), Check-in (S7-F4), Pantalla de TV (S8-F6), Atleta (S9-F1), Movimientos (S8-F1), WODs, Nuevo WOD y Editar WOD (S8-F2) y Configuración (S2-F5)", () => {
+  it("tienen página el acceso (S2-F3, S2-F4a), Inicio, Socios (S2-F6), la ficha con sus pestañas Datos (S3-F1), Membresías y Pagos (S3-F7), Historial (S4A-F2) y la edición (S3-F1), Planes (S2-F7), Membresías (S3-F5), Vender (S3-F3), Pagos (S3-F6), Por avisar hoy (S5-F1), Reglas e Historial (S5-F2), Usuarios (S2-F4a), Auditoría (S4A-F1), Llaves (S6-F2), Clases (S7-F3), Horario (S7-F2), Asistencia (S7-F5), Check-in (S7-F4), Pantalla de TV (S8-F6), Atleta (S9-F1), Portal (S10-F1 y S10-F2), Movimientos (S8-F1), WODs, Nuevo WOD y Editar WOD (S8-F2) y Configuración (S2-F5)", () => {
     expect(ROUTE_TABLE.filter((r) => r.load).map(fullPathOf)).toEqual([
       "/login",
       "/recuperar",
@@ -112,9 +112,10 @@ describe("tabla de rutas (routeTable.ts)", () => {
       "/sistema/auditoria",
       "/sistema/llaves",
       "/sistema/configuracion",
-      // S10-F1 (US-187, US-188): Inicio y Pagos del portal del socio.
+      // S10-F1 y S10-F2 (US-187 a US-189): Inicio, Pagos y WODs del portal del socio.
       "/mi",
       "/mi/pagos",
+      "/mi/wods",
     ]);
     for (const route of ROUTE_TABLE.filter((r) => r.load)) expect(ENABLED_FEATURES.has(route.feature as never)).toBe(true);
   });

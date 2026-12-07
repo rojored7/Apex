@@ -15,10 +15,16 @@ export type PortalSummaryFixture = components["schemas"]["MeSummaryOut"];
 export type PortalPlanFixture = components["schemas"]["MePlanOut"];
 export type PortalWodFixture = components["schemas"]["MeWodOut"];
 export type PortalPaymentFixture = components["schemas"]["MePaymentOut"];
+export type PortalResultFixture = components["schemas"]["MeResultRow"];
+export type PortalBenchmarkFixture = components["schemas"]["MeBenchmarkSeriesOut"];
 
 export const SUMMARY_PATH = "/me/summary";
 export const WOD_TODAY_PATH = "/me/wod-today";
 export const PAYMENTS_PATH = "/me/payments";
+export const WOD_ID = "b0b0b0b0-0000-4000-8000-000000000001";
+export const BENCHMARK_ID = "c0c0c0c0-0000-4000-8000-000000000001";
+export const RESULTS_PATH = "/me/results";
+export const benchmarkPath = (benchmarkId: string): string => `/me/benchmarks/${benchmarkId}`;
 export const receiptPath = (paymentId: string): string => `${PAYMENTS_PATH}/${paymentId}/receipt.pdf`;
 
 /** Martes 20 de octubre de 2026, 10:00 en Bogotá. */
@@ -67,15 +73,47 @@ export const NEQUI_METHODS: PortalSummaryFixture["payment_methods"] = [
 
 export function wod(overrides: Partial<PortalWodFixture> = {}): PortalWodFixture {
   return {
-    id: "b0b0b0b0-0000-4000-8000-000000000001",
+    id: WOD_ID,
     date: "2026-10-20",
     title: "Helen",
     score_type: "time",
     time_cap_s: null,
     description: "3 rondas por tiempo: run 400 m, 21 KB swing, 12 pull-up",
-    benchmark_id: "c0c0c0c0-0000-4000-8000-000000000001",
+    benchmark_id: BENCHMARK_ID,
     benchmark_name: "Helen",
     movements: [],
+    ...overrides,
+  };
+}
+
+/** Un resultado propio (MeResultRow): por defecto «Helen» de hoy, 11:42 RX, por validar. */
+export function meResult(n: number, overrides: Partial<PortalResultFixture> = {}): PortalResultFixture {
+  return {
+    id: `d0d0d0d0-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    wod_id: WOD_ID,
+    wod_title: "Helen",
+    wod_date: "2026-10-20",
+    score_type: "time",
+    level: "rx",
+    seconds: 702,
+    rounds: null,
+    reps: null,
+    load_g: null,
+    capped: false,
+    status: "pending",
+    reject_reason: null,
+    ...overrides,
+  };
+}
+
+/** La serie de un benchmark propio (GET /me/benchmarks/{id}): un intento, el mejor. */
+export function benchmarkSeries(overrides: Partial<PortalBenchmarkFixture> = {}): PortalBenchmarkFixture {
+  return {
+    benchmark_id: BENCHMARK_ID,
+    name: "Helen",
+    score_type: "time",
+    truncated: false,
+    attempts: [{ level: "rx", seconds: 730, rounds: null, reps: null, load_g: null, capped: false, wod_id: "b0b0b0b0-0000-4000-8000-000000000009", wod_date: "2026-03-12", is_best: true, level_changed: false }],
     ...overrides,
   };
 }

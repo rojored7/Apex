@@ -1,12 +1,11 @@
 // S10-F1 · US-187 (Portal_Inicio.html, «WOD de hoy»): el título del WOD de hoy (del resumen), su descripción (GET /me/wod-today, solo
 // si hay WOD) y mi resultado con el nivel y su estado: «Por validar», «Validado» o «Descartado». Sin resultado: «Aún no registras tu
 // resultado de hoy.»; sin WOD: «Hoy no hay WOD publicado.». Si la descripción no carga, el WOD se ve igual con su título y un aviso.
-// DESIGN-GAP: «nuevo PR» no tiene dato en el api; el enlace «Ver leaderboard y mi historial» se llama «Ver mis WODs» hasta que F2 dibuje el leaderboard.
+// DESIGN-GAP: «nuevo PR» no tiene dato en el api; el enlace «Ver leaderboard y mi historial» se llama «Ver mis WODs»: el socio no tiene ruta de leaderboard (S10-F2, ver PortalWods).
 import { Link } from "react-router";
-import { LEVEL_LABELS } from "../../../shared/data/results";
-import { formatScore, isScoreKind } from "../../../shared/data/score";
 import { cx } from "../../../shared/ui/cx";
 import { usePortalWodToday } from "../api";
+import { markText } from "../markText";
 import { wodDetailError } from "../portalErrors";
 import type { MeMarkView, MeSummaryView } from "../schemas";
 import styles from "./WodCard.module.css";
@@ -18,11 +17,6 @@ export interface WodCardProps {
 
 const LABEL_ID = "portal-wod-label";
 const STATE_LABELS = { pending: "Por validar", validated: "Validado", voided: "Descartado" } as const satisfies Record<MeMarkView["status"], string>;
-
-function markText(scoreType: string, mark: MeMarkView): string {
-  const score = isScoreKind(scoreType) ? formatScore(scoreType, mark) : "—";
-  return `${score} · ${LEVEL_LABELS[mark.level]}`;
-}
 
 function Mark({ scoreType, mark }: { scoreType: string; mark: MeMarkView | null }) {
   if (mark === null) return <p className={styles.note}>Aún no registras tu resultado de hoy.</p>;

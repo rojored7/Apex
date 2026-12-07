@@ -47,14 +47,74 @@ export const meSummarySchema = z.object({
 });
 export type MeSummaryView = z.infer<typeof meSummarySchema>;
 
-// El WOD de hoy: del portal solo se pinta el título y la descripción; el resto (movimientos, tope) llega con F2.
+// El WOD de hoy (MeWodOut, S10-D29): sin ids de movimiento ni conteo de resultados. Portal_WODs lo pinta completo y arma el formulario de marca.
 export const meWodSchema = z.object({
   id: z.string().min(1),
+  date: z.string().regex(CIVIL_DATE),
   title: z.string().min(1),
   score_type: z.string().min(1),
+  time_cap_s: z.number().int().nullable(),
   description: z.string(),
+  benchmark_id: z.string().nullable(),
+  benchmark_name: z.string().nullable(),
+  movements: z.array(
+    z.object({
+      movement_name: z.string().min(1),
+      position: z.number().int(),
+      reps: z.string(),
+      load_rx_m_g: z.number().int().nullable(),
+      load_rx_f_g: z.number().int().nullable(),
+      notes: z.string(),
+      is_primary: z.boolean(),
+    }),
+  ),
 });
 export type MeWodView = z.infer<typeof meWodSchema>;
+
+// GET /me/results y POST /me/results (MeResultRow): un resultado vigente o el último envío descartado de un WOD. Sin quién lo registró,
+// validó o descartó, sin sesión y sin origen (S10-D34).
+export const REJECT_REASONS = ["marca_incorrecta", "no_asistio", "duplicado", "otro"] as const;
+export type RejectReason = (typeof REJECT_REASONS)[number];
+
+export const meResultSchema = z.object({
+  id: z.string().min(1),
+  wod_id: z.string().min(1),
+  wod_title: z.string(),
+  wod_date: z.string().regex(CIVIL_DATE),
+  score_type: z.string(),
+  level: z.enum(["rx", "rx_plus", "scaled"]),
+  seconds: z.number().int().nullable(),
+  rounds: z.number().int().nullable(),
+  reps: z.number().int().nullable(),
+  load_g: z.number().int().nullable(),
+  capped: z.boolean(),
+  status: z.enum(["pending", "validated", "rejected"]),
+  reject_reason: z.enum(REJECT_REASONS).nullable(),
+});
+export type MeResultView = z.infer<typeof meResultSchema>;
+
+// GET /me/benchmarks/{id}: solo se usa el mejor intento para «Tu mejor Helen» (F3 dibuja la serie completa).
+export const meBenchmarkSchema = z.object({
+  benchmark_id: z.string().min(1),
+  name: z.string(),
+  score_type: z.string(),
+  truncated: z.boolean(),
+  attempts: z.array(
+    z.object({
+      level: z.enum(["rx", "rx_plus", "scaled"]),
+      seconds: z.number().int().nullable(),
+      rounds: z.number().int().nullable(),
+      reps: z.number().int().nullable(),
+      load_g: z.number().int().nullable(),
+      capped: z.boolean(),
+      wod_id: z.string(),
+      wod_date: z.string().regex(CIVIL_DATE),
+      is_best: z.boolean(),
+      level_changed: z.boolean(),
+    }),
+  ),
+});
+export type MeBenchmarkView = z.infer<typeof meBenchmarkSchema>;
 
 export const mePaymentSchema = z.object({
   id: z.string().min(1),
@@ -69,3 +129,5 @@ export type MePaymentView = z.infer<typeof mePaymentSchema>;
 
 /** Tamaño de página de «Cargar más» (regla de datos 6; máximo 200). */
 export const PAYMENTS_PAGE_SIZE = 25;
+/** Tamaño de página de «Cargar más» en mis resultados. */
+export const RESULTS_PAGE_SIZE = 25;

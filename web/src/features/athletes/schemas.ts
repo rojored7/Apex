@@ -11,7 +11,7 @@ import type { components } from "../../core/api/types";
 import { todayBogota } from "../../core/i18n/format";
 import { BENCHMARK_SCORE_TYPES } from "../../shared/data/catalog";
 import { RESULT_LEVELS, type ResultLevel } from "../../shared/data/results";
-import { isCountUpTo, kgInputToGrams, MAX_REPS, MAX_ROUNDS, parseClock, SCORE_KINDS } from "../../shared/data/score";
+import { isCountUpTo, kgInputToGrams, MAX_REPS, MAX_ROUNDS, parseClock, SCORE_KINDS, weightInputToGrams } from "../../shared/data/score";
 
 export type MetricView = components["schemas"]["MetricOut"];
 export type AthleteSummaryView = z.infer<typeof athleteSummarySchema>;
@@ -98,23 +98,12 @@ export const EMPTY_METRIC_FORM = (): MetricFormValues => ({ measured_on: todayBo
 const ISSUE_CODE = "custom" as const;
 export const NOTES_MAX = 500;
 const MIN_DATE = "2000-01-01";
-const WEIGHT_MIN_G = 20_000;
-const WEIGHT_MAX_G = 400_000;
 const HEIGHT_MIN = 50;
 const HEIGHT_MAX = 250;
 const FAT_MIN = 1;
 const FAT_MAX = 75;
-const ONE_DECIMAL_KG = /^\d{1,3}(?:[.,]\d)?$/;
 const INTEGER_PATTERN = /^\d{1,3}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-/** «61,2» o «61.2» a gramos enteros (61200); `null` si no es un peso de 20 a 400 kg con UN decimal (kgInputToGrams admite dos). */
-export function weightInputToGrams(input: string): number | null {
-  const text = input.trim();
-  if (!ONE_DECIMAL_KG.test(text)) return null;
-  const grams = kgInputToGrams(text);
-  return grams !== null && grams >= WEIGHT_MIN_G && grams <= WEIGHT_MAX_G ? grams : null;
-}
 
 function integerInRange(input: string, min: number, max: number): number | null {
   const text = input.trim();

@@ -197,10 +197,10 @@ describe("portal habilitado (S10-F1)", () => {
     expect(buildNavItems("member", ENABLED_FEATURES)).toEqual([]);
   });
 
-  it("las pestañas Inicio, Pagos y WODs del socio abren página y Progreso sigue sin ella (S10-F2)", () => {
+  it("las pestañas Inicio, Pagos, WODs y Progreso del socio abren página (S10-F3)", () => {
     expect(isPageAvailable("member", "/mi")).toBe(true);
     expect(isPageAvailable("member", "/mi/pagos")).toBe(true);
     expect(isPageAvailable("member", "/mi/wods")).toBe(true);
-    expect(isPageAvailable("member", "/mi/progreso")).toBe(false);
+    expect(isPageAvailable("member", "/mi/progreso")).toBe(true);
   });
 });

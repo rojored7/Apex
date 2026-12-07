@@ -16,7 +16,8 @@ import { AddWalkIn } from "../components/AddWalkIn";
 import { AttendeeResults, OTHER_SESSION_LABEL, isElsewhere } from "../components/AttendeeResults";
 import { ScoreForm } from "../../../shared/results/ScoreForm";
 import { attendeesLoadError, saveMessage } from "../resultErrors";
-import { attendeeName, type AttendeeResultView, type ScoreValues, type ScoringType } from "../schemas";
+import type { ScoreValues, ScoringType } from "../../../shared/results/score";
+import { attendeeName, type AttendeeResultView } from "../schemas";
 import styles from "./ResultsEntryPage.module.css";
 
 export const NO_WOD_MESSAGE = "Esta clase no tiene WOD asignado. Pídele a un administrador que lo asigne desde Clases y vuelve aquí.";

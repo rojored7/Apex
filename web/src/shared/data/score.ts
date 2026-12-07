@@ -114,6 +114,18 @@ export const SCORE_TYPE_LABELS: Readonly<Record<ScoreKind, string>> = {
   none: "Sin marca",
 };
 
+const WEIGHT_MIN_G = 20_000;
+const WEIGHT_MAX_G = 400_000;
+const ONE_DECIMAL_KG = /^\d{1,3}(?:[.,]\d)?$/;
+
+/** «61,2» o «61.2» a gramos enteros (61200); `null` si no es un peso de 20 a 400 kg con UN decimal (kgInputToGrams admite dos). Lo usan la ficha (S9-F1) y el portal (S10-F3). */
+export function weightInputToGrams(input: string): number | null {
+  const text = input.trim();
+  if (!ONE_DECIMAL_KG.test(text)) return null;
+  const grams = kgInputToGrams(text);
+  return grams !== null && grams >= WEIGHT_MIN_G && grams <= WEIGHT_MAX_G ? grams : null;
+}
+
 /** S9-F1 (US-178): gramos a «61,2 kg» (un decimal fijo, coma decimal) para el peso corporal. */
 export function formatWeightKg(grams: number): string {
   return `${(grams / GRAMS_PER_KG).toFixed(1).replace(".", ",")} kg`;

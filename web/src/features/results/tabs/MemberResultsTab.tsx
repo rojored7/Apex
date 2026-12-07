@@ -17,7 +17,8 @@ import { DataTable, type Column } from "../../../shared/ui/DataTable";
 import { Pagination } from "../../../shared/ui/Pagination";
 import { useMemberResults } from "../api";
 import { memberResultsError } from "../resultErrors";
-import { LEVEL_FULL, type MemberResultRowView } from "../schemas";
+import { LEVEL_FULL } from "../../../shared/results/score";
+import type { MemberResultRowView } from "../schemas";
 import styles from "./MemberResultsTab.module.css";
 
 export const MEMBER_RESULTS_EMPTY = "Todavía no tiene resultados. Aparecen cuando el coach los registra en la tablet o en el panel después de una clase.";

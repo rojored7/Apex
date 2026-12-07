@@ -226,8 +226,8 @@ describe("portal del socio (S10-F1)", () => {
     }
   });
 
-  it("las rutas de F3 a F5 siguen sin página aunque el socio pueda entrar a su zona", () => {
-    for (const path of ["/mi/progreso", "/mi/datos", "/mi/avisos"]) {
+  it("las rutas de F4 y F5 siguen sin página aunque el socio pueda entrar a su zona", () => {
+    for (const path of ["/mi/datos", "/mi/avisos"]) {
       expect(canAccessRoute("member", path), path).toBe(true);
       expect(isPageAvailable("member", path), path).toBe(false);
     }

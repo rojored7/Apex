@@ -101,3 +101,47 @@ LOW dejados con motivo:
 - `portal-results.spec.ts` y `portal-home.spec.ts`: 2 de 2 pasan, con axe en Mis WODs a 390 × 844 (vacío, «Por validar» y «Descartado») y en Inicio y Pagos, sin violaciones.
 - `.env`: las 11 líneas `USER_*`/`LOGIN_*` coinciden con las de antes de la corrida; no queda bandera y `api`, `web` y `worker` están sanos.
 - No se corrieron `seed-benchmarks` ni `derive-records` de P-E2E: las specs de portal no usan benchmarks ni récords.
+
+## S10-F3 · Progreso
+
+Rama `sprint-10-front` (worktree). US-191; S10-D31, S10-D46, S10-D98.
+
+### Rojo
+
+Antes de implementar, con stubs que devuelven `null` (`ProgressTabs.tsx`, `WeightForm.tsx`): `ProgressTabs.test.tsx` (pestañas en `?tab=`; Medidas pide `/me/metrics` solo al abrirse; `gcTime` 0; sin relectura al enfocar; «Registrado por ti» y «Registrado por tu coach»; récords, RMs y benchmarks con su serie; carga, vacío, error con Reintentar; axe en las cuatro pestañas) y `WeightForm.test.tsx` (kg con un decimal a gramos; validación; 409 `consent_required` y 409 `metric_exists_for_day` con textos distintos; 422 bajo el campo; 503; 429; doble clic; caché de mutaciones; axe).
+
+Medido (`npx vitest run` de los dos archivos): `Test Files  2 failed (2)`, `Tests  46 failed (46)`.
+
+### Verde
+
+- `features/portal`: `schemas.ts` (récords, RMs, filas de benchmark, medidas, acuse del alta, `weightFormSchema` y `parseWeightForm`), `api.ts` (`usePortalRecords`, `usePortalRms`, `usePortalBenchmarks`, `usePortalMetrics`, `useAddMyMetric`), `portalErrors.ts` (`recordsError`, `rmsError`, `benchmarksError`, `metricsError`, `weightSaveError`), `components/{ProgressTabs,PagedPanel,RecordsPanel,RmsPanel,BenchmarksPanel,MetricsPanel,WeightForm}` y `pages/PortalProgress.tsx`; `/mi/progreso` pasa a tener `load` (`routeTable.ts`).
+- Medidas son datos de salud: la consulta vive en la raíz `["portal-health","metrics"]` (fuera de `["portal"]`, así enviar un resultado no vuelve a abrirlas), con `gcTime` 0, sin relectura al enfocar y sin reintentos; la mutación pasa por `useSensitiveMutation`.
+- `weightInputToGrams` subió de `features/athletes/schemas.ts` a `shared/data/score.ts` (una feature no importa de otra); `core/api/errorCodes.ts` suma `metric_exists_for_day`.
+- Arrastre de S10-D98: se quitó el reexport de `features/results/schemas.ts`; `api.ts`, `AttendeeResults`, `ResultsEntryPage` y `MemberResultsTab` importan de `shared/results/score` directamente.
+- DESIGN-GAP anotados: «unidad: kg · cambiar» (no hay preferencia de unidad); la línea de «1RM en el tiempo» (`/me/rms` solo trae el vigente); el diseño dice que las demás medidas las toma el coach, pero el api devuelve también las del coach y se muestran con «Registrado por tu coach».
+
+### Revisión
+
+`typescript-reviewer` y `security-reviewer`: sin CRITICAL ni HIGH. Corregido:
+- MEDIUM: `parseWeightForm` lanza si el peso no valida (antes caía a 0 g); las medidas salen de la raíz `["portal"]` y no se reintentan (cada lectura deja una fila `reveal`); la relectura tras el alta ya no se espera dentro de la mutación (`onSuccess`); el aviso «Registramos tu peso» es una región `status` siempre montada y se apaga al editar; `tsconfig.slice.json` es del gate y no se confirma.
+- LOW corregidos: `autoComplete="off"` en las notas; `max` de la fecha con `todayBogota()`; `HTTP_FORBIDDEN` en lugar de un 403 literal; texto de privacidad («Solo tú y el personal autorizado del box ven tus medidas»).
+
+LOW dejados con motivo:
+- Claves de fila por `fecha-índice` en la lista de medidas: el api no devuelve un id y la lista es de solo lectura (tope 50).
+- `levelSchema` y `DATE_PATTERN` repiten constantes de otros archivos; son contratos distintos (fila del api frente a formulario) y pueden cambiar por separado.
+- `rounds * 100_000 + reps` del valor de la gráfica de rondas + repeticiones es solo el orden vertical; `MAX_REPS` (100 000) lo respeta.
+- La serie de un benchmark que falla no ofrece Reintentar (se cierra y se abre la fila); es un dato de apoyo.
+- `aria-controls` del botón de benchmark no se añadió (el detalle está justo debajo y `aria-expanded` lo anuncia).
+- Al pasar `prettier` por error sobre `features/portal` se reformatearon `api.ts`, `portalErrors.ts` y `schemas.ts` (el proyecto no lo usa); el diff de esos tres archivos muestra reflujo de líneas ajenas.
+
+### Gates y pruebas
+
+- `slice-gate.sh web/app`: 14 archivos, 121 pruebas; `web/results`: 2 archivos, 26 pruebas (no sellantes).
+- Sello `slice-gate.sh web/portal` (ProgressTabs + WeightForm): 2 archivos, 46 pruebas.
+- Suite completa: 289 archivos, 5224 pruebas verdes; `lint`, `tsc --noEmit` y `build` limpios. Se actualizaron `features.test.ts`, `routeAccess.test.ts`, `routes.test.ts` y `nav.test.ts` (`/mi/progreso` ya tiene página).
+
+### E2E y axe
+
+- Imagen `apex-web:local` desde el worktree y `web` recreado desde el árbol principal; P-E2E enmendado (bandera, copia del `.env` en el scratchpad, `sed` de CI con las claves que faltan añadidas, rutas absolutas, `E2E_BASE_URL=http://localhost:8180`, `trap` que restaura, recrea `api web` sin el overlay y borra la bandera). La primera corrida falló por falta de `E2E_ADMIN_*` (no es del código); la segunda los tomó de la carpeta de claves.
+- `portal-home.spec.ts` (con el recorrido de Progreso: las cuatro pestañas con axe, registrar el peso, verlo «Registrado por ti» y el 409 del segundo peso del día) y `portal-results.spec.ts`: 2 de 2 pasan, axe a 390 × 844 sin violaciones.
+- `.env`: las líneas `USER_*`/`LOGIN_*` coinciden (`cmp`) con las de antes; no queda bandera ni copia; `api`, `web` y `worker` sanos. Solo hubo un consentimiento: el socio de la spec se crea con `data_consent: true` (como los helpers).

@@ -3,7 +3,8 @@
 // - El socio activa su cuenta con el enlace (otro contexto, sin la sesión del admin), entra y cae en /mi: ve su plan.
 // - En /mi/pagos ve el pago, descarga el recibo (PDF) y elige el chip «Todos».
 // - Un coach que abre /mi es redirigido a su inicio.
-// - axe en Inicio y Pagos, en 390 × 844.
+// - S10-F3: en /mi/progreso recorre las cuatro pestañas (axe), registra su peso, lo ve «Registrado por ti» y un segundo peso del día se explica.
+// - axe en Inicio, Pagos y Progreso, en 390 × 844.
 // Si el correo del ensayo está configurado, el api envía el enlace y no lo devuelve (email_sent): la spec se omite (test.skip) y la CI la corre completa.
 // Sin E2E_BASE_URL se omite. Idempotente: correo, documento y contraseña únicos por corrida; todo lo creado se borra al terminar.
 import { expect, test, type BrowserContext } from "@playwright/test";
@@ -69,6 +70,34 @@ test.describe("Portal del socio, Inicio y Pagos, contra el stack", () => {
       await member.getByRole("button", { name: "Todos" }).click();
       await expect(member).toHaveURL(/year=todos/);
       await expect(member.getByRole("listitem").filter({ hasText: "$ 120.000" })).toHaveCount(1);
+
+      // 3b. Progreso (S10-F3, US-191): las cuatro pestañas pasan axe; en Medidas registra su peso y lo ve; un segundo peso del mismo día se explica.
+      await member.getByRole("navigation", { name: "Menú del portal" }).getByRole("link", { name: "Progreso" }).click();
+      await expect.poll(() => new URL(member.url()).pathname).toBe("/mi/progreso");
+      await expect(member.getByRole("heading", { level: 1, name: "Mi progreso" })).toBeVisible();
+      await expect(member.getByRole("tab", { name: "Récords", selected: true })).toBeVisible();
+      await expect(member.getByText("Aún no tienes récords")).toBeVisible();
+      expect(await axeViolations(member)).toEqual([]);
+      for (const [tab, vacio] of [["RMs", "Aún no tienes RMs"], ["Benchmarks", "Aún no tienes benchmarks"]] as const) {
+        await member.getByRole("tab", { name: tab }).click();
+        await expect(member.getByText(vacio)).toBeVisible();
+        expect(await axeViolations(member)).toEqual([]);
+      }
+      await member.getByRole("tab", { name: "Medidas" }).click();
+      await expect(member).toHaveURL(/tab=metrics/);
+      await expect(member.getByText("Aún no tienes medidas")).toBeVisible();
+      expect(await axeViolations(member)).toEqual([]);
+      await member.getByLabel("Peso (kg)").fill("61,8");
+      await member.getByRole("button", { name: "Registrar peso" }).click();
+      await expect(member.getByRole("status").filter({ hasText: "Registramos tu peso" })).toBeVisible();
+      const medida = member.getByRole("listitem").filter({ hasText: "61,8 kg" });
+      await expect(medida).toHaveCount(1);
+      await expect(medida.getByText("Registrado por ti")).toBeVisible();
+      await expect(member.getByRole("img", { name: /Peso: 1 punto/ })).toBeVisible();
+      expect(await axeViolations(member)).toEqual([]);
+      await member.getByLabel("Peso (kg)").fill("62,0");
+      await member.getByRole("button", { name: "Registrar peso" }).click();
+      await expect(member.getByRole("alert").filter({ hasText: "Ya registraste tu peso de ese día" })).toBeVisible();
 
       // 4. El socio no entra al panel: su zona es el portal.
       await member.goto("/socios");

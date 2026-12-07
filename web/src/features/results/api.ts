@@ -10,7 +10,8 @@ import { listParams } from "../../core/api/query";
 import { parseResponse } from "../../core/api/response";
 import { useSensitiveMutation } from "../../core/api/useSensitiveMutation";
 import { invalidateResultViews } from "../../shared/data/results";
-import { memberResultRowSchema, resultSchema, sessionAttendanceSchema, type MemberResultRowView, type ResultView, type ScoreValues, type SessionAttendanceView } from "./schemas";
+import type { ScoreValues } from "../../shared/results/score";
+import { memberResultRowSchema, resultSchema, sessionAttendanceSchema, type MemberResultRowView, type ResultView, type SessionAttendanceView } from "./schemas";
 
 export const SESSION_RESULTS_QUERY_KEY = ["session-results"] as const;
 /** Una clase cabe en una página (el api topa en 200). */

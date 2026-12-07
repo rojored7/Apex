@@ -17,6 +17,10 @@ export type PortalWodFixture = components["schemas"]["MeWodOut"];
 export type PortalPaymentFixture = components["schemas"]["MePaymentOut"];
 export type PortalResultFixture = components["schemas"]["MeResultRow"];
 export type PortalBenchmarkFixture = components["schemas"]["MeBenchmarkSeriesOut"];
+export type PortalMetricFixture = components["schemas"]["MeMetricOut"];
+export type PortalRecordFixture = components["schemas"]["MeRecordOut"];
+export type PortalRmFixture = components["schemas"]["MeRmOut"];
+export type PortalBenchmarkRowFixture = components["schemas"]["MeBenchmarkRowOut"];
 
 export const SUMMARY_PATH = "/me/summary";
 export const WOD_TODAY_PATH = "/me/wod-today";
@@ -24,6 +28,10 @@ export const PAYMENTS_PATH = "/me/payments";
 export const WOD_ID = "b0b0b0b0-0000-4000-8000-000000000001";
 export const BENCHMARK_ID = "c0c0c0c0-0000-4000-8000-000000000001";
 export const RESULTS_PATH = "/me/results";
+export const RECORDS_PATH = "/me/records";
+export const RMS_PATH = "/me/rms";
+export const BENCHMARKS_PATH = "/me/benchmarks";
+export const METRICS_PATH = "/me/metrics";
 export const benchmarkPath = (benchmarkId: string): string => `/me/benchmarks/${benchmarkId}`;
 export const receiptPath = (paymentId: string): string => `${PAYMENTS_PATH}/${paymentId}/receipt.pdf`;
 
@@ -114,6 +122,62 @@ export function benchmarkSeries(overrides: Partial<PortalBenchmarkFixture> = {})
     score_type: "time",
     truncated: false,
     attempts: [{ level: "rx", seconds: 730, rounds: null, reps: null, load_g: null, capped: false, wod_id: "b0b0b0b0-0000-4000-8000-000000000009", wod_date: "2026-03-12", is_best: true, level_changed: false }],
+    ...overrides,
+  };
+}
+
+/** Una medida propia en claro (MeMetricOut): por defecto 61,8 kg del 12 oct, registrada por el socio. */
+export function meMetric(overrides: Partial<PortalMetricFixture> = {}): PortalMetricFixture {
+  return { measured_on: "2026-10-12", weight_g: 61_800, height_cm: null, body_fat_pct: null, notes: null, recorded_by_me: true, ...overrides };
+}
+
+/** Un récord propio (MeRecordOut): por defecto Back Squat 1RM de 85 kg, vigente. */
+export function meRecord(n: number, overrides: Partial<PortalRecordFixture> = {}): PortalRecordFixture {
+  return {
+    id: `e0e0e0e0-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    kind: "rm",
+    movement_id: "f0f0f0f0-0000-4000-8000-000000000001",
+    movement_name: "Back Squat",
+    benchmark_id: null,
+    benchmark_name: null,
+    score_type: null,
+    value_g: 85_000,
+    level: null,
+    seconds: null,
+    rounds: null,
+    reps: null,
+    load_g: null,
+    capped: false,
+    achieved_on: "2026-10-19",
+    source: "manual",
+    wod_id: null,
+    is_current: true,
+    ...overrides,
+  };
+}
+
+/** El RM vigente de un movimiento (MeRmOut). */
+export function meRm(n: number, overrides: Partial<PortalRmFixture> = {}): PortalRmFixture {
+  return {
+    movement_id: `f0f0f0f0-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    movement_name: "Back Squat",
+    record_id: `e0e0e0e0-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    value_g: 85_000,
+    source: "manual",
+    achieved_on: "2026-10-19",
+    ...overrides,
+  };
+}
+
+/** Una fila de «Benchmarks» (MeBenchmarkRowOut): Helen, mejor 11:42 RX. */
+export function meBenchmarkRow(overrides: Partial<PortalBenchmarkRowFixture> = {}): PortalBenchmarkRowFixture {
+  return {
+    benchmark_id: BENCHMARK_ID,
+    name: "Helen",
+    score_type: "time",
+    attempts: 2,
+    best: { level: "rx", seconds: 702, rounds: null, reps: null, load_g: null, capped: false },
+    last_on: "2026-10-20",
     ...overrides,
   };
 }

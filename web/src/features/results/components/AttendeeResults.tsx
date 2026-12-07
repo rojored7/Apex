@@ -1,6 +1,7 @@
 // S8-F4 · US-169 (front): «Asistieron (toca uno)» (Resultados_Registro.html, columna izquierda). Cada asistente muestra su marca
 // («10:58 RX») o «sin registrar»; el elegido lleva aria-current. Botones de 56 px (tablet).
-import { markText, attendeeName, type AttendeeResultView, type ScoringType } from "../schemas";
+import type { ScoringType } from "../../../shared/results/score";
+import { markText, attendeeName, type AttendeeResultView } from "../schemas";
 import styles from "./AttendeeResults.module.css";
 
 export const OTHER_SESSION_LABEL = "Registrado en otra clase";

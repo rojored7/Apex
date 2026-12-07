@@ -4,11 +4,7 @@
 
 import { z } from "zod";
 import { formatClock, formatLoadKg } from "../../shared/data/score";
-import { LEVEL_FULL, LEVEL_SHORT, RESULT_LEVELS, SCORING_TYPES, type ResultLevel, type ScoreValues, type ScoringType } from "../../shared/results/score";
-
-// S10-F2: el modelo del formulario de marca subió a shared/results/score.ts; se reexporta para no mover las importaciones de la feature.
-export { LEVEL_FULL, LEVEL_SHORT, RESULT_LEVELS, SCORING_TYPES };
-export type { ResultLevel, ScoreValues, ScoringType };
+import { LEVEL_SHORT, RESULT_LEVELS, type ScoringType } from "../../shared/results/score";
 
 export const resultSchema = z.object({
   id: z.string().min(1),

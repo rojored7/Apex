@@ -75,7 +75,7 @@ describe("ProfileForm · qué se edita y qué no", () => {
 
     const fixed = screen.getByRole("region", { name: "Datos que no se cambian aquí" });
     expect(within(fixed).getByText("Laura Gómez")).toBeInTheDocument();
-    expect(within(fixed).getByText("CC ••••4321")).toBeInTheDocument();
+    expect(within(fixed).getByText("CC •••• 4321")).toBeInTheDocument();
     expect(within(fixed).getByText("17 may 1994")).toBeInTheDocument();
     expect(
       within(fixed).getByText("Para corregirlos, acércate a recepción."),

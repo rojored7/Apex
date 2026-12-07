@@ -30,10 +30,8 @@ const resolver = zodResolver(profileFormSchema);
 const NOT_SET = "Sin registrar";
 
 function FixedData({ profile }: { profile: MeProfileView }) {
-  const documentText =
-    profile.document === null
-      ? NOT_SET
-      : `${profile.document_type} ${profile.document}`;
+  // El api ya enmascara con el tipo delante («CC •••• 1021», members.rules._mask_document).
+  const documentText = profile.document ?? NOT_SET;
   return (
     <section aria-label={FIXED_DATA_LABEL} className={styles.fixed}>
       <dl className={styles.facts}>

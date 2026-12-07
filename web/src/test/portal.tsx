@@ -141,7 +141,7 @@ export function meProfile(overrides: Partial<PortalProfileFixture> = {}): Portal
     last_name: "Gómez",
     sex: "F",
     document_type: "CC",
-    document: "••••4321",
+    document: "CC •••• 4321", // formato real de members.rules._mask_document: el tipo ya viene dentro
     birth_date: "1994-05-17",
     phone: "3105550221",
     email: "laura@correo.com",

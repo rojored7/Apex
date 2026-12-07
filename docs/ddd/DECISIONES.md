@@ -4141,3 +4141,29 @@ La prueba sí demuestra que el manejador real de `sw.js` corre con un `push` ent
 Los dos commits llevan la línea `Co-Authored-By` del modelo que los escribió (Sonnet). No se reescriben, porque la atribución es cierta.
 
 El portal no ofrece Telegram: CLAUDE.md lo reserva al equipo. El comentario `DESIGN-GAP` de `PortalNotices.tsx` lo explica.
+
+**S10-D103 · Cierre de F6 (`82960b9` y `40a19c2`, 2026-12-07).** El primer commit cierra lo que S10-D102 pasó a F6. El `Switch` deshabilitado usa `aria-disabled` y sigue enfocable. `sw.js` usa un badge blanco de 96x96 (`brand/apex-badge-96.png`). Las notas de las medidas dicen que el socio las ve en su portal (L-6, S10-D31). Rojo guardado antes de implementar: 4 de 5 archivos y 6 pruebas en rojo, 125 en verde.
+
+El segundo commit trae el acceso al portal en la ficha y la bandeja «Por validar». Rojo guardado: 8 de 8 archivos, 53 pruebas en rojo y 211 en verde; 21 de ellas son de `PortalAccess` y 20 de `PendingInbox`. El orquestador volvió a correr los gates sobre el árbol confirmado: `web/results` con `PendingInbox.test.tsx` da 21 pruebas en verde y `web/members` con `PortalAccess.test.tsx` otras 21. El conjunto del front da 306 archivos y 5604 pruebas. La cobertura de líneas queda en 97,77 %. Los tres E2E pasan: `results-validate`, `portal-results` y `member-detail`. La higiene de P-E2E quedó limpia.
+
+Desviaciones aceptadas:
+- `PendingInbox` vive en `web/src/shared/results/` y no en `features/results/`: la usan `wods` (WOD_Detalle) y `results` (la tablet), y una feature no importa de otra. El sello de `web/results` se corrió con esa ruta.
+- En la tablet, la bandeja sale del payload de asistencia porque el quiosco no gana rutas. Su contador cuenta los pendientes de la clase, no los de todo el WOD.
+- `LinkField` pasó de `features/system` a `shared/ui`, y `ConfirmModal` ganó la prop opcional `reasonOptions` (lista cerrada de motivos de S10-D34).
+- El chip de pendientes de la lista de WODs sí se hizo, porque el api ya da `pending_count`.
+
+Revisión: sin CRITICAL. Lo corregido con prueba:
+- la corrección relee la lista ante 404 y 409;
+- las demás filas se bloquean mientras una valida;
+- el motivo se valida contra la lista en ejecución;
+- descartar avisa el éxito;
+- el enlace de activación ya no está dentro de un `role="status"`.
+
+LOW aceptados:
+- al corregir un envío escalado se vuelve a elegir la escala, porque la fila no trae `scaled_movement_ids`;
+- `user_id` y `activation_url` no se validan como uuid y url: solo se codifican, se muestran y se copian;
+- «Copiar» deja el enlace en el portapapeles, y el texto del panel avisa que es de un solo uso.
+
+Las dos reglas que el front solo explica las impone el backend:
+- el coach no valida su propio resultado: `results/validate.py` responde 403 `forbidden` (L-7);
+- el quiosco no valida ni descarta: `auth/kiosk.py` no permite esas rutas.

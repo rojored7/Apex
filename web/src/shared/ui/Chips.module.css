@@ -67,3 +67,16 @@
 :root[data-theme="dark"] .active .count {
   color: var(--black);
 }
+
+/* El portal sigue al teléfono (prefers-color-scheme) y no fija data-theme: la misma regla que tokens.css. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .active {
+    border-color: var(--white);
+    background: var(--white);
+    color: var(--black);
+  }
+
+  :root:not([data-theme="light"]) .active .count {
+    color: var(--black);
+  }
+}

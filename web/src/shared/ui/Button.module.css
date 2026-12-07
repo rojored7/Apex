@@ -56,6 +56,13 @@
   color: var(--black);
 }
 
+/* El portal sigue al teléfono (prefers-color-scheme) y no fija data-theme: la misma regla que tokens.css. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .primary:hover:not(:disabled) {
+    color: var(--black);
+  }
+}
+
 .secondary {
   background: transparent;
   border-color: var(--ink);

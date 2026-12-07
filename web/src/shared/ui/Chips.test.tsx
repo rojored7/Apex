@@ -67,4 +67,11 @@ describe("Chips", () => {
 
     expect(css).toMatch(/\.chips\s*\{[^}]*overflow-x:\s*auto/);
   });
+
+  it("la selección en oscuro vale también con el oscuro del teléfono, no solo con data-theme (portal, cierre de la Wave 5a)", () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Chips.module.css"), "utf8");
+
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.active\s*\{[^}]*background:\s*var\(--white\)/);
+    expect(css).toMatch(/:root:not\(\[data-theme="light"\]\) \.active \.count\s*\{[^}]*color:\s*var\(--black\)/);
+  });
 });

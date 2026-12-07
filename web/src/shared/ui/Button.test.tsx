@@ -1,5 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { axe } from "vitest-axe";
 import { Button, type ButtonSize, type ButtonVariant } from "./Button";
 
@@ -95,5 +98,11 @@ describe("Button", () => {
     );
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("el texto negro del principal al pasar el puntero vale también con el oscuro del teléfono (portal, cierre de la Wave 5a)", () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "Button.module.css"), "utf8");
+
+    expect(css).toMatch(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\) \.primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--black\)/);
   });
 });

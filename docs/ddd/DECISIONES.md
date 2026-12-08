@@ -4167,3 +4167,45 @@ LOW aceptados:
 Las dos reglas que el front solo explica las impone el backend:
 - el coach no valida su propio resultado: `results/validate.py` responde 403 `forbidden` (L-7);
 - el quiosco no valida ni descarta: `auth/kiosk.py` no permite esas rutas.
+
+**S10-D104 · Cierre de F7 (`b729b45`) y de F8 (`f785d12`), 2026-12-07.** Las piezas que ya habían traído los slices del api cuentan como cumplidas, con la prueba que lo demuestra. Son estas:
+- `membership_id` nulo, `record_id` y el canal push en los esquemas;
+- la etiqueta de `rewrap_dek`;
+- la etiqueta del propósito `kem`.
+
+El rojo se guardó antes de implementar. F7: 8 de 13 archivos y 25 pruebas en rojo, 275 en verde. F8: 2 de 3 archivos y 14 pruebas en rojo, 43 en verde. El orquestador volvió a correr los gates sobre el árbol confirmado: `web/notifications` dio 5 archivos y 120 pruebas, y `web/system` 4 archivos y 92 pruebas, todo en verde. El conjunto del front: 307 archivos y 5642 pruebas, con 97,8 % de líneas.
+
+F7 trae lo siguiente:
+- en `RuleForm`, «Récord personal» fija push y 0 días; una regla de récord antigua con otros valores sigue editable;
+- `TemplateEditor` lista las variables de cada disparador;
+- las listas de avisos muestran push y aceptan `membership_id` nulo, y el filtro de canal suma push;
+- en Configuración, un interruptor «Push» y el intervalo en solo lectura («se cambia por consola», `push-interval --set`);
+- etiquetas y frases de auditoría del Sprint 10.
+
+F8 trae lo siguiente:
+- un menú de exportación con «CBOM de APEX (JSON)» y «CycloneDX 1.6 (JSON)»; cada opción acepta solo su tipo exacto;
+- la columna «Envoltura» en Llaves; la fila `kem` aparece sin «Rotar»;
+- `system-cbom.spec.ts`, que descarga los dos formatos y comprueba que no viaja material de llaves.
+
+`DESIGN-GAP` (BRECHAS 14.16): `Llaves.html` dibuja un solo botón «Exportar CBOM».
+
+Desajuste entre front y api: el filtro `purpose` de `GET /crypto/keys` solo acepta `encrypt`, `index` y `sign`. Por eso el front no ofrece `kem` en el filtro (`FILTERABLE_PURPOSES`). El api no cambia.
+
+Revisión: sin CRITICAL ni HIGH. Lo MEDIUM que se corrigió:
+- `api.blob` con `allow` compara el tipo exacto y reemplaza la lista por defecto, en vez de usar `startsWith`;
+- la búsqueda de material de llaves en el E2E recorre todo el JSON;
+- el foco y el teclado del menú.
+
+LOW aceptados:
+- el nombre de archivo que manda el api se limpia, pero conserva su extensión;
+- `no-store` no se comprueba desde el front;
+- al cerrar el menú con un clic fuera, el foco no vuelve al botón;
+- `WRAP_LABELS` no tiene texto de reserva, porque el esquema estricto rechaza antes un valor desconocido.
+
+Interpretaciones:
+- «Clásica · Transit» en lugar de «Clásica · OpenBao Transit»;
+- `z-index: 10` literal en el menú, como en `PageHeader` y `MemberCardList`: `tokens.css` no tiene esa variable.
+
+E2E: en la corrida de F8 falló `stack/avisos.spec.ts`, al esperar que el socio al que se le envió el aviso quedara sin botón «Omitir». La causa está comprobada en la base de desarrollo, con conteos y sin nombres: hay 40 avisos de WhatsApp pendientes, y 13 de los 16 socios que los tienen acumulan entre 2 y 4. La prueba suponía un aviso por socio, así que no es una regresión de F7. `2c334dd` cambia la prueba: espera la relectura de `/notifications/today`, comprueba que el id enviado ya no viene en ella, y que la pantalla muestra tantos «Omitir» de ese socio como avisos suyos quedan en la página. Corrida con P-E2E: 2 de 2 en verde.
+
+El guion de E2E que heredó F8 terminaba con un `cmp` de la copia previa del `.env` contra sí misma, que no comprobaba nada. Desde aquí, el `cmp` se hace después de la limpieza, contra el `.env` restaurado.

@@ -79,7 +79,7 @@ async def summary_for(session: AsyncSession, owner: MemberSession) -> MeSummaryO
         if wod is not None
         else None
     )
-    estado = str(planes.current.status) if planes.current is not None else "none"
+    estado = summary.status_of(planes)
     medios: list[PaymentMethodOut] = (
         list((await payments_service.methods(session)).items)
         if estado in PAYMENT_METHOD_STATUSES

@@ -42,7 +42,8 @@ AUDIT_TABLE = "crypto.crypto_keys"
 OUT_FAILED = "no se pudo crear el archivo de salida (¿ya existe o falta la carpeta?)"
 Formato = Literal["json", "cyclonedx"]
 OUT_MODE = 0o600
-OUT_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)  # 0 donde no existe (Windows); O_EXCL ya rechaza enlaces
+OUT_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW | getattr(os, "O_BINARY", 0)
 
 
 async def _export(

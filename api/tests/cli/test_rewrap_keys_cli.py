@@ -879,3 +879,18 @@ async def test_con_la_comprobacion_real_un_manifiesto_sin_fila_de_firma_se_recha
     assert resultado.exit_code == 2, resultado.output
     assert SIN_FIRMA_DEL_BUS in resultado.output
     assert await instantanea(custodia.fabrica) == antes
+
+
+@pytest.mark.parametrize(
+    ("codigo", "texto"),
+    [
+        ("kem_missing", "no hay una fila kem activa"),
+        ("kem_missing_y_mas", "kem_missing_y_mas"),  # PY-L3: no es un reemplazo de subcadena
+        ("xkem_missing", "xkem_missing"),
+        ("unwrap_failed", "unwrap_failed"),
+    ],
+)
+def test_el_texto_del_error_sale_de_un_mapa_explicito_de_codigos(codigo: str, texto: str) -> None:
+    from app.core.crypto.rewrap import error_text
+
+    assert error_text(codigo) == texto

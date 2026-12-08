@@ -262,3 +262,12 @@ def audit_detail(
     if result.error is not None:
         detalle["interrupted" if result.failed_key_id is None else "failed"] = True
     return detalle
+
+
+ERROR_TEXTS: Final[dict[str, str]] = {"kem_missing": "no hay una fila kem activa"}
+
+
+def error_text(code: str) -> str:
+    """Texto para el operador de un código de `CryptoError` con explicación propia (PY-L3); el
+    resto sale con su código tal cual."""
+    return ERROR_TEXTS.get(code, code)

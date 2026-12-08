@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Final, TypeGuard, get_args
 
 from app.modules.memberships.schemas import MemberPlan, MemberPlans
 from app.modules.payments.schemas import LastPayment, PaymentMethodOut
@@ -44,6 +45,25 @@ def plan_out(plan: MemberPlan | None) -> MePlanOut | None:
     )
 
 
+_ME_STATUSES: Final[frozenset[str]] = frozenset(get_args(MeStatus))
+
+
+def _is_me_status(valor: str) -> TypeGuard[MeStatus]:
+    return valor in _ME_STATUSES
+
+
+def status_of(plans: MemberPlans) -> MeStatus:
+    """Estado del socio: el de la membresía vigente o `none`. Se valida contra el `Literal`
+    `MeStatus` (PY-L5, S10-D106): un estado nuevo de `memberships` debe tratarse a propósito, no
+    pasar de largo hasta un fallo de validación del esquema de salida."""
+    if plans.current is None:
+        return "none"
+    valor = str(plans.current.status)
+    if not _is_me_status(valor):
+        raise ValueError(f"estado de membresía no visible para el socio: {valor!r}")
+    return valor
+
+
 def _balance(plans: MemberPlans) -> int | None:
     for plan in (plans.current, plans.future):
         if plan is not None and str(plan.status) == "pending_payment":
@@ -59,7 +79,7 @@ def build(
     my_result: MemberWodResult | None,
     methods: Sequence[PaymentMethodOut],
 ) -> MeSummaryOut:
-    status: MeStatus = str(plans.current.status) if plans.current is not None else "none"  # type: ignore[assignment]
+    status = status_of(plans)
     return MeSummaryOut(
         first_name=first_name,
         status=status,

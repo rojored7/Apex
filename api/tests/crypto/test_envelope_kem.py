@@ -359,8 +359,36 @@ def test_configured_wrap_alg_lee_settings_y_sin_configuracion_es_clasica(
     def sin_configuracion() -> None:
         raise ConfigError(missing=["DATABASE_URL"], invalid=[])
 
+    monkeypatch.setenv("ENV", "dev")
     monkeypatch.setattr(envelope, "get_settings", sin_configuracion)
-    assert envelope.configured_wrap_alg() == "classic"
+    assert envelope.configured_wrap_alg() == "classic"  # solo en desarrollo (PY-L4)
+
+
+@pytest.mark.parametrize("entorno", ["production", None, "otra-cosa"])
+def test_en_produccion_una_configuracion_no_cargable_se_propaga(
+    monkeypatch: pytest.MonkeyPatch, entorno: str | None
+) -> None:
+    """PY-L4 (V7, S10-D106): en producción (o con `ENV` ausente o inválido: falla cerrado) un
+    `ConfigError` NO cae a `classic`: el proceso real ya cargó `Settings`; no poder es un error."""
+    from app.core.config import ConfigError
+    from app.core.crypto import envelope
+
+    def sin_configuracion() -> None:
+        raise ConfigError(missing=["DATABASE_URL"], invalid=[])
+
+    from app.core.config_env import is_production_env
+
+    monkeypatch.setattr(
+        envelope, "is_production_env", is_production_env
+    )  # la real, no la de conftest
+    if entorno is None:
+        monkeypatch.delenv("ENV", raising=False)
+    else:
+        monkeypatch.setenv("ENV", entorno)
+    monkeypatch.chdir("/")  # sin `.env` que dé un `ENV`
+    monkeypatch.setattr(envelope, "get_settings", sin_configuracion)
+    with pytest.raises(ConfigError):
+        envelope.configured_wrap_alg()
 
 
 def test_configured_wrap_alg_no_traga_otros_errores(monkeypatch: pytest.MonkeyPatch) -> None:

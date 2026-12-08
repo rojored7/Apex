@@ -103,7 +103,7 @@ async def _flow(settings: Settings, opciones: RuntimeOptions, p: Pedido) -> None
                 fabrica, target=p.target, resolver=resolver, actor=actor, dry_run=True
             )
         except CryptoError as error:
-            reject(error.code.replace("kem_missing", "no hay una fila kem activa"), COMMAND)
+            reject(rewrap.error_text(error.code), COMMAND)
         if previa.total == 0:
             typer.echo(f"{COMMAND}: nada que re-envolver")
             return

@@ -17,8 +17,10 @@ Contrato (stdout y stderr juntos en `.output`):
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from click.testing import Result
@@ -315,6 +317,33 @@ async def test_verify_todo_valido_sale_0(
     assert "verify-backup:" in resultado.output
     _sin_secretos(resultado.output, juego, await _filas(firma_lista))
     assert ("verify", "ok") in await ops_de_firma(firma_lista, CLASE)
+
+
+async def test_verify_muestra_id_fecha_y_creador_de_la_llave_que_verifico(
+    settings_prueba: Settings, firma_lista: Fabrica, carpeta: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SEC-L3 (V7, S10-D106): el operador ve CUÁL llave de `backup.signature` avaló la firma."""
+    _juego(carpeta)
+    _firmar(settings_prueba, monkeypatch, carpeta)
+    async with firma_lista() as sesion:
+        llave = (await sesion.scalars(select(CryptoKey).where(CryptoKey.data_class == CLASE))).one()
+        llave_id, creada = llave.id, llave.created_at
+
+    resultado = _verificar(settings_prueba, monkeypatch, carpeta)
+
+    assert resultado.exit_code == 0, resultado.output
+    assert f"llave={llave_id}" in resultado.output
+    assert f"creada={creada.astimezone(UTC).isoformat(timespec='seconds')}" in resultado.output
+    assert "creador=sistema" in resultado.output
+
+
+def test_el_creador_de_la_llave_sale_como_sistema_o_con_su_id_nunca_con_el_correo() -> None:
+    """Revisión V7: el correo es dato personal; solo `sistema` o el id del usuario."""
+    from app.cli_ops.backup_verify import creator_label
+
+    quien = uuid4()
+    assert creator_label(SYSTEM_USER_ID) == "sistema"
+    assert creator_label(quien) == str(quien)
 
 
 async def test_verify_sin_fila_de_firma_del_bus_sale_3(

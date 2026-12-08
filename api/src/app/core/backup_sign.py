@@ -233,3 +233,29 @@ async def check_manifest(
         result="ok" if validas else "error",
     )
     return "valid" if validas else "invalid"
+
+
+@dataclass(frozen=True, slots=True)
+class SigningKeyInfo:
+    """La fila de llave que avaló una firma (SEC-L3): solo metadatos, nunca material."""
+
+    key_id: UUID
+    created_at: datetime
+    created_by: UUID
+
+
+async def verifying_key(
+    session: AsyncSession, manifest_bytes: bytes, *, name: str | None = None
+) -> SigningKeyInfo | None:
+    """La llave `backup.signature` cuya firma verifica el manifiesto (la primera, como
+    `check_manifest`), o `None`. Solo lectura. Deja ver al operador QUÉ llave avaló la firma:
+    `check_manifest` acepta la fila de cualquier llave `sign` de la clase."""
+    filas = await _filas_del_digest(session, bus_digest(manifest_bytes))
+    if name is not None:
+        filas = [f for f in filas if f.manifest_name == name]
+    llaves = await _llaves(session, filas)
+    for fila in filas:
+        llave = llaves.get(fila.key_id)
+        if llave is not None and _fila_verifica(fila, llave):
+            return SigningKeyInfo(llave.id, llave.created_at, llave.created_by)
+    return None

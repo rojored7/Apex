@@ -7,6 +7,10 @@ Puro: sin base, sin red, sin estado. Es el ÚNICO archivo de `src/` que importa 
     info    = b"apx-dek-wrap-kem-v1\n" + key_id + b"\n" + kem_id     (UUID en minúscula, ASCII)
     tag     = HMAC-SHA-256(K_auth, info || enc || ct)
     K_auth  = HKDF-SHA-256(semilla, salt=None, info=b"apx-dek-wrap-auth-v1")
+
+Poner la semilla y la DEK en ceros es de MEJOR ESFUERZO (PY-L2, SEC-L2; S10-D106): solo el
+`bytearray` que se pasa se borra; las copias inmutables `bytes` de Python (la derivada para la
+privada, `K_auth`, la DEK devuelta) no se pueden borrar y viven hasta que el recolector las libera.
 """
 
 from __future__ import annotations

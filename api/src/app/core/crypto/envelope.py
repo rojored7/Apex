@@ -28,7 +28,8 @@ local, una `transit-aes256-gcm96` es la `vault:v<n>:` de OpenBao y una `ML-KEM-7
   quien llama escriba nada. Solo afecta a las DEK nuevas: la lectura decide por la fila.
 
 La DEK que se pasa a `seal` no se modifica; quien llama la pone en ceros. El `repr` de `Sealed` no
-muestra el material.
+muestra el material. Poner en ceros semilla y DEK es de MEJOR ESFUERZO (PY-L2, SEC-L2; S10-D106):
+las copias inmutables `bytes` que Python crea por el camino no se pueden borrar.
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from app.core.config import ConfigError, get_settings
+from app.core.config_env import is_production_env
 from app.core.crypto import kem as kem_format
 from app.core.crypto.errors import CryptoError
 from app.core.crypto.models import CryptoKey
@@ -221,11 +223,14 @@ def envelope_for_new(creation: KeyProvider, *, kem: Envelope | None = None) -> E
 
 
 def configured_wrap_alg() -> str:
-    """`CRYPTO_WRAP_ALG` del proceso. Sin configuración cargable (pruebas, herramientas) es la
-    clásica: el valor seguro es el que no cambia nada; un proceso real ya cargó `Settings`."""
+    """`CRYPTO_WRAP_ALG` del proceso. Un proceso real ya cargó `Settings`: si no carga, en
+    producción es un error y se propaga (V7, PY-L4: caer a `classic` ocultaba una configuración
+    rota). Solo en desarrollo (pruebas, herramientas) la clásica, el valor que no cambia nada."""
     try:
         return str(get_settings().CRYPTO_WRAP_ALG)
     except ConfigError:
+        if is_production_env():
+            raise
         logger.warning("CRYPTO_WRAP_ALG: configuración no cargable; se usa la envoltura classic")
         return CLASSIC_WRAP
 

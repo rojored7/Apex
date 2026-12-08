@@ -9,16 +9,20 @@ tras restaurar el respaldo N: su firma quedó dentro del N+1). Nunca imprime fir
 
 from __future__ import annotations
 
+from datetime import UTC
 from pathlib import Path
 from typing import Annotated, Final
+from uuid import UUID
 
 import typer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import cli_base
 from app.cli_base import RuntimeOptions, _run, cli_runtime, reject, runtime_options, unit_of_work
 from app.cli_manifest import NOT_VETTED, backup_manifest_path, vetted_backup_manifest
-from app.core.backup_sign import check_manifest
+from app.core.backup_sign import check_manifest, verifying_key
 from app.core.config import Settings
+from app.core.context import SYSTEM_USER_ID
 from app.worker.jobs.backup_check import check_files
 
 COMMAND: Final = "verify-backup"
@@ -26,6 +30,21 @@ COMMAND: Final = "verify-backup"
 
 def _say(texto: str, *, error: bool = False) -> None:
     typer.echo(f"{COMMAND}: {texto}", err=error)
+
+
+def creator_label(user_id: UUID) -> str:
+    """Quién creó la llave (SEC-L3): `sistema` para el técnico o el id del usuario. Nunca su correo
+    (dato personal); el id basta para buscarlo en el panel."""
+    return "sistema" if user_id == SYSTEM_USER_ID else str(user_id)
+
+
+async def _key_line(session: AsyncSession, datos: bytes, name: str) -> str | None:
+    llave = await verifying_key(session, datos, name=name)
+    if llave is None:
+        return None
+    creada = llave.created_at.astimezone(UTC).isoformat(timespec="seconds")
+    quien = creator_label(llave.created_by)
+    return f"llave={llave.key_id} creada={creada} creador={quien}"
 
 
 async def _verify(settings: Settings, options: RuntimeOptions, ruta: Path) -> int:
@@ -41,8 +60,15 @@ async def _verify(settings: Settings, options: RuntimeOptions, ruta: Path) -> in
         with unit_of_work():
             async with session.begin():
                 resultado = await check_manifest(session, datos, name=manifiesto.name)
+                llave = (
+                    await _key_line(session, datos, manifiesto.name)
+                    if resultado == "valid"
+                    else None
+                )
     if resultado == "valid":
         _say(f"{manifiesto.name}: minisign, archivos y firma del bus válidos")
+        if llave is not None:
+            _say(f"firma del bus avalada por {llave}")
         return 0
     if resultado == "missing":
         _say(f"{manifiesto.name}: minisign y archivos bien; sin firma del bus", error=True)

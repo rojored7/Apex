@@ -78,6 +78,7 @@ from app.core.audit import AuditEntry, install_audit_listeners
 from app.core.clock import FrozenClock, reset_clock, set_clock
 from app.core.config import Settings, load_settings
 from app.core.context import SYSTEM_USER_ID, actor_scope
+from app.core.crypto import envelope
 from app.core.crypto.bootstrap import ensure_keys
 from app.core.crypto.keyring import Keyring, configure_keyring
 from app.core.crypto.local_provider import LocalFileProvider
@@ -773,6 +774,17 @@ def restaurar_bus() -> Iterator[None]:
     finally:
         events._subscribers.clear()
         events._subscribers.update(foto)
+
+
+@pytest.fixture(autouse=True)
+def _entorno_dev_para_la_envoltura(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PY-L4 (V7): `configured_wrap_alg` falla en producción si `Settings` no carga, y sin `ENV`
+    se asume producción. Las pruebas que no arman un entorno completo son de desarrollo: solo
+    cuando la prueba fija `ENV` en el entorno manda el valor real (p. ej. `test_envelope_kem`)."""
+    real = envelope.is_production_env
+    monkeypatch.setattr(
+        envelope, "is_production_env", lambda: real() if "ENV" in os.environ else False
+    )
 
 
 @pytest.fixture(autouse=True)

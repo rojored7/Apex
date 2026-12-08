@@ -301,3 +301,15 @@ async def test_el_numero_de_serie_cambia_en_cada_corrida_cyclonedx(
     segunda = json.loads(_correr(settings_prueba, monkeypatch, "--format", "cyclonedx").stdout)
 
     assert primera["serialNumber"] != segunda["serialNumber"]
+
+
+def test_la_salida_no_sigue_enlaces_simbolicos() -> None:
+    """PY-L6 (V7, S10-D106): `--out` abre con O_EXCL y O_NOFOLLOW (donde el sistema lo da)."""
+    import os
+
+    from app.cli_ops import cbom
+
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    assert cbom.NOFOLLOW == nofollow
+    assert cbom.OUT_FLAGS & nofollow == nofollow
+    assert cbom.OUT_FLAGS & os.O_EXCL

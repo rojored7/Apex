@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Final
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +41,7 @@ from app.modules.notifications.channels.base import (
 )
 from app.modules.notifications.events import ChannelName
 from app.modules.notifications.models import Notification
+from app.modules.notifications.sending_queries import SessionFactory
 from app.modules.settings.schemas import ChannelsSettings
 
 logger = logging.getLogger("app.notifications")
@@ -157,7 +158,7 @@ class PushDelivery:
         ]
         return _summary(list(resultados))
 
-    async def after(self, sf: Any, target: object, result: ChannelResult) -> None:
+    async def after(self, sf: SessionFactory, target: object, result: ChannelResult) -> None:
         """Da de baja (`gone`) las suscripciones muertas: filas `update` auditadas sin secretos."""
         if not isinstance(target, PushTargets) or not target.dead:
             return

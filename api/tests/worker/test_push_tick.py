@@ -267,6 +267,31 @@ async def test_dos_fallos_no_alertan_y_un_exito_corta_la_racha(
 
 
 @pytest.mark.usefixtures("reloj_worker")
+async def test_apagar_el_push_corta_la_racha_de_fallos(
+    session_factory: Fabrica, alertas: GrabadoraDeAlertas
+) -> None:
+    """PY-L1 (V7): dos fallos, apagado y encendido, un fallo: NO es una racha de tres."""
+    reloj = Reloj()
+    envio = Envio(RuntimeError("x"))
+    puerta = Puerta(PushSchedule(True, 60))
+    tic = _tic(session_factory, puerta, envio, reloj)
+    for _ in range(2):
+        assert await tic() == "failed"
+        reloj.avanzar(60)
+    puerta.valor = PushSchedule(False, 60)
+    assert await tic() == "disabled"
+    puerta.valor = PushSchedule(True, 60)
+    reloj.avanzar(60)
+    assert await tic() == "failed"
+    assert alertas.codigos == []
+    reloj.avanzar(60)
+    await tic()
+    reloj.avanzar(60)
+    await tic()  # tres seguidos desde el reencendido: ahora si
+    assert alertas.codigos == ["push_send_failing"]
+
+
+@pytest.mark.usefixtures("reloj_worker")
 async def test_un_envio_colgado_se_corta_por_el_tope_y_cuenta_como_fallo(
     session_factory: Fabrica, alertas: GrabadoraDeAlertas
 ) -> None:

@@ -50,7 +50,9 @@ def test_vapid_la_privada_solo_en_worker_y_tools_y_la_publica_tambien_en_api() -
     """S10-D38, M-7: el api solo recibe `VAPID_PUBLIC_KEY`; worker y tools reciben las tres."""
     api = bloque_de("api")
     assert re.search(r"^\s+VAPID_PUBLIC_KEY:", api, re.M)
-    assert not re.search(r"VAPID_PRIVATE_KEY", api)
+    # SEC-L1 (V7): el api la vacía en su `environment` (gana a `env_file`); nunca la interpola.
+    assert re.search(r'^\s+VAPID_PRIVATE_KEY:\s*""\s*$', api, re.M)
+    assert not re.search(r"VAPID_PRIVATE_KEY:\s*\$", api)
     for servicio in ("worker", "tools"):
         bloque = bloque_de(servicio)
         for nombre in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"):

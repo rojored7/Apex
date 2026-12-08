@@ -1,7 +1,8 @@
 """`should_send_push(now, last, interval_s)` y `PUSH_TICK_S` (S10-D7; S10-D40). Rojo D7.
 
 Pura, con reloj monótono en segundos: el primer tic tras arrancar (`last is None`) envía; después
-solo cuando pasó el intervalo entero. Valores calculados a mano.
+cuando pasó el intervalo menos medio tic (V7, PY-M1, S10-D106): la variación del planificador
+(`now - last = intervalo - 0,05`) ya no estira el intervalo real un tic entero. Valores a mano.
 """
 
 from __future__ import annotations
@@ -23,19 +24,29 @@ def test_el_primer_tic_tras_arrancar_envia_con_cualquier_intervalo() -> None:
     ("now", "last", "intervalo", "esperado"),
     [
         (100.0, 100.0, 300, False),  # justo despues de enviar
-        (399.9, 100.0, 300, False),  # faltan 0,1 s
+        (384.9, 100.0, 300, False),  # faltan 15,1 s: mas de medio tic
+        (385.0, 100.0, 300, True),  # exacto: intervalo - 15 s (medio tic)
+        (399.95, 100.0, 300, True),  # PY-M1: 0,05 s de jitter bajo el intervalo
         (400.0, 100.0, 300, True),  # exacto: toca
         (900.0, 100.0, 300, True),  # pasado de sobra
         (160.0, 100.0, 60, True),  # cota minima
-        (159.0, 100.0, 60, False),
+        (145.0, 100.0, 60, True),  # 60 - 15
+        (144.9, 100.0, 60, False),
         (3_700.0, 100.0, 3_600, True),  # cota maxima
-        (3_699.0, 100.0, 3_600, False),
+        (3_685.0, 100.0, 3_600, True),
+        (3_684.9, 100.0, 3_600, False),
     ],
 )
-def test_toca_solo_cuando_paso_el_intervalo_entero(
+def test_toca_cuando_pasa_el_intervalo_menos_medio_tic(
     now: float, last: float, intervalo: int, esperado: bool
 ) -> None:
     assert should_send_push(now, last, intervalo) is esperado
+
+
+def test_la_tolerancia_es_medio_tic_y_no_rompe_el_ritmo_de_un_tic_por_intervalo_corto() -> None:
+    # Con 60 s y tics de 30 s, un tic tras 30 s NO envia (30 < 45): el intervalo no se parte.
+    assert should_send_push(130.0, 100.0, 60) is False
+    assert should_send_push(100.0 + 60 - PUSH_TICK_S / 2, 100.0, 60) is True
 
 
 def test_un_intervalo_mas_corto_vale_en_el_siguiente_tic() -> None:

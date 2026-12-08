@@ -190,6 +190,20 @@ def _forbid_exposed_signing_key() -> None:
         raise StartupError("signing_key_exposed")
 
 
+def _forbid_exposed_vapid_private(settings: Settings) -> None:
+    """SEC-L1 (S10-D38, S10-D106): la privada VAPID es solo de worker y tools; el api no arranca si
+    la recibe (sin valor en el log). `compose.yml` la deja vacía en el `environment` del api."""
+    if settings.VAPID_PRIVATE_KEY is not None:
+        logger.error("vapid_private_key_exposed")
+        raise StartupError("vapid_private_key_exposed")
+
+
+def _forbid_exposed_secrets(settings: Settings) -> None:
+    """Las dos guardas de secretos que el api nunca debe ver: firma de la auditoría y VAPID."""
+    _forbid_exposed_signing_key()
+    _forbid_exposed_vapid_private(settings)
+
+
 async def _startup(
     settings: Settings, *, run_migrations_on_startup: bool, migrations_script_location: str | None
 ) -> CryptoState:
@@ -211,7 +225,7 @@ async def _startup(
     # (o con permisos abiertos) o sin llave JWT el proceso termina y el log nunca lleva material.
     try:
         check_secrets_or_exit(settings)  # US-039: nombres de variable, nunca valores
-        _forbid_exposed_signing_key()  # S7-D23 (2)
+        _forbid_exposed_secrets(settings)  # S7-D23 (2); S10-D106, SEC-L1
         configure_security(settings)
         configure_provider(get_provider_named(settings, settings.CRYPTO_PROVIDER))
     except Exception:

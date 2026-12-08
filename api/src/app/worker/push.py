@@ -103,6 +103,7 @@ class PushTick:
         try:
             horario = await self._gate()
             if not horario.enabled:
+                self._failures = 0  # PY-L1: apagar corta la racha; la siguiente cuenta desde cero
                 return "disabled"
             ahora = self._monotonic()
             if not should_send_push(ahora, self._last, horario.interval_s):

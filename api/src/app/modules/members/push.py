@@ -252,6 +252,7 @@ async def disable_push_subscriptions(
     consulta = (
         select(PushSubscription)
         .where(PushSubscription.id.in_(lista), PushSubscription.disabled_at.is_(None))
+        .order_by(PushSubscription.created_at, PushSubscription.id)  # DB-L1: el orden de _live_of
         .with_for_update()
         .execution_options(populate_existing=True)
     )

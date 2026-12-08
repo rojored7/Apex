@@ -274,6 +274,35 @@ async def test_targets_y_baja_por_envio(session: AsyncSession, actor: UsuarioPru
     assert len(await service.push_targets_for(session, m)) == 1
 
 
+async def test_la_baja_por_envio_bloquea_en_el_orden_de_creacion(
+    session: AsyncSession, actor: UsuarioPrueba
+) -> None:
+    """DB-L1 (V7, S10-D106): `FOR UPDATE` con `ORDER BY (created_at, id)`, el orden de `_live_of`:
+    dos pasadas que dan de baja los mismos destinos no se cruzan en un interbloqueo."""
+    from sqlalchemy import event
+
+    m = await socio(session)
+    for n in (1, 2, 3):
+        await agregar(session, m, datos(n), actor.id)
+    ids = [t.id for t in await service.push_targets_for(session, m)]
+    vistas: list[str] = []
+
+    def espiar(_c: Any, _cur: Any, sentencia: str, *_a: Any) -> None:
+        if "FOR UPDATE" in sentencia and "push_subscriptions" in sentencia:
+            vistas.append(sentencia)
+
+    sync_engine = session.bind.sync_engine  # type: ignore[union-attr]
+    event.listen(sync_engine, "before_cursor_execute", espiar)
+    try:
+        with peticion(session, actor.id):
+            await service.disable_push_subscriptions(session, ids, "gone")
+            await session.commit()
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", espiar)
+    assert vistas, "no se vio la consulta con FOR UPDATE"
+    assert all("ORDER BY" in v and v.index("ORDER BY") < v.index("FOR UPDATE") for v in vistas)
+
+
 # Auditoría y base ------------------------------------------------------------------------------
 
 

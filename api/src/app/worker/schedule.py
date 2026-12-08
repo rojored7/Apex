@@ -78,5 +78,9 @@ def simulated_name(job: str) -> str:
 def should_send_push(now: float, last: float | None, interval_s: int) -> bool:
     """¿Toca una pasada de envío push? (S10-D40). `now` y `last` son lecturas de un reloj
     monótono en segundos; el primer tic tras arrancar (`last is None`) envía y después solo
-    cuando pasó el intervalo entero. La resolución real es la del tic (`PUSH_TICK_S`)."""
-    return last is None or now - last >= interval_s
+    cuando pasó el intervalo menos medio tic (V7, PY-M1, S10-D106): el planificador dispara con
+    una variación de décimas de segundo y, con el intervalo exacto, un tic que llega 0,05 s antes
+    esperaba otro tic entero (el intervalo real se estiraba hasta 2x en las cotas bajas). La
+    resolución es la del tic (`PUSH_TICK_S`): con un intervalo que no es múltiplo del tic el
+    envío puede salir hasta medio tic antes de lo configurado."""
+    return last is None or now - last >= interval_s - PUSH_TICK_S / 2

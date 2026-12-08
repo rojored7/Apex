@@ -148,6 +148,9 @@ services:
       USER_PASSWORD_CHANGE_LIMIT_PER_15MIN: ${USER_PASSWORD_CHANGE_LIMIT_PER_15MIN:-5}
       # S10-D38 (M-7): el api solo conoce la pública; la privada es de worker y tools.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      # SEC-L1 (S10-D106): `env_file: .env` puede traer la privada en desarrollo; en blanco el api
+      # la ignora y, si la recibiera, no arranca (`vapid_private_key_exposed`).
+      VAPID_PRIVATE_KEY: ""
       # S10-D51 (S10-D18): envoltura de las DEK nuevas; apagada (classic). El worker no crea llaves.
       CRYPTO_WRAP_ALG: ${CRYPTO_WRAP_ALG:-classic}
       TV_IP_LIMIT: ${TV_IP_LIMIT:-12}

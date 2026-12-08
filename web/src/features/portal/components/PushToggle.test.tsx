@@ -358,6 +358,19 @@ describe("PushToggle · errores al activar", () => {
     expect(browser.current()).toBe(existing);
   });
 
+  it("TS-M1: si no se puede leer la suscripción previa, un alta rechazada no cancela nada (se asume que había una)", async () => {
+    const { user } = setup({ permission: "granted" }, { [POST_KEY]: apiError(409, "push_endpoint_in_use") });
+    await waitFor(() => {
+      expect(state()).toHaveTextContent("No activadas");
+    });
+    browser.getRegistration.mockRejectedValueOnce(new Error("sin acceso"));
+
+    await user.click(activate());
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(browser.current()?.unsubscribe).not.toHaveBeenCalled();
+  });
+
   it("un 429 dice cuánto esperar", async () => {
     const { user } = setup({}, { [POST_KEY]: apiError(429, "rate_limited", { "Retry-After": "20" }) });
     await waitFor(() => {

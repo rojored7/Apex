@@ -131,7 +131,8 @@ export function PushToggle() {
     // TS-M1: `subscribe` devuelve la suscripción que el navegador ya tenía (celular compartido); esa no es de esta llamada.
     let hadBefore = false;
     try {
-      hadBefore = (subscription.current ?? (await getBrowserSubscription().catch(() => null))) !== null;
+      // Si no se puede leer, se asume que había una: es lo que no se debe cancelar.
+      hadBefore = (subscription.current ?? (await getBrowserSubscription().catch(() => "unreadable"))) !== null;
       created = await enableBrowserPush(fetchPushPublicKey);
       await register.mutateAsync(toSubscriptionBody(created));
       subscription.current = created;

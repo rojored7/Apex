@@ -71,6 +71,15 @@ regexes = [
   '''hvs\.CAESIsecreto123456''',
   '''hvs\.raiz-efimera-0123''',
   '''centinela-owner-0123456789abc''',
+  # Sprint 10 (V1, S10-D109): valores ficticios de pruebas, por valor exacto: la llave VAPID PÚBLICA
+  # inventada del portal (push.test.ts y test/portal.tsx), el vector fijo de ML-KEM (kem_wrap_v1.json),
+  # la referencia transit de test_custody_kem.py, el nombre de la restricción de 0054 y los nombres de
+  # archivo de test_exposure.py.
+  '''BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U''',
+  '''transit-aes256-gcm96''',
+  '''3527b8a207056e7cac595d02435823def37e61b6201507c1cde29eb9362379aa''',
+  '''sign-ed25519.key''',
+  '''sign-MLDSA65.key''',
 ]
 # Sprint 4A (V9.7): tres commits intermedios, nunca publicados con secretos reales, que citan la
 # cabecera PEM como texto: dbc352e (literal de prueba de init-keys, partido en 8339138) y las dos

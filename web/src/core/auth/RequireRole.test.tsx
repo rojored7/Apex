@@ -10,7 +10,6 @@ import { createAppRouter } from "../../routes";
 import { mockApi, testQueryClient } from "../../test/server";
 import { signInAs, signOutForTests } from "../../test/session";
 import { api } from "../api/client";
-import type { ApiError } from "../api/errors";
 import { getSession } from "./session";
 import { SessionRoleProvider } from "./SessionRole";
 
@@ -23,7 +22,7 @@ function PlanesQueLlamanAlApi() {
   return (
     <>
       <h1>Planes</h1>
-      {query.isError && <p role="alert">{(query.error as ApiError).message}</p>}
+      {query.isError && <p role="alert">{query.error.message}</p>}
     </>
   );
 }

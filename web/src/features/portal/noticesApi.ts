@@ -22,7 +22,7 @@ import {
   type MeNoticeView,
 } from "./noticeSchemas";
 import { isSubscriptionGone } from "./noticeErrors";
-import type { SubscriptionBody } from "./lib/push";
+import type { SubscriptionBody } from "../../shared/push/push";
 
 export const NOTICES_KEY = ["portal-notices"] as const;
 const CHANNELS_KEY = [...NOTICES_KEY, "channels"] as const;

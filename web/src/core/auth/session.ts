@@ -27,6 +27,7 @@ import { isApiError } from "../api/errors";
 import { queryClient } from "../api/queryClient";
 import { API_ERROR_CODES } from "../api/errorCodes";
 import { HTTP_UNAUTHORIZED } from "../api/status";
+import { releaseBrowserPush } from "../../shared/push/push";
 import { ROLES, type Role } from "./permissions";
 import { hasRefreshLock, openTabSync, withRefreshLock, type AuthMessage, type OutgoingAuthMessage, type TabSync } from "./tabSync";
 
@@ -367,7 +368,22 @@ export async function refreshCurrentUser(): Promise<void> {
   }
 }
 
+const PUSH_RELEASE_TIMEOUT_MS = 3000;
+
+/** SEC-M2: la baja del push del socio, antes de soltar el token; con tope de tiempo para no retener el cierre. */
+async function releaseMemberPush(): Promise<void> {
+  if (state.user?.role !== "member") return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, PUSH_RELEASE_TIMEOUT_MS);
+  });
+  const release = releaseBrowserPush((endpoint) => api.delete<unknown>("/me/push-subscription", { body: { endpoint }, skipAuthRetry: true }));
+  await Promise.race([release, limit]);
+  clearTimeout(timer);
+}
+
 async function runLogout(): Promise<LogoutResult> {
+  await releaseMemberPush();
   let serverConfirmed: boolean;
   try {
     await api.post<unknown>("/auth/logout", { skipAuthRetry: true });

@@ -3,7 +3,7 @@
 // - Activar (el gesto): permiso, registro de /sw.js con alcance /mi, llave pública VAPID y suscripción (`userVisibleOnly`).
 // - Sin permiso no se registra nada; un fallo de la llave o de la suscripción se propaga.
 // - El cuerpo del alta lleva endpoint y las dos llaves; ni el endpoint ni las llaves se escriben en la consola.
-import { FAKE_AUTH, FAKE_ENDPOINT, FAKE_P256DH, installPushBrowser, type PushBrowser } from "../../../test/pushBrowser";
+import { FAKE_AUTH, FAKE_ENDPOINT, FAKE_P256DH, installPushBrowser, type PushBrowser } from "../../test/pushBrowser";
 import {
   detectPushCapability,
   disableBrowserPush,

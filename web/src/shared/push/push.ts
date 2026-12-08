@@ -117,3 +117,18 @@ export async function disableBrowserPush(subscription: PushSubscription): Promis
   const cancelled = await subscription.unsubscribe();
   if (!cancelled) throw new Error("El navegador no pudo cancelar la suscripción");
 }
+
+/**
+ * SEC-M2: al cerrar sesión el socio deja de recibir avisos en este navegador. Si hay una suscripción, avisa al api con su
+ * `endpoint` (`notifyApi`) y la cancela en el navegador. Mejor esfuerzo: nunca lanza ni bloquea el cierre de sesión.
+ */
+export async function releaseBrowserPush(notifyApi: (endpoint: string) => Promise<unknown>): Promise<void> {
+  try {
+    const current = await getBrowserSubscription();
+    if (current === null) return;
+    await notifyApi(current.endpoint).catch(() => undefined);
+    await current.unsubscribe();
+  } catch {
+    // Sin permiso, sin service worker o sin red: el cierre de sesión sigue.
+  }
+}

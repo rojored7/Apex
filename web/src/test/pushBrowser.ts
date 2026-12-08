@@ -74,7 +74,8 @@ export function installPushBrowser(options: PushBrowserOptions = {}): PushBrowse
   });
   const subscribe = vi.fn(() => {
     if (subscribeError) return Promise.reject(subscribeError);
-    subscription = fakeSubscription();
+    // Como el navegador real: si ya hay una suscripción para esa llave, `subscribe` devuelve la misma.
+    subscription ??= fakeSubscription();
     return Promise.resolve(subscription);
   });
   const registration = {

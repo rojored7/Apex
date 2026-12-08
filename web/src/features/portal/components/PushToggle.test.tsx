@@ -104,6 +104,40 @@ describe("PushToggle · estados", () => {
     });
   });
 
+  it("TS-L4: al volver a la pestaña la revisión es silenciosa: no pasa por «Comprobando…» y conserva la vista", async () => {
+    setup({ existingSubscription: true, permission: "granted" });
+    await ready();
+    await waitFor(() => {
+      expect(state()).toHaveTextContent("Activas");
+    });
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      seen.push(document.body.textContent);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    observer.disconnect();
+
+    expect(seen.some((text) => text.includes("Comprobando"))).toBe(false);
+    expect(state()).toHaveTextContent("Activas");
+  });
+
+  it("TS-L4: si al volver a la pestaña no se puede leer la suscripción, conserva la vista", async () => {
+    setup({ existingSubscription: true, permission: "granted" });
+    await ready();
+    await waitFor(() => {
+      expect(state()).toHaveTextContent("Activas");
+    });
+    browser.getRegistration.mockRejectedValueOnce(new Error("sin acceso"));
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(state()).toHaveTextContent("Activas");
+  });
+
   it("anuncia el cambio de estado en una región viva y el botón conserva su sitio al cambiar", async () => {
     setup({ existingSubscription: true, permission: "granted" });
     await ready();
@@ -305,6 +339,23 @@ describe("PushToggle · errores al activar", () => {
     await waitFor(() => {
       expect(browser.current()?.unsubscribe).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it.each([
+    [409, "push_endpoint_in_use"],
+    [409, "consent_required"],
+  ])("TS-M1: un %i `%s` NO cancela una suscripción que el navegador ya tenía (celular compartido con otra cuenta)", async (status, code) => {
+    const { user } = setup({ existingSubscription: true, permission: "granted" }, { [POST_KEY]: apiError(status, code), [CHANNELS_KEY]: { status: 200, body: meChannels() } });
+    await waitFor(() => {
+      expect(state()).toHaveTextContent("No activadas");
+    });
+    const existing = browser.current();
+
+    await user.click(activate());
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(existing?.unsubscribe).not.toHaveBeenCalled();
+    expect(browser.current()).toBe(existing);
   });
 
   it("un 429 dice cuánto esperar", async () => {

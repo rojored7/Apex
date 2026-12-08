@@ -1,7 +1,7 @@
 // S10-F5 · US-194 (Portal_Avisos.html, «Notificaciones en este celular»): activar y desactivar el push web de ESTE navegador.
 // - Cuatro estados, siempre con texto e icono: «Activas», «No activadas», «Bloqueadas por el navegador» y «No compatibles» (sin PushManager,
 //   o iPhone sin instalar la app: muestra la guía de instalación).
-// - Nada se registra ni se pide hasta el gesto: /sw.js y el permiso salen del clic en «Activar notificaciones» (`lib/push.ts`).
+// - Nada se registra ni se pide hasta el gesto: /sw.js y el permiso salen del clic en «Activar notificaciones» (`shared/push/push.ts`).
 // - Activar: permiso, registro, llave pública, suscripción y alta en el api; si el alta falla se deshace la suscripción del navegador.
 //   Desactivar: baja en el api y, solo si salió bien (o el api ya no la tenía), en el navegador.
 // - Ni el endpoint ni las llaves se muestran, se guardan ni se escriben en la consola.
@@ -17,7 +17,7 @@ import {
   notificationPermission,
   PushRefusedError,
   toSubscriptionBody,
-} from "../lib/push";
+} from "../../../shared/push/push";
 import { fetchPushPublicKey, usePortalChannels, useRegisterPush, useUnregisterPush } from "../noticesApi";
 import { isSubscriptionGone, PUSH_ERROR_MESSAGES, pushDisableError, pushEnableError } from "../noticeErrors";
 import { InstallGuide } from "./InstallGuide";
@@ -100,14 +100,24 @@ export function PushToggle() {
 
   // «Bloqueadas» y «Activas» pueden cambiar en los ajustes del navegador: al volver a la pestaña se vuelve a mirar.
   useEffect(() => {
+    let alive = true;
+    // TS-L4: la revisión es silenciosa. No pasa por «Comprobando…» (la región viva lo anunciaría): la vista cambia solo si el resultado difiere,
+    // y si el navegador no deja leer la suscripción se conserva la actual.
     const recheck = (): void => {
       if (document.visibilityState !== "visible" || running.current) return;
-      const capability = detectPushCapability();
-      if (capability.kind === "unsupported") return;
-      setView((current) => (current === "blocked" || current === "on" || current === "off" ? "checking" : current));
+      if (detectPushCapability().kind === "unsupported") return;
+      getBrowserSubscription()
+        .then((found) => {
+          if (!alive || running.current) return;
+          subscription.current = found;
+          const next: View = notificationPermission() === "denied" ? "blocked" : found !== null && notificationPermission() === "granted" ? "on" : "off";
+          setView((current) => (current === "blocked" || current === "on" || current === "off" ? next : current));
+        })
+        .catch(() => undefined);
     };
     document.addEventListener("visibilitychange", recheck);
     return () => {
+      alive = false;
       document.removeEventListener("visibilitychange", recheck);
     };
   }, []);
@@ -118,14 +128,17 @@ export function PushToggle() {
     setBusy("activating");
     setError(null);
     let created: PushSubscription | null = null;
+    // TS-M1: `subscribe` devuelve la suscripción que el navegador ya tenía (celular compartido); esa no es de esta llamada.
+    let hadBefore = false;
     try {
+      hadBefore = (subscription.current ?? (await getBrowserSubscription().catch(() => null))) !== null;
       created = await enableBrowserPush(fetchPushPublicKey);
       await register.mutateAsync(toSubscriptionBody(created));
       subscription.current = created;
       setView("on");
     } catch (failure) {
       // El alta falló: no se deja una suscripción en el navegador que el api no conoce.
-      if (created !== null) await disableBrowserPush(created).catch(() => undefined);
+      if (created !== null && !hadBefore) await disableBrowserPush(created).catch(() => undefined);
       if (failure instanceof PushRefusedError && failure.refusal === "denied") setView("blocked");
       else setError(failure instanceof PushRefusedError ? PUSH_ERROR_MESSAGES.dismissed : pushEnableError(failure));
     } finally {

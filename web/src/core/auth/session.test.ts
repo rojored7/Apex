@@ -13,6 +13,7 @@ import { api } from "../api/client";
 import { ApiError } from "../api/errors";
 import { queryClient } from "../api/queryClient";
 import { installTabDoubles, openChannels, posted, resetTabDoubles, type FakeLockManager } from "../../test/authChannel";
+import { installPushBrowser, FAKE_ENDPOINT, type PushBrowser } from "../../test/pushBrowser";
 import { mockApi, type MockReply, type RecordedCall } from "../../test/server";
 import { testUser } from "../../test/session";
 import { RequireAuth } from "./RequireAuth";
@@ -364,6 +365,69 @@ describe("usuario de la sesión (GET /auth/me)", () => {
     await refreshCurrentUser();
 
     expect(server.calls).toHaveLength(0);
+  });
+});
+
+describe("cierre de sesión · push del socio (SEC-M2)", () => {
+  let browser: PushBrowser | null = null;
+  afterEach(() => {
+    browser?.restore();
+    browser = null;
+  });
+  const signInMember = (): void => {
+    setSession({ accessToken: OLD, user: testUser("member") });
+  };
+
+  it("un socio con suscripción: DELETE /me/push-subscription con su endpoint, luego la cancela en el navegador y cierra la sesión", async () => {
+    browser = installPushBrowser({ existingSubscription: true, permission: "granted" });
+    const existing = browser.current();
+    const server = mockApi({ "DELETE /me/push-subscription": { status: 204 }, "POST /auth/logout": { status: 204 } });
+    signInMember();
+
+    await expect(logout()).resolves.toEqual({ serverConfirmed: true });
+
+    const calls = server.callsTo("DELETE /me/push-subscription");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.headers.get("Authorization")).toBe(`Bearer ${OLD}`);
+    expect(calls[0]?.body).toEqual({ endpoint: FAKE_ENDPOINT });
+    expect(existing?.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(getSession().status).toBe("anonymous");
+  });
+
+  it("si el DELETE falla la sesión se cierra igual y la suscripción del navegador se cancela", async () => {
+    browser = installPushBrowser({ existingSubscription: true, permission: "granted" });
+    const existing = browser.current();
+    mockApi({ "DELETE /me/push-subscription": SERVER_ERROR, "POST /auth/logout": { status: 204 } });
+    signInMember();
+
+    await expect(logout()).resolves.toEqual({ serverConfirmed: true });
+
+    expect(existing?.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(getSession().status).toBe("anonymous");
+  });
+
+  it("un socio sin suscripción en el navegador no llama al DELETE", async () => {
+    browser = installPushBrowser();
+    const server = mockApi({ "POST /auth/logout": { status: 204 } });
+    signInMember();
+
+    await logout();
+
+    expect(server.callsTo("DELETE /me/push-subscription")).toHaveLength(0);
+    expect(getSession().status).toBe("anonymous");
+  });
+
+  it("el personal no toca el push al cerrar sesión", async () => {
+    browser = installPushBrowser({ existingSubscription: true, permission: "granted" });
+    const existing = browser.current();
+    const server = mockApi({ "POST /auth/logout": { status: 204 } });
+    signIn();
+
+    await logout();
+
+    expect(browser.getRegistration).not.toHaveBeenCalled();
+    expect(server.callsTo("DELETE /me/push-subscription")).toHaveLength(0);
+    expect(existing?.unsubscribe).not.toHaveBeenCalled();
   });
 });
 

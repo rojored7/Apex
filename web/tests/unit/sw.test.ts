@@ -17,7 +17,8 @@ function load() {
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: OpenCall[] = [];
   const focused: string[] = [];
-  let windows: { url: string; focus: () => Promise<void> }[] = [];
+  let windows: { url: string; focus: () => Promise<void>; navigate: (url: string) => Promise<void> }[] = [];
+  const navigated: string[] = [];
   const self = {
     location: { origin: "https://apex.test" },
     addEventListener: (type: string, fn: Handler) => handlers.set(type, fn),
@@ -42,8 +43,13 @@ function load() {
     shown,
     opened,
     focused,
+    navigated,
     setWindows: (urls: string[]) => {
-      windows = urls.map((url) => ({ url, focus: () => (focused.push(url), Promise.resolve()) }));
+      windows = urls.map((url) => ({
+        url,
+        focus: () => (focused.push(url), Promise.resolve()),
+        navigate: (to: string) => (navigated.push(to), Promise.resolve()),
+      }));
     },
   };
 }
@@ -163,5 +169,43 @@ describe("public/sw.js", () => {
     await done();
     expect(opened).toEqual([]);
     expect(focused).toEqual(["https://apex.test/mi/avisos"]);
+  });
+
+  it("TS-L2: cada aviso lleva tag y renotify para que uno nuevo reemplace al anterior", async () => {
+    const { handlers, shown } = load();
+    const { event, done } = pushEvent({ title: "t", body: "b" });
+    handlers.get("push")?.(event);
+    await done();
+    expect(shown[0]?.options["tag"]).toBe("apex-aviso");
+    expect(shown[0]?.options["renotify"]).toBe(true);
+  });
+
+  it("TS-L1: con una ventana del portal en otra ruta la navega y la enfoca en vez de abrir otra", async () => {
+    const { handlers, opened, focused, navigated, setWindows } = load();
+    setWindows(["https://apex.test/mi/progreso"]);
+    const { event, done } = clickEvent("/mi/avisos");
+    handlers.get("notificationclick")?.(event);
+    await done();
+    expect(opened).toEqual([]);
+    expect(navigated).toEqual(["/mi/avisos"]);
+    expect(focused).toEqual(["https://apex.test/mi/progreso"]);
+  });
+
+  it("TS-L1: si hay una ventana en la ruta exacta se enfoca esa aunque haya otra del portal antes", async () => {
+    const { handlers, opened, focused, navigated, setWindows } = load();
+    setWindows(["https://apex.test/mi/progreso", "https://apex.test/mi/avisos"]);
+    const { event, done } = clickEvent("/mi/avisos");
+    handlers.get("notificationclick")?.(event);
+    await done();
+    expect([opened, navigated, focused]).toEqual([[], [], ["https://apex.test/mi/avisos"]]);
+  });
+
+  it("TS-L1: una ventana de otro origen o fuera de /mi no se reutiliza", async () => {
+    const { handlers, opened, setWindows } = load();
+    setWindows(["https://evil.test/mi/avisos", "https://apex.test/miradas", "https://apex.test/socios"]);
+    const { event, done } = clickEvent("/mi/avisos");
+    handlers.get("notificationclick")?.(event);
+    await done();
+    expect(opened).toEqual([{ url: "/mi/avisos" }]);
   });
 });

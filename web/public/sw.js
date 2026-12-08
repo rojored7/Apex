@@ -7,6 +7,7 @@
 const ICON = "/brand/apex-icon-192.png";
 const BADGE = "/brand/apex-badge-96.png";
 const HOME = "/mi";
+const TAG = "apex-aviso";
 const DEFAULT_TITLE = "APEX";
 const DEFAULT_BODY = "Tienes un aviso nuevo en APEX.";
 const MAX_TITLE = 80;
@@ -18,6 +19,16 @@ function safeUrl(value) {
   if (typeof value !== "string" || !OWN_ROUTE.test(value)) return HOME;
   if (value.indexOf("//") !== -1 || value.indexOf("..") !== -1) return HOME;
   return value;
+}
+
+// Una ventana del propio origen cuya ruta es /mi o cuelga de /mi/.
+function isPortalWindow(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.origin === self.location.origin && (parsed.pathname === HOME || parsed.pathname.indexOf(HOME + "/") === 0);
+  } catch {
+    return false;
+  }
 }
 
 function text(value, fallback, max) {
@@ -44,6 +55,9 @@ self.addEventListener("push", function (event) {
       icon: ICON,
       badge: BADGE,
       data: { url: safeUrl(payload.url) },
+      // Un aviso nuevo reemplaza al anterior en vez de apilarse, y vuelve a sonar.
+      tag: TAG,
+      renotify: true,
     }),
   );
 });
@@ -57,6 +71,18 @@ self.addEventListener("notificationclick", function (event) {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (windows) {
       for (const client of windows) {
         if (client.url === absolute) return client.focus();
+      }
+      for (const client of windows) {
+        if (!isPortalWindow(client.url)) continue;
+        // Otra pantalla del portal ya abierta: se lleva al aviso en vez de abrir una ventana más.
+        return client.navigate(url).then(
+          function () {
+            return client.focus();
+          },
+          function () {
+            return self.clients.openWindow(url);
+          },
+        );
       }
       return self.clients.openWindow(url);
     }),

@@ -4221,3 +4221,63 @@ Cierre de la Wave 5b:
 - P-REBUILD 4 y 3. El `compose build api` no construye sin `--allow network.host`, así que la imagen del api se construye con `docker buildx build --network host --allow network.host`, como la del web.
 - Capturas de las seis pantallas del portal en claro y oscuro, y de la bandeja en 1024.
 - `drop_caches`.
+
+**S10-D106 · Triaje de la revisión de Fase 4 (V7, 2026-12-08).** Cinco revisores de solo lectura revisaron `v0.6.0..65593cc`: seguridad, código, Python, TypeScript y base de datos. No hay CRITICAL ni HIGH; hay 11 MEDIUM y cerca de treinta LOW. V7 se adelantó a V1 porque toda corrección vuelve a gate y V1 tendría que repetirse.
+
+Todos los MEDIUM se corrigen con su rojo, en dos frentes. El api va en la rama de trabajo. El front va en el worktree `v7-front` y se integra con `--ff-only` después del api.
+
+Api:
+- **SEC-M1:** cualquiera podía bloquear la cuenta de un socio con 20 contraseñas malas, y solo un admin la desbloqueaba. Default defendible (OWASP): para `role = member`, el bloqueo por fallos caduca a los `LOGIN_MEMBER_LOCK_MINUTES` (30 por defecto, entre 5 y 1440, en `config_portal.py`). El intento siguiente a esa ventana evalúa la contraseña desde cero. El personal sigue como en S2-D10.
+- **PY-M1:** el tic de push pide `now - last >= interval - PUSH_TICK_S / 2`. Así el intervalo real ya no se estira un tic por la variación del planificador.
+- **DB-M1:** la migración `0058` crea el índice parcial `ix_wod_results_member_rejected (member_id, wod_id) WHERE rejected_at IS NOT NULL`, para «mis resultados» con descartados.
+- **DB-M2:** el `CONNECTION LIMIT` de `apex_worker` pasa de 5 a 8 en `roles.sql`. El tic de push suma una conexión a las dos por aviso de `notify` y a las del CLI. El comentario se corrige.
+- **DB-M3:** la migración `0059` agrega a `members.push_subscriptions` un disparador `ENABLE ALWAYS`. Una suscripción dada de baja no revive, y su `disabled_reason` no cambia.
+- **DB-M4:** `migrations/env.py` fija `lock_timeout = '5s'` en la conexión de la migración. Las migraciones aplicadas no se editan: así 0045 a 0053, y las siguientes, no se quedan esperando un candado sin límite.
+- **TS-M2, la parte del api:** `WodResultRow` suma `scaled_movement_ids`. Corregir un envío escalado ya no pierde en silencio qué movimientos se escalaron. Corrige el LOW aceptado en S10-D103.
+
+Front:
+- **TS-M1:** si el api rechaza el alta, el front solo da de baja la suscripción del navegador cuando la creó esa misma llamada.
+- **TS-M2, la parte del front:** «Corregir» precarga los movimientos escalados.
+- **SEC-M2:** cerrar sesión da de baja el push en el api con un `DELETE` y en el navegador, antes de soltar el token. Si falla, la sesión se cierra igual.
+
+LOW que se corrigen:
+- Seguridad:
+  - **SEC-L1:** el api falla al arrancar si recibe `VAPID_PRIVATE_KEY`, y `compose.yml` la deja vacía en su `environment`;
+  - **SEC-L3:** `verify-backup` muestra el id, la fecha y el creador de la fila de llave que verificó;
+  - **SEC-L4:** el bloqueo de autovalidación aplica a cualquier rol con `member_id`, no solo al coach; corrige la redacción de S10-D34 y L-7;
+  - **SEC-L5:** los tipos por defecto de `api.blob` se comparan exactos.
+- Python:
+  - **PY-L1:** la racha de fallos del tic se reinicia con `disabled`;
+  - **PY-L3:** `rewrap-keys` usa un mapa explícito de códigos a textos;
+  - **PY-L4:** en producción, `configured_wrap_alg()` propaga el error de configuración en vez de caer a `classic`;
+  - **PY-L5:** el `type: ignore` de `portal/summary.py` pasa a una validación contra el `Literal`;
+  - **PY-L6:**
+    - `SessionFactory` en lugar de `Any`;
+    - se quita el `except TimeoutError` muerto;
+    - `O_NOFOLLOW` en `cbom --out`.
+- Base de datos:
+  - **DB-L1:** `ORDER BY (created_at, id)` en `disable_push_subscriptions`.
+- Código:
+  - **CR-L3:** una prueba fija el contrato de `_visible_status`;
+  - **CR-L2:** el front tiene un solo `ScoreValues`.
+- TypeScript:
+  - **TS-L1:** el clic de la notificación busca por prefijo `/mi`;
+  - **TS-L2:** las notificaciones llevan `tag`;
+  - **TS-L4:** la revisión al volver a la pestaña es silenciosa;
+  - **TS-L5:** ArrowDown y ArrowUp abren el menú del CBOM;
+  - **TS-L6:** se quita el cast de `PendingInbox`.
+
+LOW aceptados:
+- **PY-L2 y SEC-L2:** las copias inmutables `bytes` de la semilla y de la DEK no se ponen en ceros. Python no lo garantiza; los docstrings y ADR-009 dicen «mejor esfuerzo».
+- **DB-L2 y DB-L3:** los `downgrade` de 0049, 0050 y 0053 borran sus datos sin abortar. Está documentado y lo cubren los volcados de P-MIG.
+- **DB-L4:** las FK `wrap_key_id` y `backup_signatures.key_id` no tienen índice propio, en tablas de decenas de filas.
+- **DB-L5:** el respaldo lleva en claro `endpoint`, `p256dh` y `auth`. Va cifrado con age; se suma una línea a `docs/operacion/respaldo-y-restauracion.md`.
+- **TS-L3:** no hay `pushsubscriptionchange` ni `skipWaiting`. Si el navegador rota el endpoint, el socio vuelve a activar el push; la guía del portal lo dice.
+- **CR-L1:**
+  - `config.py` queda en 796 líneas: la variable nueva va en `config_portal.py`;
+  - los demás archivos están bajo 800, y el que pase se parte en el slice que lo toque.
+- **CR-L4:** `submit.py` importa funciones privadas de `record.py`, dentro del mismo módulo, como permite `private_helper`.
+- **CR-M1:** `CLAUDE.md` desactualizado: 36 cubetas, 35 variables `USER_*` y los archivos nuevos. Se corrige en el commit de V9, con los conteos finales.
+- La cast de `navigator.standalone` en `push.ts` es solo de iOS y queda.
+
+Tras las correcciones van V1 con P-GATES completo (Alembic `0001 → 0059`) y después V3 a V9.

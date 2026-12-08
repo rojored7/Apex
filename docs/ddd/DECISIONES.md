@@ -4304,3 +4304,7 @@ Desviaciones:
 - **CR-L3:** la prueba pasa de entrada, porque fija el contrato actual.
 - **DB-M4:** el rojo se obtuvo revirtiendo `env.py` por un momento.
 - **El gate del api corrió por tandas.** La suite completa de una sola vez, y la contaminación de orden entre `tests/cli` y `tests/crypto` que se vio en Windows, quedan para V1.
+
+**S10-D108 · Una prueba del CLI borraba la semilla ML-DSA compartida (V1, 2026-12-08).** El fixture `raiz_de_llaves` de `tests/cli/test_init_keys_data_class.py` apuntaba la raíz del volumen `keys` a `claves_prueba`, que se comparte en toda la sesión. La prueba `..._sin_el_archivo_mldsa_se_rechaza_sin_crear_la_fila` borraba ahí la semilla ML-DSA-65. Desde ese momento, cualquier prueba posterior que la necesitara fallaba con `key_missing`: 13 fallos y 21 errores en `tests/crypto` cuando corría después de `tests/cli`, que es el orden alfabético de la CI. El defecto venía del slice G1, no de V7.
+
+La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz a esa copia. Rojo guardado: 8 fallos y 5 errores en la corrida de tres archivos. Con el arreglo, la misma corrida da 104 pruebas pasadas. Ninguna otra prueba que borra archivos de llaves toca `claves_prueba`: todas trabajan sobre `tmp_path` o sobre la copia de `settings_custodia`.

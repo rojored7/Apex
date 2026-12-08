@@ -397,12 +397,20 @@ FIJO_ALGORITMO = "algoritmo de firma no admitido para esta clase"
 
 
 @pytest.fixture
-def raiz_de_llaves(claves_prueba: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
-    """La raíz fija del volumen `keys` (M-12) apunta a las llaves de la prueba."""
+def raiz_de_llaves(claves_prueba: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """La raíz fija del volumen `keys` (M-12) apunta a una COPIA de las llaves de la prueba.
+
+    `claves_prueba` es de la sesión: una prueba que borra la semilla ML-DSA de la raíz no puede
+    dejar sin ella al resto de la suite (V1, S10-D108).
+    """
+    import shutil
+
     from app.core.crypto import exposure
 
-    monkeypatch.setattr(exposure, "KEYS_ROOT", claves_prueba)
-    return claves_prueba
+    copia = tmp_path / "volumen-keys"
+    shutil.copytree(claves_prueba, copia)
+    monkeypatch.setattr(exposure, "KEYS_ROOT", copia)
+    return copia
 
 
 def _de_clase(filas: list[CryptoKey], clase: str) -> list[CryptoKey]:

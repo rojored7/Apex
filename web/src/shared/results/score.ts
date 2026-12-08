@@ -19,6 +19,11 @@ export const SCORING_TYPES = ["time", "rounds_reps", "reps", "load"] as const;
 /** Los tipos de marca que se pueden capturar: todos menos «sin marca». */
 export type ScoringType = Exclude<ScoreKind, "none">;
 
+/** ¿El tipo de marca tiene formulario? Estrecha el string del api sin cast (V7, TS-L6). */
+export function isScoringType(value: string): value is ScoringType {
+  return (SCORING_TYPES as readonly string[]).includes(value);
+}
+
 /** El código de Zod para una regla propia (no es un código del api). */
 const ISSUE_CODE = "custom" as const;
 

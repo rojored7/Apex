@@ -10,7 +10,7 @@ import { zodResolver } from "../lib/zodResolver";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Segmented } from "../ui/Segmented";
-import { LEVEL_FULL, RESULT_LEVELS, SCORING_TYPES, scoreFormFrom, scoreFormSchema, toScoreValues, type ResultLevel, type ScoreFormValues, type ScoreFormWod, type ScoreSource, type ScoreSubmission, type ScoringType } from "./score";
+import { isScoringType, LEVEL_FULL, RESULT_LEVELS, scoreFormFrom, scoreFormSchema, toScoreValues, type ResultLevel, type ScoreFormValues, type ScoreFormWod, type ScoreSource, type ScoreSubmission, type ScoringType } from "./score";
 import { ScaledChips } from "./ScaledChips";
 import styles from "./ScoreForm.module.css";
 
@@ -37,11 +37,11 @@ const LEVEL_OPTIONS = RESULT_LEVELS.map((level) => ({ value: level, label: LEVEL
 
 /** Un WOD sin tipo de marca conocido (`none` u otro) no tiene formulario. */
 export function ScoreForm(props: ScoreFormProps) {
-  return (SCORING_TYPES as readonly string[]).includes(props.wod.score_type) ? <ScoreFormBody {...props} /> : null;
+  const scoreType = props.wod.score_type;
+  return isScoringType(scoreType) ? <ScoreFormBody {...props} scoreType={scoreType} /> : null;
 }
 
-function ScoreFormBody({ wod, heading, label, initial, pending, error, onSubmit, onSkip, submitLabel = "Guardar y siguiente ›", cappedLabel = "No terminó" }: ScoreFormProps) {
-  const scoreType = wod.score_type as ScoringType;
+function ScoreFormBody({ wod, scoreType, heading, label, initial, pending, error, onSubmit, onSkip, submitLabel = "Guardar y siguiente ›", cappedLabel = "No terminó" }: ScoreFormProps & { scoreType: ScoringType }) {
   const resolver = useMemo(() => zodResolver<ScoreFormValues>(scoreFormSchema(scoreType, wod.time_cap_s, cappedLabel)), [scoreType, wod.time_cap_s, cappedLabel]);
   const form = useForm<ScoreFormValues>({ resolver, defaultValues: scoreFormFrom(initial), mode: "onSubmit" });
   const { register, control, setValue, handleSubmit, formState } = form;

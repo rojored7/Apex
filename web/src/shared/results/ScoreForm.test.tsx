@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { MOV_PULL, resultOut, scoringWod } from "../../test/results";
-import type { ScoreSubmission } from "./score";
+import { isScoringType, type ScoreSubmission } from "./score";
 import { ScoreForm } from "./ScoreForm";
 
 type WodType = "time" | "rounds_reps" | "reps" | "load";
@@ -154,5 +154,12 @@ describe("ScoreForm · prellenado, omitir y estados", () => {
   it("no tiene violaciones de accesibilidad", async () => {
     setup();
     expect(await axe(document.body)).toHaveNoViolations();
+  });
+});
+
+describe("isScoringType (V7, TS-L6)", () => {
+  it("acepta solo los tipos con formulario; «none» y lo desconocido no", () => {
+    for (const t of ["time", "rounds_reps", "reps", "load"]) expect(isScoringType(t)).toBe(true);
+    for (const t of ["none", "otro", ""]) expect(isScoringType(t)).toBe(false);
   });
 });

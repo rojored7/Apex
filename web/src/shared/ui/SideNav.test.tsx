@@ -70,6 +70,23 @@ describe("SideNav", () => {
     expect(screen.getByRole("link", { name: "Socios" })).not.toHaveAttribute("aria-current");
   });
 
+  // Cierre de la Wave 5b (S10-D105): «WOD de hoy» y «Clases de hoy» llevan consulta (`?dia=hoy`); NavLink la ignora y
+  // marcaba dos entradas con aria-current a la vez. Una sola entrada es la página actual.
+  it.each([
+    ["/wods?dia=hoy", "WOD de hoy"],
+    ["/wods/abc", "WODs"],
+    ["/wods", "WODs"],
+    ["/clases?dia=hoy", "Clases de hoy"],
+    ["/clases", "Clases"],
+  ])("en %s solo «%s» es la página actual", (route, label) => {
+    renderNav(route);
+
+    const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.getAttribute("title"))).toEqual([label]);
+    expect(current[0]?.className).toContain("active");
+    expect(screen.getAllByRole("link").filter((link) => link.className.includes("active"))).toHaveLength(1);
+  });
+
   it("los enlaces se recorren con Tab en el orden del menú", async () => {
     const user = userEvent.setup();
     renderNav("/");

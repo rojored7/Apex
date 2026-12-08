@@ -1,14 +1,16 @@
 // US-061 T5: menú lateral del panel.
 // - Grupos con título en --text-section-title (Inicio va sin título).
-// - El ítem activo lleva aria-current="page" (NavLink) y un indicador que no depende solo
-//   del color: barra lateral y peso 700, además del fondo invertido.
+// - El ítem activo lleva aria-current="page" y un indicador que no depende solo
+//   del color: barra lateral y peso 700, además del fondo invertido. Una sola entrada es la página actual
+//   (S10-D105): una entrada con consulta («WOD de hoy», `/wods?dia=hoy`) solo vale con su ruta exacta y su
+//   consulta, y entonces la entrada de la misma ruta sin consulta («WODs») deja de estar activa.
 // - Modo "inline" (escritorio y tablet) o "drawer" (celular): diálogo modal con el foco
 //   atrapado; Escape, el botón de cerrar, el clic en el velo o elegir una entrada lo cierran,
 //   y useFocusTrap devuelve el foco al botón que lo abrió.
 // DESIGN-GAP: el diseño no dibuja el cajón en celular ni el modo plegado a iconos de tablet
 // (768 a 1023 px); se siguen las pautas del desglose de US-061 (T3 y T5).
 import { X } from "lucide-react";
-import { NavLink } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { NavGroup } from "../../layouts/nav";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { cx } from "./cx";
@@ -25,7 +27,39 @@ export interface SideNavProps {
 
 const NAV_LABEL = "Menú principal";
 
+interface CurrentLocation {
+  pathname: string;
+  search: string;
+}
+
+function splitTarget(to: string): { path: string; query: URLSearchParams } {
+  const [path = "", query = ""] = to.split("?", 2);
+  return { path, query: new URLSearchParams(query) };
+}
+
+function matchesWithQuery(to: string, location: CurrentLocation): boolean {
+  const { path, query } = splitTarget(to);
+  if (location.pathname !== path) return false;
+  const current = new URLSearchParams(location.search);
+  return [...query.entries()].every(([key, value]) => current.get(key) === value);
+}
+
+function matchesPath(path: string, pathname: string): boolean {
+  if (path === "/") return pathname === "/";
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** La entrada que es la página actual, o null: la de consulta exacta gana a la de su ruta sola. */
+function activeNavTarget(groups: readonly NavGroup[], location: CurrentLocation): string | null {
+  const targets = groups.flatMap((group) => group.items.map((entry) => entry.to));
+  const withQuery = targets.find((to) => to.includes("?") && matchesWithQuery(to, location));
+  if (withQuery !== undefined) return withQuery;
+  return targets.find((to) => !to.includes("?") && matchesPath(to, location.pathname)) ?? null;
+}
+
 function NavList({ groups, onNavigate }: { groups: readonly NavGroup[]; onNavigate?: (() => void) | undefined }) {
+  const location = useLocation();
+  const active = activeNavTarget(groups, location);
   return (
     <ul className={styles.groups}>
       {groups.map((group) => (
@@ -38,18 +72,19 @@ function NavList({ groups, onNavigate }: { groups: readonly NavGroup[]; onNaviga
           <ul className={styles.items} aria-labelledby={group.title !== null ? `nav-grupo-${group.id}` : undefined}>
             {group.items.map((entry) => {
               const Icon = entry.icon;
+              const isActive = entry.to === active;
               return (
                 <li key={entry.to}>
-                  <NavLink
+                  <Link
                     to={entry.to}
-                    end={entry.to === "/"}
                     title={entry.label}
-                    className={({ isActive }) => cx(styles.link, isActive && styles.active)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={cx(styles.link, isActive && styles.active)}
                     onClick={onNavigate}
                   >
                     <Icon className={styles.icon} size={20} aria-hidden="true" />
                     <span className={styles.label}>{entry.label}</span>
-                  </NavLink>
+                  </Link>
                 </li>
               );
             })}

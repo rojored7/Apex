@@ -80,6 +80,26 @@ async def test_un_coach_con_el_mismo_member_id_recibe_403(
 
 
 @pytest.mark.parametrize("sufijo", ["validate", "reject"])
+async def test_un_admin_con_el_mismo_member_id_tambien_recibe_403(
+    app_http: AsyncClient,
+    usuario_real: CrearUsuario,
+    cabeceras: Cabeceras,
+    session: AsyncSession,
+    sufijo: str,
+) -> None:
+    """SEC-L4 (V7, S10-D106): la autovalidación se bloquea con cualquier rol con `member_id`."""
+    e = await escena(session, con_clase=False)
+    pendiente = await enviar_pendiente(session, e)
+    admin_socio = await usuario_real("admin", member_id=e.socio_id)
+    cuerpo = {"reason": "otro"} if sufijo == "reject" else None
+    r = await app_http.post(
+        f"{RUTA}/{pendiente.id}/{sufijo}", json=cuerpo, headers=cabeceras(admin_socio)
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden", r.text
+    assert await _estado(session, pendiente.id) == "pending"
+
+
+@pytest.mark.parametrize("sufijo", ["validate", "reject"])
 async def test_roles_y_token(
     app_http: AsyncClient,
     usuario_real: CrearUsuario,

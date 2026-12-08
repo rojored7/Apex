@@ -13108,6 +13108,14 @@
             ],
             "title": "Rounds"
           },
+          "scaled_movement_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Scaled Movement Ids",
+            "type": "array"
+          },
           "seconds": {
             "anyOf": [
               {
@@ -13181,6 +13189,7 @@
           "recorded_by",
           "recorded_by_name",
           "reject_reason",
+          "scaled_movement_ids",
           "created_at"
         ],
         "title": "WodResultRow",

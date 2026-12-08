@@ -193,6 +193,8 @@ class WodResultRow(BaseModel):
     recorded_by: UUID
     recorded_by_name: str | None
     reject_reason: RejectReason | None
+    # TS-M2 (V7): los movimientos escalados del envío, para que «Corregir» no los pierda.
+    scaled_movement_ids: list[UUID]
     created_at: datetime
 
 

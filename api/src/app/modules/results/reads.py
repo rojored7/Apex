@@ -209,6 +209,7 @@ async def wod_results(
             recorded_by=f.recorded_by,
             recorded_by_name=quienes.get(f.recorded_by),
             reject_reason=f.reject_reason,
+            scaled_movement_ids=list(f.scaled_movement_ids),
             created_at=f.created_at,
         )
         for f in filas

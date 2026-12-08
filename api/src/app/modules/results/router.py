@@ -156,8 +156,9 @@ async def validate_result(
     request: Request, result_id: UUID, principal: StaffDep, session: Session
 ) -> ResultOut:
     await enforce_user_limit(request, "results-write", principal.user_id)
-    # L-7: solo un coach con cuenta de socio se compara con el socio del resultado.
-    propio = principal.member_id if principal.role == "coach" else None
+    # L-7, SEC-L4 (V7): cualquier cuenta de personal con `member_id` se compara con el socio del
+    # resultado (antes solo el coach; un admin con cuenta de socio podía validar el suyo).
+    propio = principal.member_id
     return await service.validate_result(
         session, result_id, by=principal.user_id, by_member_id=propio
     )
@@ -172,7 +173,7 @@ async def reject_result(
     request: Request, result_id: UUID, body: RejectIn, principal: StaffDep, session: Session
 ) -> ResultOut:
     await enforce_user_limit(request, "results-write", principal.user_id)
-    propio = principal.member_id if principal.role == "coach" else None
+    propio = principal.member_id
     return await service.reject_result(
         session, result_id, body, by=principal.user_id, by_member_id=propio
     )

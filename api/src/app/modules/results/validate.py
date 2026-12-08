@@ -5,8 +5,9 @@ resultado `FOR UPDATE` con datos frescos; una corrección, validación o descart
 confirmó da 409 y nunca se aplica dos veces.
 - `validate`: un `pending` vigente pasa a `validated` con `validated_by = by`; emite
   `WodResultValidated` UNA vez (el handler de `athletes` deriva el RM con el validador como actor;
-  si deriva mal es un fallo blando de `athletes`, no revierte). Un coach cuyo `member_id` es el del
-  resultado recibe 403 `forbidden` (L-7; `by_member_id` lo pasa el router solo para un coach).
+  si deriva mal es un fallo blando de `athletes`, no revierte). Quien valida con un `member_id`
+  igual al del resultado (coach o admin, SEC-L4) recibe 403 `forbidden` (L-7; `by_member_id` lo
+  pasa el router).
 - `reject`: un `pending` vigente del portal se apaga SIN sucesor, con el motivo de la lista
   cerrada. No emite eventos y el motivo no va al log (M-5); queda en la auditoría.
 """

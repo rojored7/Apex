@@ -41,6 +41,7 @@ CAMPOS = {
     "recorded_by_name",
     "created_at",
     "reject_reason",
+    "scaled_movement_ids",
 }
 
 
@@ -66,6 +67,27 @@ async def test_include_superseded(session: AsyncSession) -> None:
     por_id = {f.id: f for f in todos.items}
     assert por_id[primero.id].is_current is False
     assert por_id[nuevo.id].supersedes_id == primero.id and por_id[nuevo.id].is_current
+
+
+async def test_la_fila_lleva_los_movimientos_escalados(session: AsyncSession) -> None:
+    """TS-M2 (V7, S10-D106): corregir un envío escalado no pierde qué movimientos se escalaron."""
+    coach = await make_user(session, role="coach")
+    mov = await make_movement(session, coach.id, name=f"Mov {uuid4().hex[:6]}", unit="kg")
+    otro = await make_movement(session, coach.id, name=f"Otro {uuid4().hex[:6]}", unit="kg")
+    wod = await make_wod(
+        session, coach.id, [mov.id, otro.id], date="2026-10-21", score_type="time", time_cap_s=600
+    )
+    a, b = await make_members(session, 2)
+    await make_result(
+        session, coach.id, wod.id, a.id, level="scaled", scaled_movement_ids=[mov.id, otro.id]
+    )
+    await make_result(session, coach.id, wod.id, b.id, seconds=280)
+    filas = {
+        f.member_id: f
+        for f in (await service.list_wod_results(session, wod.id, PageParams())).items
+    }
+    assert set(filas[a.id].scaled_movement_ids) == {mov.id, otro.id}
+    assert filas[b.id].scaled_movement_ids == []
 
 
 async def test_registro_con_user_names_for(

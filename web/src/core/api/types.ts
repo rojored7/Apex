@@ -7276,6 +7276,8 @@ export interface components {
             reps: number | null;
             /** Rounds */
             rounds: number | null;
+            /** Scaled Movement Ids */
+            scaled_movement_ids: string[];
             /** Seconds */
             seconds: number | null;
             /** Session Id */

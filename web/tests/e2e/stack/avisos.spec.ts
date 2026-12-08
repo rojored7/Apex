@@ -4,7 +4,7 @@
 // avisos de WhatsApp pendientes la prueba se omite con una anotación. Sin E2E_BASE_URL se omite: la
 // variante contra `vite preview` es ../avisos.spec.ts. window.open se observa: no sale nada del navegador.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import { esperarTransiciones, exigirStackLocal, habilitarWhatsapp, loginComo } from "../helpers/stack";
 
 const ON_STACK = process.env.E2E_BASE_URL !== undefined;
@@ -53,6 +53,8 @@ test.describe("por avisar hoy contra el stack", () => {
     let nombre = "";
     let abierto = false;
     let bloqueados = 0;
+    let enviadoId = "";
+    let lista: Promise<Response> | null = null;
     for (let i = 0; i < total && !abierto; i += 1) {
       const boton = botones.nth(i);
       const etiqueta = (await boton.getAttribute("aria-label")) ?? "";
@@ -66,10 +68,14 @@ test.describe("por avisar hoy contra el stack", () => {
         continue;
       }
       const respuesta = page.waitForResponse((r) => r.url().includes("/wa-link") && r.request().method() === "POST");
+      const relectura = page.waitForResponse((r) => r.url().includes("/notifications/today") && r.request().method() === "GET");
       await boton.click();
-      const status = (await respuesta).status();
+      const enviado = await respuesta;
+      const status = enviado.status();
       if (status === 200) {
         nombre = etiqueta.replace("Abrir WhatsApp de ", "");
+        enviadoId = new URL(enviado.url()).pathname.split("/").at(-2) ?? "";
+        lista = relectura;
         abierto = true;
       } else {
         expect(status).toBe(422);
@@ -87,7 +93,13 @@ test.describe("por avisar hoy contra el stack", () => {
     expect(opened[0]?.slice(1)).toEqual(["_blank", "noopener,noreferrer"]);
 
     // V5: la fila enviada sale de la lista al refrescar; sin esta espera `first()` podía tomar su botón y el diálogo abría otro aviso.
-    await expect(page.getByRole("button", { name: `Omitir aviso de ${nombre}` })).toHaveCount(0);
+    // S10-D104: un socio del ensayo puede tener varios avisos pendientes (se acumulan por día), así que no se
+    // cuenta por nombre: se espera la relectura de la lista y se comprueba que el aviso enviado ya no viene en ella.
+    const releida = (await lista?.then((r) => r.json())) as { items: { id: string; member_name: string }[] } | undefined;
+    expect(releida?.items.map((row) => row.id)).not.toContain(enviadoId);
+    // La pantalla ya pinta la página releída: tantos «Omitir» de ese socio como avisos suyos quedan en ella.
+    const quedan = releida?.items.filter((row) => row.member_name === nombre).length ?? 0;
+    await expect(page.getByRole("button", { name: `Omitir aviso de ${nombre}` })).toHaveCount(quedan);
     const omitir = page.getByRole("button", { name: /^Omitir aviso de / }).first();
     const otro = ((await omitir.getAttribute("aria-label")) ?? "").replace("Omitir aviso de ", "");
     await omitir.click();

@@ -16,6 +16,17 @@ import binascii
 from typing import Final
 from urllib.parse import urlsplit
 
+from pydantic import BaseModel, Field
+
+
+class PortalSettingsFields(BaseModel):
+    """Campos de `Settings` del portal que no caben en `config.py` (S10-D44, V7)."""
+
+    # SEC-M1 (S10-D106): el bloqueo por fallos de una cuenta `member` caduca a estos minutos; el
+    # personal sigue como en S2-D10 (solo un admin desbloquea).
+    LOGIN_MEMBER_LOCK_MINUTES: int = Field(default=30, ge=5, le=1440)
+
+
 VAPID_NAMES: Final[tuple[str, str, str]] = (
     "VAPID_PUBLIC_KEY",
     "VAPID_PRIVATE_KEY",

@@ -66,6 +66,7 @@ class AuthPolicy:
     account_global_limit: int
     account_global_window_s: int
     lock_after: int
+    member_lock_minutes: int
     min_duration_ms: int
 
 
@@ -108,6 +109,22 @@ def account_may_authenticate(user: User) -> bool:
 
 # Espejo SQL de `account_may_authenticate` (M-7).
 AUTH_FILTER: ColumnElement[bool] = and_(User.id != SYSTEM_USER_ID, status_filter("active"))
+
+
+def member_lock_expired(user: User, now: datetime, *, lock_after: int, lock_minutes: int) -> bool:
+    """SEC-M1 (S10-D106): el bloqueo POR FALLOS de una cuenta `member` caduca a `lock_minutes`.
+
+    Solo cuenta como bloqueo por fallos el que dejó `failed_login_count >= lock_after`: el de un
+    admin (`lock`) no suma fallos y no caduca, y mientras la cuenta sigue bloqueada el contador de
+    un socio no avanza (`sessions._register_failure`), así que un atacante no puede convertir un
+    bloqueo manual en uno que caduca. El personal no caduca nunca (S2-D10)."""
+    return (
+        user.role == "member"
+        and user.deleted_at is None
+        and user.locked_at is not None
+        and user.failed_login_count >= lock_after
+        and now >= user.locked_at + timedelta(minutes=lock_minutes)
+    )
 
 
 def is_active_admin(user: User) -> bool:

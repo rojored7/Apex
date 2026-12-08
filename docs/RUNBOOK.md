@@ -55,6 +55,9 @@ Cada capa responde 429 `rate_limited` con `Retry-After`, el mismo cuerpo para cu
    bloqueada (`auth.users.locked_at`), se cierran todas sus sesiones y se emiten `UserLocked` y
    `SessionsRevoked` con el usuario técnico como autor. Un acierto reinicia el contador
    (`failed_login_count`).
+   La cuenta de un **socio** (`role = member`) se desbloquea sola a los
+   `LOGIN_MEMBER_LOCK_MINUTES=30` minutos (5 a 1440): el intento siguiente evalúa la contraseña desde
+   cero. El bloqueo de un admin y el del personal no caducan (V7, SEC-M1, S10-D106).
 
 El **último admin activo** queda fuera de las capas 3, 4 y 5 (S2-D10): solo le rigen el
 límite por IP y argon2, para que nadie pueda dejar el sistema sin administrador. Su

@@ -76,6 +76,7 @@ def policy_from(settings: Settings) -> AuthPolicy:
         account_global_limit=settings.LOGIN_ACCOUNT_GLOBAL_LIMIT,
         account_global_window_s=settings.LOGIN_ACCOUNT_GLOBAL_WINDOW_S,
         lock_after=settings.LOGIN_LOCK_AFTER,
+        member_lock_minutes=settings.LOGIN_MEMBER_LOCK_MINUTES,
         min_duration_ms=settings.LOGIN_MIN_DURATION_MS,
     )
 

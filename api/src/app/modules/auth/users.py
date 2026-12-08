@@ -638,6 +638,9 @@ async def lock(session: AsyncSession, user_id: UUID, *, by: UUID) -> User:
     )
     now = current_clock().now_utc()
     usuario.locked_at = now  # por ORM: queda el `update` auditado por el actor
+    # SEC-M2 (V7): un bloqueo manual nunca deja `failed_login_count >= lock_after`; así no se
+    # confunde con uno por fallos (el único que caduca en un socio), ni aunque baje el umbral.
+    usuario.failed_login_count = 0  # fuera de la auditoría (L-10)
     await session.flush()
     revocadas = await tokens.revoke_all(session, usuario.id, now=now)
     await events.emit(UserLocked(user_id=usuario.id, by=by, reason="admin"), session)

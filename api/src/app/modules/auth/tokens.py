@@ -99,15 +99,22 @@ async def purge_expired_for_user(
     return int(getattr(resultado, "rowcount", 0) or 0)
 
 
-async def increment_failures(session: AsyncSession, user_id: UUID) -> int:
+async def increment_failures(
+    session: AsyncSession, user_id: UUID, *, only_unlocked: bool = False
+) -> int | None:
+    """Suma un fallo consecutivo (L-10). Con `only_unlocked` (cuentas `member`, V7) solo si la
+    cuenta sigue sin bloquear EN SQL: un bloqueo de admin que llegó entre la lectura y este
+    `UPDATE` no recibe fallos y no puede quedar con `failed_login_count >= lock_after`
+    (caducable); `None` si no se tocó la fila."""
+    consulta = update(User).where(User.id == user_id)
+    if only_unlocked:
+        consulta = consulta.where(User.locked_at.is_(None))
     valor = await session.scalar(
-        update(User)
-        .where(User.id == user_id)
-        .values(failed_login_count=User.failed_login_count + 1)
+        consulta.values(failed_login_count=User.failed_login_count + 1)
         .returning(User.failed_login_count)
         .execution_options(synchronize_session=False)
     )
-    return int(valor or 0)
+    return None if valor is None else int(valor)
 
 
 async def record_success(session: AsyncSession, user_id: UUID, *, now: datetime) -> None:

@@ -124,6 +124,7 @@ def test_policy_from_settings_por_defecto() -> None:
         account_global_limit=100,
         account_global_window_s=3600,
         lock_after=20,
+        member_lock_minutes=30,
         min_duration_ms=export_settings().LOGIN_MIN_DURATION_MS,
     )
 

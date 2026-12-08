@@ -42,6 +42,7 @@ def politica(**cambios: Any) -> AuthPolicy:
         "account_global_limit": 100,
         "account_global_window_s": 3600,
         "lock_after": 20,
+        "member_lock_minutes": 30,
         "min_duration_ms": 400,
     }
     valores.update(cambios)

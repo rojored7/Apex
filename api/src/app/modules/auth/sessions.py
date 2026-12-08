@@ -73,6 +73,7 @@ from app.modules.auth.rules import (
     is_active_admin,
     is_refresh_usable,
     is_reuse,
+    member_lock_expired,
     normalize_login_email,
     should_auto_lock,
     truncate,
@@ -276,6 +277,38 @@ async def _lock_for_failures(session: AsyncSession, user: User, now: datetime) -
     logger.warning("cuenta bloqueada por fallos de login", extra={"user_id": str(user.id)})
 
 
+async def _expire_member_lock(session: AsyncSession, user: User, keys: _LoginKeys) -> None:
+    """SEC-M1: el bloqueo por fallos de un socio caducó; el intento se evalúa desde cero (contador
+    en 0 y cubetas de cuenta olvidadas, como `unlock`). Lo hace el sistema; las sesiones siguen
+    revocadas. El efecto se confirma con el commit del éxito o con el del fallo (S2-D8)."""
+    with actor_scope(SYSTEM_USER_ID):
+        user.locked_at = None  # por ORM: queda el `update` auditado por el sistema
+        user.failed_login_count = 0  # fuera de la auditoría (L-10)
+        await session.flush()
+    await ratelimit.forget(ACCOUNT_BUCKET, keys.email)
+    await ratelimit.forget(ACCOUNT_GLOBAL_BUCKET, keys.email, kind="account-global")
+    logger.info("bloqueo de socio caducado", extra={"user_id": str(user.id)})
+
+
+async def _expire_member_lock_if_due(
+    session: AsyncSession, user: User | None, keys: _LoginKeys, policy: AuthPolicy
+) -> None:
+    ahora = current_clock().now_utc()
+
+    def _due() -> bool:
+        return user is not None and member_lock_expired(
+            user, ahora, lock_after=policy.lock_after, lock_minutes=policy.member_lock_minutes
+        )
+
+    if user is None or not _due():
+        return
+    # Revisión V7: relee la fila con candado; si otro intento ya la reinició (o un admin la
+    # cambió), no se vuelve a reiniciar el contador ni a olvidar las cubetas de cuenta.
+    await session.refresh(user, with_for_update=True)
+    if _due():
+        await _expire_member_lock(session, user, keys)
+
+
 async def _register_failure(
     session: AsyncSession,
     user: User,
@@ -296,11 +329,17 @@ async def _register_failure(
             # automáticos simultáneos; el segundo ve el conjunto reducido y queda exento.
             admins = await tokens.lock_active_admins(session)
             exempt = rules.would_remove_last_admin(admins, user.id, new_role=None, deleting=True)
-        fallos = await tokens.increment_failures(session, user.id)
-        if user.locked_at is None and should_auto_lock(
-            fallos, policy.lock_after, is_last_admin=exempt
-        ):
-            await _lock_for_failures(session, user, now)
+        if user.locked_at is None or user.role != "member":
+            # SEC-M1: con la cuenta de un socio ya bloqueada el contador no avanza.
+            fallos = await tokens.increment_failures(
+                session, user.id, only_unlocked=user.role == "member"
+            )
+            if (
+                fallos is not None
+                and user.locked_at is None
+                and should_auto_lock(fallos, policy.lock_after, is_last_admin=exempt)
+            ):
+                await _lock_for_failures(session, user, now)
     else:
         motivo = _REASON_BY_STATUS.get(user_status(user), "pending")
     with actor_scope(user.id):
@@ -399,6 +438,7 @@ async def login(
         # sin contar fallo ni tocar la cuenta.
         usuario = None
     claves = _login_keys(correo, red, usuario)  # S10-D76: búsqueda, claves y luego reserva
+    await _expire_member_lock_if_due(session, usuario, claves, policy)
     exento = await _is_exempt(session, usuario)
     # M2: reserva atómica antes de argon2 (429 sin verificar); el éxito la devuelve.
     reserva = None if exento else await _reserve_account_limits(claves, policy)

@@ -45,7 +45,7 @@ from app.core import config_origin as _origin
 from app.core.config_crypto import CryptoSettingsFields
 from app.core.config_non_api import NON_API_ENV_VARS
 from app.core.config_ops import ops_secret_names
-from app.core.config_portal import vapid_problems
+from app.core.config_portal import PortalSettingsFields, vapid_problems
 from app.core.config_signing import signing_path_problems
 from app.core.config_storage import S3_REQUIRED, domain_problems, s3_problems
 
@@ -111,7 +111,7 @@ def _anidadas(a: Path, b: Path) -> bool:
     return pa == pb or pa in pb.parents or pb in pa.parents
 
 
-class Settings(BaseSettings, CryptoSettingsFields):
+class Settings(BaseSettings, CryptoSettingsFields, PortalSettingsFields):
     """Variables del api. Nombres en mayúsculas, iguales a los de `.env.example`."""
 
     model_config = SettingsConfigDict(

@@ -230,3 +230,11 @@ LOW dejados con motivo:
 - `ExportCbomButton`: botón con menú (`aria-haspopup`, flechas, Home, End, Escape, clic fuera) con «CBOM de APEX (JSON)» (`?format=json`, `application/json`) y «CycloneDX 1.6 (JSON)» (`?format=cyclonedx`, `application/vnd.cyclonedx+json`); cada opción acepta solo su tipo, exacto. Nombre de respaldo `.json` o `.cdx.json`. DESIGN-GAP: Llaves.html dibuja un solo botón; el menú no está dibujado.
 - `KeysInventory`: columna «Envoltura» (Clásica · archivo local, Clásica · Transit, ML-KEM-768 (poscuántica), Por referencia); la fila `kem` se lista sin «Rotar».
 - E2E `system-cbom.spec.ts`; `keys.spec.ts` y `keys-rotate.spec.ts` pasan por el menú.
+
+## Cierre de la Wave 5b
+
+- P-GATES (S10-D101; worktree limpio `.claude/worktrees/gates` en `8eda22c`, borrado al terminar): `npm ci`; lint, `tsc --noEmit`, Vitest con cobertura (307 archivos, 5.642 pruebas, líneas 97,8 %) y build en verde. El api e `infra/` son idénticos a `4491adb`, y api, `infra/` y `scripts/` son idénticos a la rama base `afb0785`.
+- P-REBUILD 4: `apex-api:local` con `docker buildx build --network host --allow network.host` (el `compose build api` pide ese permiso y no construye); api y worker recreados, `/health` en `ok`. P-REBUILD 3: `apex-web:local` desde el worktree y `web` recreado.
+- Capturas 390 x 844, claro y oscuro, de las seis pantallas del portal (`/mi`, `/mi/pagos`, `/mi/wods`, `/mi/progreso`, `/mi/datos`, `/mi/avisos`) y de la bandeja «Por validar» de WOD_Detalle en 1024: sin desborde horizontal y sin errores de consola. El «Bloqueadas por el navegador» de `/mi/avisos` es de Chromium sin ventana (permiso «denied»).
+- La captura de la bandeja mostró «WOD de hoy» y «WODs» activos a la vez: corregido con TDD en `6aa6648` (S10-D105).
+- E2E de avisos contra el stack corregido en `2c334dd` (S10-D104).

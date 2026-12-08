@@ -4209,3 +4209,15 @@ Interpretaciones:
 E2E: en la corrida de F8 falló `stack/avisos.spec.ts`, al esperar que el socio al que se le envió el aviso quedara sin botón «Omitir». La causa está comprobada en la base de desarrollo, con conteos y sin nombres: hay 40 avisos de WhatsApp pendientes, y 13 de los 16 socios que los tienen acumulan entre 2 y 4. La prueba suponía un aviso por socio, así que no es una regresión de F7. `2c334dd` cambia la prueba: espera la relectura de `/notifications/today`, comprueba que el id enviado ya no viene en ella, y que la pantalla muestra tantos «Omitir» de ese socio como avisos suyos quedan en la página. Corrida con P-E2E: 2 de 2 en verde.
 
 El guion de E2E que heredó F8 terminaba con un `cmp` de la copia previa del `.env` contra sí misma, que no comprobaba nada. Desde aquí, el `cmp` se hace después de la limpieza, contra el `.env` restaurado.
+
+**S10-D105 · Una sola entrada activa en el menú del panel y cierre de la Wave 5b (2026-12-08).** La captura de la bandeja «Por validar» mostró dos entradas del menú marcadas a la vez, las dos con `aria-current="page"`: «WOD de hoy» y «WODs». Lo mismo pasaba con «Clases de hoy» y «Clases». El defecto viene del Sprint 2: «WOD de hoy» apunta a `/wods?dia=hoy` y `NavLink` no mira la consulta.
+- Desde `6aa6648`, `SideNav` calcula una sola entrada activa con `useLocation`. Una entrada con consulta vale solo con su ruta exacta y su consulta, y entonces gana a la entrada de su ruta sin consulta. Las demás se marcan por prefijo de ruta, e Inicio solo en `/`.
+- El enlace es un `Link` con `aria-current` explícito.
+- Rojo medido: 5 de 14 pruebas de `SideNav.test.tsx`.
+- Verde: `slice-gate.sh web/shared` (14 pruebas), conjunto del front (307 archivos, 5647 pruebas, 97,8 % de líneas), `panel-layout.spec.ts` en preview (12 de 12). En el stack, una sola entrada activa en `/wods?dia=hoy`, `/wods`, `/clases?dia=hoy` y `/clases`.
+
+Cierre de la Wave 5b:
+- P-GATES de la parte web, según S10-D101: el api, `infra/` y `scripts/` son idénticos a la rama base `afb0785`.
+- P-REBUILD 4 y 3. El `compose build api` no construye sin `--allow network.host`, así que la imagen del api se construye con `docker buildx build --network host --allow network.host`, como la del web.
+- Capturas de las seis pantallas del portal en claro y oscuro, y de la bandeja en 1024.
+- `drop_caches`.

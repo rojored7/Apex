@@ -76,7 +76,7 @@ La prueba recalcula `info`, `K_auth` y la etiqueta con primitivas sueltas de `cr
 - Una semilla distinta o una fila `kem` distinta no abre lo anterior: las pruebas de custodia (`migrate-provider`, `rotate-kek`, `rewrap-keys`) deben tratar las envolturas `apxk1` aparte (K4, R1).
 - - **Una semilla, dos usos (decisión consciente).** La misma semilla de 64 bytes es entrada de ML-KEM-768 (SHA-3/SHAKE) y de HKDF-SHA-256 con `info` propio; la separación de dominios es por funciones y etiquetas distintas, sin reducción formal. Se acepta para no cambiar la semántica de la fila `kem`; una semilla maestra con dos derivaciones sería otro formato.
 - La autenticidad de la envoltura descansa también en que la envoltura clásica de la semilla esté atada a su fila `kem` (contexto o AAD con su `id`): se comprueba en K2.
-- Poner la semilla en ceros es de mejor esfuerzo: `bytes(seed)`, `K_auth`, la privada y la DEK devuelta son copias inmutables de Python que no se pueden borrar.
+- Poner la semilla y la DEK en ceros es de mejor esfuerzo (aceptado en la revisión de Fase 4, PY-L2 y SEC-L2, S10-D106): `bytes(seed)`, `K_auth`, la privada y la DEK devuelta son copias inmutables de Python que no se pueden borrar.
 - El vector se recalcula con la misma biblioteca (`cryptography`), no con otra implementación de ML-KEM/HPKE: es independiente de `kem.py`, no de `cryptography`.
 - La etiqueta no cubre la DEK en claro ni el prefijo por separado: el prefijo se comprueba a mano antes de la etiqueta y el resto va dentro de la etiqueta y del AEAD.
 - El cambio de `ADR-002` (sección «1 ter», ML-DSA-65 en uso, `oqs` sigue prohibido) va en K2.

@@ -883,3 +883,31 @@ V2, complemento del orquestador (2026-12-08):
 - `tools init-keys --data-class backup.signature --as admin@ejemplo.local`: «creada la llave de firma (local, ML-DSA-65)». Exit 0. Fila `backup.signature|sign|ML-DSA-65|local|reference|active`.
 - `restart worker` y `--run-once backup_sign`: `result ok` sin firmar, porque desarrollo no tiene `BACKUP_SIGN_PUBKEY` ni un manifiesto avalado por minisign (el último manifiesto tiene 616 h). `firma_bus = 1` no se logra en desarrollo: queda para V3, donde el smoke arma el respaldo firmado completo.
 - El hash de las columnas cifradas de antes de `0054` no quedó anotado: solo existe el volcado `sprint-10-antes-0054.dump`. La comparación «idéntico» no se puede afirmar con un hash del cuaderno; además hubo recifrados de `member.phone` después de `0054` (16 versiones `decrypt_only`). Queda como referencia el md5 actual de este paso.
+
+## V7 · correcciones del api (2026-12-08)
+
+Spec: S10-D106 (parte api). Rojos guardados en `scratchpad/red-v7-api-<item>.txt`.
+
+- SEC-M1 (bloqueo de socio caduca): `LOGIN_MEMBER_LOCK_MINUTES` (30; 5 a 1440) en `config_portal.PortalSettingsFields` (mixin de `Settings`); `AuthPolicy.member_lock_minutes`; `rules.member_lock_expired` y `sessions._expire_member_lock_if_due`. Solo cuenta como bloqueo por fallos el que deja `failed_login_count >= lock_after`; con la cuenta de un socio bloqueada el contador no avanza (así un atacante no vuelve caducable el bloqueo de un admin). Rojo: 6 fallas (campo de política inexistente); verde 6 pasan. Primer gate: `login` pasó de 50 líneas, se extrajo `_expire_member_lock_if_due`.
+- PY-M1 (`should_send_push` con `interval - PUSH_TICK_S/2`): rojo 5 fallas; los límites exactos de `test_should_send_push_pure.py` se movieron 15 s (contrato nuevo).
+- PY-L1 (racha de fallos se reinicia con `disabled`): rojo 1 falla.
+- DB-M1/DB-M3 (0058 índice parcial; 0059 trigger `push_subscriptions_no_revive`, `ENABLE ALWAYS`): rojo 9 fallas; verde 39. El test 0049 «sin triggers» pasó a «solo el trigger de 0059».
+- DB-M2 (`apex_worker` CONNECTION LIMIT 8): rojo 1 falla en `test_db_grants.py`.
+- DB-M4 (`env.py` fija `lock_timeout` 5 s con `set_config(..., true)`): rojo real con la sonda (alembic en proceso sobre una base desechable `apex_locktimeout_test`): 1 falla.
+- TS-M2 api: `WodResultRow.scaled_movement_ids`; `docs/openapi.json` y `web/src/core/api/types.ts` regenerados (solo el campo nuevo; generador del worktree `v7-front`, mismo `openapi-typescript` 7.13.0).
+- SEC-L1: `main._forbid_exposed_vapid_private` (`vapid_private_key_exposed`); `compose.yml` api con `VAPID_PRIVATE_KEY: ""`.
+- SEC-L3: `verify-backup` imprime `llave=<id> creada=<UTC> creador=<correo|Sistema>` (`backup_sign.verifying_key`, `backup_verify.creator_label`).
+- SEC-L4: el bloqueo de autovalidación usa siempre `principal.member_id` (validar y descartar).
+- PY-L3 (`error_text` con mapa), PY-L4 (`config_env.is_production_env`; en producción un `ConfigError` se propaga), PY-L5 (`summary.status_of` con `TypeGuard`), PY-L6 (`SessionFactory`, `O_NOFOLLOW`), DB-L1 (`ORDER BY created_at, id`), CR-L3 (prueba del mapa de `_visible_status`).
+- PY-L6, `except TimeoutError` de `webpush.send`: NO se quitó. Para el emisor real es inalcanzable (`requests.Timeout` se traduce antes), pero el puerto `Sender` admite emisores que lancen `TimeoutError` y `test_webpush_channel.py` fija ese contrato.
+- Docs: DB-L5 (`respaldo-y-restauracion.md`), TS-L3 (`portal.md`), PY-L2/SEC-L2 (docstrings de `kem.py` y `envelope.py`, ADR-009).
+- PY-L6 `O_NOFOLLOW`: el rojo no se guardó (el `-k` no coincidió con el nombre); en Windows la bandera vale 0.
+
+### V7 · correcciones del api: cierre tras las revisiones
+
+- SEC-M2: `auth.users.lock` pone `failed_login_count = 0`: un bloqueo manual nunca se parece a uno por fallos (único que caduca en un socio), ni aunque baje `LOGIN_LOCK_AFTER`.
+- Revisión de seguridad: el incremento de fallos de un socio es condicional a `locked_at IS NULL` en SQL y la caducidad relee la fila con candado.
+- `verify-backup` imprime `creador=sistema` o el id del usuario, nunca su correo; ya no importa `auth`.
+- `configured_wrap_alg` (PY-L4): `tests/conftest.py` fija «desarrollo» en las pruebas salvo que la prueba ponga `ENV`.
+- Orden de pruebas en Windows: `tests/cli/test_init_keys_data_class.py` deja un estado que rompe `tests/crypto/test_sign_algorithm.py` si corren seguidos (6 saltadas por NTFS); preexistente y ajeno a V7, en CI/Linux no ocurre.
+- Migraciones 0058 y 0059 aplicadas en dev (dump previo `docs/scratch/sprint-10-antes-0058.dump`, sin versionar); `apex_worker` con `rolconnlimit = 8` tras `dbsetup`.

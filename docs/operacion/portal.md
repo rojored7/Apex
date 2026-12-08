@@ -54,3 +54,12 @@ Variables: `USER_PORTAL_REVEAL_LIMIT_PER_MIN`, `USER_PORTAL_REVEAL_LIMIT_PER_DAY
 - 503 `crypto_unavailable` (con `Retry-After: 30`): el custodio de llaves está sellado o
   inalcanzable. No se descifra nada y no se audita nada; vea `docs/operacion/openbao.md`.
 - 403: la ruta solo la abre el rol `member`; admin y coach no la usan.
+
+## Avisos push: si el navegador cambia el endpoint (V7, TS-L3, S10-D106)
+
+El service worker del portal no escucha `pushsubscriptionchange` y no usa `skipWaiting`. Si el
+navegador rota el `endpoint` de la suscripción (por ejemplo, tras limpiar los datos del sitio o al
+actualizarse el navegador), los avisos dejan de llegar a ese dispositivo hasta que el socio **vuelva
+a activar las notificaciones** en el portal (Perfil, avisos del navegador). La suscripción vieja
+se da de baja sola al responder 404 o 410 el servicio push (`push.md`).
+

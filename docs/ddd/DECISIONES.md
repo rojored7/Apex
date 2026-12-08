@@ -4281,3 +4281,26 @@ LOW aceptados:
 - La cast de `navigator.standalone` en `push.ts` es solo de iOS y queda.
 
 Tras las correcciones van V1 con P-GATES completo (Alembic `0001 → 0059`) y después V3 a V9.
+
+**S10-D107 · Cierre de las correcciones de V7 (2026-12-08).** Las correcciones de S10-D106 están en la rama: seis commits del api (`f2dddeb` a `e3be396`) y ocho del front (`8056ff4` a `cb9233e`), cada uno con su rojo guardado. Las revisiones de las correcciones no encontraron CRITICAL ni HIGH. Esto decide lo que esas revisiones trajeron y lo que se desvió.
+
+Se corrige, con su rojo:
+- **SEC-M2 de la segunda revisión:** un bloqueo manual de un socio con el contador de fallos alto parecería un bloqueo por fallos y caducaría. Bloquear a mano pone `failed_login_count = 0` en la misma transacción; un bloqueo manual nunca caduca. Ninguna cuenta de socio es anterior a este despliegue, así que no hay bloqueos manuales viejos que reparar.
+- **La carrera de SEC-M1:** el incremento de fallos de un socio es condicional a `locked_at IS NULL` en SQL, y la caducidad relee la fila con `FOR UPDATE`.
+- **`verify-backup`:** el creador se muestra como `sistema` o como el id del usuario, nunca como correo. `creator_label` no importa `auth`, así que no aparece la arista `cli_ops -> auth`.
+- **TS-L6, el resto:** el `as ScoringType` de `ScoreForm.tsx` pasa a la guarda `isScoringType`.
+
+LOW aceptados:
+- **Cierres forzados de sesión (401, vencimiento, otra pestaña):** no dan de baja el push. El socio no dejó el aparato; solo «Cerrar sesión» es esa señal, y ese caso sí da de baja.
+- **El `DELETE` con el token vencido responde 401 y la fila del servidor queda:** el navegador se da de baja igual. En el siguiente envío el servicio de push responde 404 o 410 y `PushDelivery` deja la fila en `gone`. Se repara sola.
+- **El tope de 3 s sin `AbortController`:** el `DELETE` puede terminar después del tope. Es idempotente y no cambia nada visible.
+- **El clic de la notificación navega una ventana `/mi` abierta y puede perder un formulario a medio llenar:** el clic es un acto explícito del socio, y el único formulario del portal es la marca, de pocos campos.
+- **La etiqueta fija `apex-aviso` reemplaza el aviso anterior:** es lo que pidió TS-L2. Los avisos siguen listados en el portal.
+- **SEC-L1 de la segunda revisión:** un bloqueo por fallos ya vencido figura como bloqueado hasta el siguiente intento, así que un admin que quiera bloquear a mano recibe `already_locked`. Para convertirlo, primero desbloquea y luego bloquea. Lo dice `docs/RUNBOOK.md`.
+- **SEC-L3 de la segunda revisión, y la caducidad:** `ratelimit.forget` y el olvido de las cubetas de la cuenta corren antes del commit. Si el commit falla, el socio gana a lo sumo una ventana de intentos extra, acotada por la cubeta de IP.
+
+Desviaciones:
+- **PY-L6:** el `except TimeoutError` de `webpush.send` se queda, porque el protocolo `Sender` y `test_webpush_channel.py` lo fijan. `O_NOFOLLOW` en `cbom --out` no tiene rojo posible en Windows: allí vale 0, y `O_EXCL` ya rechaza el enlace. Queda como defensa en profundidad.
+- **CR-L3:** la prueba pasa de entrada, porque fija el contrato actual.
+- **DB-M4:** el rojo se obtuvo revirtiendo `env.py` por un momento.
+- **El gate del api corrió por tandas.** La suite completa de una sola vez, y la contaminación de orden entre `tests/cli` y `tests/crypto` que se vio en Windows, quedan para V1.

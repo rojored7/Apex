@@ -42,7 +42,7 @@ export function nextPending(items: readonly AttendeeResultView[], currentId: str
 export function pendingRowsOf(items: readonly AttendeeResultView[]): PendingRow[] {
   return items.flatMap((item) =>
     item.result?.status === "pending"
-      ? [{ id: item.result.id, member_id: item.member_id, first_name: item.first_name, last_name: item.last_name, level: item.result.level, seconds: item.result.seconds, rounds: item.result.rounds, reps: item.result.reps, load_g: item.result.load_g, capped: item.result.capped, source: item.result.source, session_id: item.result.session_id }]
+      ? [{ id: item.result.id, member_id: item.member_id, first_name: item.first_name, last_name: item.last_name, level: item.result.level, seconds: item.result.seconds, rounds: item.result.rounds, reps: item.result.reps, load_g: item.result.load_g, capped: item.result.capped, source: item.result.source, session_id: item.result.session_id, scaled_movement_ids: item.result.scaled_movement_ids }]
       : [],
   );
 }

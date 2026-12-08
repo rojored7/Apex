@@ -44,6 +44,8 @@ export interface PendingRow {
   capped: boolean;
   source: "desk" | "kiosk" | "portal";
   session_id: string | null;
+  /** Lo que el socio marcó como escalado: «Corregir» lo prellena (V7, TS-M2). */
+  scaled_movement_ids: readonly string[];
 }
 
 /** El WOD de los envíos: su id y lo que el formulario de marca lee. */
@@ -265,7 +267,7 @@ export function PendingInbox({ rows, total, wod, mode, size = "md", loadError = 
             wod={wod}
             label={`Corregir el resultado de ${rowName(toCorrect)}`}
             heading={rowName(toCorrect)}
-            initial={{ ...toCorrect, scaled_movement_ids: [] }}
+            initial={toCorrect}
             pending={correct.isPending}
             error={correctError}
             submitLabel="Guardar corrección"

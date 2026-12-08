@@ -222,6 +222,7 @@ export interface ResultRowFixture {
   created_at: string;
   session_id: string | null;
   supersedes_id: string | null;
+  scaled_movement_ids: string[];
 }
 
 export function resultRow(id: string, first: string, overrides: Partial<ResultRowFixture> = {}): ResultRowFixture {
@@ -244,6 +245,7 @@ export function resultRow(id: string, first: string, overrides: Partial<ResultRo
     created_at: "2026-10-21T12:48:00Z",
     session_id: null,
     supersedes_id: null,
+    scaled_movement_ids: [],
     ...overrides,
   };
 }

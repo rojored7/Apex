@@ -241,6 +241,30 @@ describe("WodPendingInbox · Corregir", () => {
     });
   });
 
+  it("prellena lo escalado del envío (chips activos) y lo conserva al guardar (V7, TS-M2)", async () => {
+    const MOV = "m0m0m0m0-0000-4000-8000-000000000001";
+    const wod = { ...WOD, movements: [{ movement_id: MOV, movement_name: "Pull-up" }] };
+    const mock = mockApi({ [LIST]: resultsPage([pendingRow(ANA, "Ana", { level: "scaled", scaled_movement_ids: [MOV] })]), "PUT /results": { status: 201, body: { id: "nuevo" } } });
+    render(
+      <QueryClientProvider client={testQueryClient()}>
+        <SessionRoleProvider>
+          <WodPendingInbox wod={wod} size="md" />
+        </SessionRoleProvider>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(within(await rowOf("Ana")).getByRole("button", { name: "Corregir" }));
+    const form = screen.getByRole("form", { name: "Corregir el resultado de Ana Ríos" });
+    expect(within(form).getByRole("radio", { name: "Escalado" })).toBeChecked();
+    expect(within(form).getByRole("button", { name: "Pull-up" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(form).getByRole("button", { name: "Guardar corrección" }));
+
+    await waitFor(() => {
+      expect(mock.callsTo("PUT /results")).toHaveLength(1);
+    });
+    expect(mock.callsTo("PUT /results")[0]?.body).toMatchObject({ level: "scaled", scaled_movement_ids: [MOV], supersedes_id: ANA });
+  });
+
   it("conserva la clase del envío cuando la trae", async () => {
     const SESSION = "5e5e5e5e-0000-4000-8000-000000000001";
     const { mock, user } = renderWod({ [LIST]: resultsPage([pendingRow(ANA, "Ana", { session_id: SESSION })]), "PUT /results": { status: 201, body: { id: "nuevo" } } });

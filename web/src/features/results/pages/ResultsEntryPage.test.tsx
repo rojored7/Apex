@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { axe } from "vitest-axe";
 import { SessionRoleProvider } from "../../../core/auth";
 import { apiError, MEMBER_ROWS, membersPage } from "../../../test/classes";
-import { ATTENDEE_ROWS, attendanceResults, attendeeRow, mid, resultOut, scoringWod, SESSION_ID, WOD_ID } from "../../../test/results";
+import { ATTENDEE_ROWS, attendanceResults, attendeeRow, mid, MOV_PULL, resultOut, scoringWod, SESSION_ID, WOD_ID } from "../../../test/results";
 import { mockApi, testQueryClient, type MockHandler } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
 import { GymLayout } from "../../../layouts/GymLayout";
@@ -261,6 +261,22 @@ describe("ResultsEntryPage · por validar (S10-F6)", () => {
     await waitFor(() => {
       expect(mock.callsTo(ATTENDANCE).length).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  it("«Corregir» en la bandeja prellena lo escalado del envío y lo conserva al guardar (V7, TS-M2)", async () => {
+    const SCALED = resultOut(mid(5), { status: "pending", source: "portal", session_id: null, seconds: 702, level: "scaled", scaled_movement_ids: [MOV_PULL], validated_by: null, validated_at: null });
+    const { user, mock } = renderPage({ [ATTENDANCE]: attendanceResults([...ATTENDEE_ROWS, attendeeRow(5, "Ana", "Botero", SCALED)]) });
+
+    const inbox = await screen.findByRole("region", { name: "Por validar" });
+    await user.click(within(within(inbox).getByRole("listitem", { name: /Ana Botero/ })).getByRole("button", { name: "Corregir" }));
+    const form = screen.getByRole("form", { name: "Corregir el resultado de Ana Botero" });
+    expect(within(form).getByRole("button", { name: "Pull-up" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(form).getByRole("button", { name: "Guardar corrección" }));
+
+    await waitFor(() => {
+      expect(mock.callsTo("PUT /results")).toHaveLength(1);
+    });
+    expect(puts(mock)[0]).toMatchObject({ level: "scaled", scaled_movement_ids: [MOV_PULL], supersedes_id: SCALED.id });
   });
 
   it("sin envíos por validar no dibuja la bandeja", async () => {

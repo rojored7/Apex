@@ -57,6 +57,7 @@ export const wodResultRowSchema = z.object({
   created_at: z.string(),
   session_id: z.string().nullable(),
   supersedes_id: z.string().nullable(),
+  scaled_movement_ids: z.array(z.string()),
 });
 export type WodResultRowView = z.infer<typeof wodResultRowSchema>;
 

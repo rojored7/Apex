@@ -9,6 +9,7 @@
   liberado en `finally`: el api, el worker y el CLI nunca migran a la vez. Como el
   lock abre la transacción de la conexión, las migraciones corren en modo de
   transacción externa y se confirman con `commit()` explícito.
+- `lock_timeout` de `MIGRATION_LOCK_TIMEOUT_S` (5 s) en la transacción de la migración (DB-M4).
 - Si `config.attributes["connection"]` trae una conexión sync, se usa directo; si
   no, se abre un engine async propio.
 """
@@ -30,7 +31,7 @@ from app.core import (
     audit_verify,  # noqa: F401  (US-104, 0013_audit_verifications; S4A-D12)
     jobs,  # noqa: F401  (US-113, 0012_worker_job_runs; S4A-D3)
 )
-from app.core.db import APP_SCHEMAS, MIGRATION_LOCK_KEY, Base
+from app.core.db import APP_SCHEMAS, MIGRATION_LOCK_KEY, MIGRATION_LOCK_TIMEOUT_S, Base
 
 # Models de cada módulo (se agregan en su historia):
 from app.modules.athletes import models as _athletes  # noqa: F401  (US-178, 0042, S9-D3)
@@ -84,6 +85,11 @@ def _anotar_revision(*, step: Any, **_: Any) -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     connection.execute(text("SELECT pg_advisory_lock(:clave)"), {"clave": MIGRATION_LOCK_KEY})
+    # DB-M4 (V7): `lock_timeout` local a la transacción de la migración, para todas las revisiones.
+    connection.execute(
+        text("SELECT set_config('lock_timeout', :limite, true)"),
+        {"limite": f"{MIGRATION_LOCK_TIMEOUT_S}s"},
+    )
     try:
         context.configure(
             connection=connection,

@@ -140,13 +140,14 @@ def test_fk_a_members_con_restrict_e_indices(base: str) -> None:
     assert "(member_id)" in vivo and "disabled_at IS NULL" in vivo
 
 
-def test_no_tiene_triggers_de_usuario(base: str) -> None:
+def test_solo_tiene_el_trigger_de_no_revivir_de_0059(base: str) -> None:
+    """`0049` no creó triggers; `0059` (DB-M3) suma `push_subscriptions_no_revive` y nada más."""
     filas = consultar(
         base,
         "SELECT tgname FROM pg_trigger WHERE tgrelid = to_regclass($1) AND NOT tgisinternal",
         TABLA,
     )
-    assert filas == []
+    assert [f["tgname"] for f in filas] == ["push_subscriptions_no_revive"]
 
 
 def test_una_suscripcion_valida_entra(base: str) -> None:

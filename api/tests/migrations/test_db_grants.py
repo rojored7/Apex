@@ -471,7 +471,8 @@ PRIVILEGIOS: dict[str, dict[str, tuple[frozenset[str], frozenset[str]]]] = {
 }
 VERBOS_DE_TABLA = ("SELECT", "INSERT", "DELETE", "TRUNCATE", "TRIGGER", "REFERENCES")
 
-LIMITE_CONEXIONES = {"apex_api": 20, "apex_worker": 5, "apex_backup": 2}
+# DB-M2 (V7, S10-D106): el tic de push suma una conexión a las dos por aviso de `notify`.
+LIMITE_CONEXIONES = {"apex_api": 20, "apex_worker": 8, "apex_backup": 2}
 
 
 # Ayudas -----------------------------------------------------------------------------------------

@@ -116,9 +116,10 @@ def test_downgrade_aborta_con_jobs_rewrap_dek_y_no_cambia_nada(
         _ejecutar(base, _insertar("rewrap_dek"))
         with pytest.raises(Exception, match="rewrap_dek"):
             command.downgrade(alembic_config, PADRE)
-        assert consultar(base, "SELECT version_num FROM alembic_version")[0]["version_num"] == (
-            REVISION
-        )
+        # La bajada corre en una sola transacción: al abortar, la base queda en el head actual
+        # (V7: ya no es 0057, hay migraciones posteriores).
+        (head,) = ScriptDirectory.from_config(alembic_config).get_heads()
+        assert consultar(base, "SELECT version_num FROM alembic_version")[0]["version_num"] == head
     finally:
         _ejecutar(
             base,

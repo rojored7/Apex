@@ -22,17 +22,20 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.nombre)
 \gexec
 
 -- Sin superusuario, sin crear bases ni roles, sin herencia automatica, sin saltar RLS ni replicar.
--- CONNECTION LIMIT: api 20 (pool del engine), worker 5, backup 2.
+-- CONNECTION LIMIT: api 20 (pool del engine), worker 8, backup 2.
 SELECT format('ALTER ROLE apex_api WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION LOGIN CONNECTION LIMIT 20 PASSWORD %L', :'api_pw')
 \gexec
-SELECT format('ALTER ROLE apex_worker WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION LOGIN CONNECTION LIMIT 5 PASSWORD %L', :'worker_pw')
+SELECT format('ALTER ROLE apex_worker WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION LOGIN CONNECTION LIMIT 8 PASSWORD %L', :'worker_pw')
 \gexec
 SELECT format('ALTER ROLE apex_backup WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION LOGIN CONNECTION LIMIT 2 PASSWORD %L', :'backup_pw')
 \gexec
 
--- `notify` usa 2 conexiones por aviso a la vez (S9-D45): la del candado de aviso en vuelo
--- (abierta durante todo el envío) y la de las fases de datos; con CONNECTION LIMIT 5 del worker
--- caben dos avisos en paralelo (el job los procesa de a uno y el CLI `notify` comparte el límite).
+-- Cuentas del worker (V7, DB-M2, S10-D106): `notify` usa 2 conexiones por aviso a la vez (S9-D45: la
+-- del candado de aviso en vuelo, abierta durante todo el envio, y la de las fases de datos); el tic
+-- de push (S10-D7) retiene UNA mas, la del candado de pasada, inactiva en su transaccion mientras
+-- dura la pasada; y el CLI `notify` o `--run-once` comparten el limite. Con 8 caben el tic (1), dos
+-- avisos en paralelo (4) y un CLI (2) con una de margen. Con 5 un tic mas dos avisos dejaban al CLI
+-- sin cupo.
 
 -- Mismos valores por defecto que Settings (DB_STATEMENT_TIMEOUT_MS y DB_IDLE_IN_TX_TIMEOUT_MS).
 ALTER ROLE apex_api SET statement_timeout = 30000;

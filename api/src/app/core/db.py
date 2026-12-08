@@ -68,6 +68,9 @@ APP_SCHEMAS: tuple[str, ...] = (
 
 # Lock asesor de las migraciones (bigint fijo; distinto del de la cadena de auditoría, US-015).
 MIGRATION_LOCK_KEY: int = 4_270_001
+# DB-M4 (V7): espera máxima de un candado de tabla durante una migración (`env.py`); las revisiones
+# 0045 a 0053 no la ponían y una sesión abierta las dejaba esperando sin límite.
+MIGRATION_LOCK_TIMEOUT_S: int = 5
 # Tiempo máximo para abrir una conexión; /health usa además su propio límite de 2 s.
 CONNECT_TIMEOUT_S = 5
 

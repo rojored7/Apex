@@ -119,6 +119,13 @@ class WodResult(CommonColumnsMixin, Base):
             "member_id",
             postgresql_where=text("is_current AND session_id IS NOT NULL"),
         ),
+        # 0058 (V7, DB-M1): «mis resultados» con los envíos descartados del socio.
+        Index(
+            "ix_wod_results_member_rejected",
+            "member_id",
+            "wod_id",
+            postgresql_where=text("rejected_at IS NOT NULL"),
+        ),
         {"schema": SCHEMA},
     )
     __audited__: ClassVar[bool] = True

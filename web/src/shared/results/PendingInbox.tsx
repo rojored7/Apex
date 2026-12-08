@@ -17,14 +17,14 @@ import {
   useValidateResult,
   type ResultLevel,
 } from "../data/results";
-import { formatScore, type ScoreKind } from "../data/score";
+import { formatScore } from "../data/score";
 import { toFormError } from "../lib/apiMessages";
 import { Button } from "../ui/Button";
 import { ConfirmModal } from "../ui/ConfirmModal";
 import { Modal } from "../ui/Modal";
 import { Pagination } from "../ui/Pagination";
 import { ScoreForm } from "./ScoreForm";
-import type { ScoreFormWod, ScoreValues } from "./score";
+import type { ScoreFormWod, ScoreSubmission } from "./score";
 import styles from "./PendingInbox.module.css";
 
 export const NOTHING_PENDING = "Nada por validar";
@@ -132,7 +132,7 @@ export function PendingInbox({ rows, total, wod, mode, size = "md", loadError = 
     }
   };
 
-  const doCorrect = async (row: PendingRow, score: ScoreValues): Promise<void> => {
+  const doCorrect = async (row: PendingRow, score: ScoreSubmission): Promise<void> => {
     if (inFlight.current) return;
     inFlight.current = true;
     setCorrectError(null);
@@ -147,8 +147,6 @@ export function PendingInbox({ rows, total, wod, mode, size = "md", loadError = 
       inFlight.current = false;
     }
   };
-
-  const scoreKind = wod.score_type as ScoreKind;
 
   return (
     <section className={styles.inbox} aria-label="Por validar">
@@ -189,7 +187,7 @@ export function PendingInbox({ rows, total, wod, mode, size = "md", loadError = 
                 {row.source === "portal" ? <span className={styles.tag}>{SENT_BY_MEMBER}</span> : null}
               </div>
               <div className={styles.mark}>
-                <b>{formatScore(scoreKind, row)}</b>
+                <b>{formatScore(wod.score_type, row)}</b>
                 <span>{LEVEL_LABELS[row.level]}</span>
               </div>
               <RowActions

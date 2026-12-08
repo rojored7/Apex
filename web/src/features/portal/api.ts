@@ -36,7 +36,7 @@ import {
   invalidatePortalViews,
   PORTAL_QUERY_KEY,
 } from "../../shared/data/portal";
-import type { ScoreValues } from "../../shared/results/score";
+import type { ScoreSubmission } from "../../shared/results/score";
 import {
   meProfileSchema,
   type MeProfileView,
@@ -161,7 +161,7 @@ export function useMyBenchmark(
 
 export interface SubmitResultVariables {
   wodId: string;
-  score: ScoreValues;
+  score: ScoreSubmission;
 }
 
 /** POST /me/results: el socio sale de la sesión, el cuerpo no lleva `member_id`. Pase lo que pase, el portal se relee (un 409 trae el vigente). */

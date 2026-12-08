@@ -7,7 +7,7 @@
 import { z } from "zod";
 import type { components } from "../../core/api/types";
 import { RESULT_LEVELS, type ResultLevel } from "../data/results";
-import { formatClock, gramsToKgInput, isCountUpTo, kgInputToGrams, MAX_REPS, MAX_ROUNDS, parseClock } from "../data/score";
+import { formatClock, gramsToKgInput, isCountUpTo, kgInputToGrams, MAX_REPS, MAX_ROUNDS, parseClock, type ScoreKind, type ScoreValues } from "../data/score";
 
 export { RESULT_LEVELS };
 export type { ResultLevel };
@@ -16,7 +16,8 @@ export const LEVEL_SHORT: Readonly<Record<ResultLevel, string>> = { rx: "RX", rx
 export const LEVEL_FULL: Readonly<Record<ResultLevel, string>> = { rx: "RX", rx_plus: "RX+", scaled: "Escalado" };
 
 export const SCORING_TYPES = ["time", "rounds_reps", "reps", "load"] as const;
-export type ScoringType = (typeof SCORING_TYPES)[number];
+/** Los tipos de marca que se pueden capturar: todos menos «sin marca». */
+export type ScoringType = Exclude<ScoreKind, "none">;
 
 /** El código de Zod para una regla propia (no es un código del api). */
 const ISSUE_CODE = "custom" as const;
@@ -42,14 +43,8 @@ export interface ScoreFormValues {
 
 export const emptyScoreForm: ScoreFormValues = { time: "", rounds: "", reps: "", load: "", capped: false, level: "rx", scaled: [] };
 
-/** Lo que el api recibe de la marca (el WOD, el socio y la sesión los pone la pantalla). */
-export type ScoreValues = Pick<components["schemas"]["ResultIn"], "level" | "capped"> & {
-  seconds: number | null;
-  rounds: number | null;
-  reps: number | null;
-  load_g: number | null;
-  scaled_movement_ids: string[];
-};
+/** Lo que el api recibe de la marca (el WOD, el socio y la sesión los pone la pantalla): los valores de la marca más el nivel y los movimientos escalados. */
+export type ScoreSubmission = ScoreValues & Pick<components["schemas"]["ResultIn"], "level"> & { scaled_movement_ids: string[] };
 
 /** Una marca ya registrada: lo que el formulario necesita para prellenarse. */
 export interface ScoreSource {
@@ -70,7 +65,7 @@ export interface ScaledMovement {
 
 /** Del WOD, lo que el formulario lee: el tipo de marca, el límite de tiempo y los movimientos escalables. */
 export interface ScoreFormWod {
-  score_type: string;
+  score_type: ScoreKind;
   time_cap_s: number | null;
   movements: readonly ScaledMovement[];
 }
@@ -122,7 +117,7 @@ export function scoreFormSchema(scoreType: ScoringType, timeCapS: number | null,
 }
 
 /** Valores ya validados a la marca del contrato: solo los campos del tipo de marca (el api rechaza los demás). */
-export function toScoreValues(values: ScoreFormValues, scoreType: ScoringType): ScoreValues {
+export function toScoreValues(values: ScoreFormValues, scoreType: ScoringType): ScoreSubmission {
   const capped = scoreType === "time" && values.capped;
   return {
     level: values.level,

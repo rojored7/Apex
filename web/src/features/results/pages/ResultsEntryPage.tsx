@@ -19,7 +19,7 @@ import { AddWalkIn } from "../components/AddWalkIn";
 import { AttendeeResults, OTHER_SESSION_LABEL, isElsewhere } from "../components/AttendeeResults";
 import { ScoreForm } from "../../../shared/results/ScoreForm";
 import { attendeesLoadError, saveMessage } from "../resultErrors";
-import type { ScoreValues, ScoringType } from "../../../shared/results/score";
+import type { ScoreSubmission, ScoringType } from "../../../shared/results/score";
 import { attendeeName, type AttendeeResultView } from "../schemas";
 import styles from "./ResultsEntryPage.module.css";
 
@@ -111,7 +111,7 @@ export default function ResultsEntryPage() {
     setSelectedId(memberId);
   };
 
-  const submit = async (score: ScoreValues): Promise<void> => {
+  const submit = async (score: ScoreSubmission): Promise<void> => {
     if (selected === null || inFlight.current) return;
     inFlight.current = true;
     setSaveError(null);

@@ -141,3 +141,12 @@ describe("isCountUpTo (V7 L5: una sola regla de rondas y repeticiones)", () => {
     expect(isCountUpTo("0000001", MAX_REPS)).toBe(false);
   });
 });
+
+describe("CR-L2: un solo ScoreValues y un ScoringType derivado de ScoreKind", () => {
+  it("los tipos de captura son los de ScoreKind sin «none», y la marca del api extiende ScoreValues", async () => {
+    const results = await import("../results/score");
+    expectTypeOf<import("../results/score").ScoringType>().toEqualTypeOf<Exclude<import("./score").ScoreKind, "none">>();
+    expectTypeOf<import("../results/score").ScoreSubmission>().toExtend<import("./score").ScoreValues>();
+    expect([...results.SCORING_TYPES]).toEqual(SCORE_KINDS.filter((kind) => kind !== "none"));
+  });
+});

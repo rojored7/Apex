@@ -10,7 +10,7 @@ import { listParams } from "../../core/api/query";
 import { parseResponse } from "../../core/api/response";
 import { useSensitiveMutation } from "../../core/api/useSensitiveMutation";
 import { invalidateResultViews } from "../../shared/data/results";
-import type { ScoreValues } from "../../shared/results/score";
+import type { ScoreSubmission } from "../../shared/results/score";
 import { memberResultRowSchema, resultSchema, sessionAttendanceSchema, type MemberResultRowView, type ResultView, type SessionAttendanceView } from "./schemas";
 
 export const SESSION_RESULTS_QUERY_KEY = ["session-results"] as const;
@@ -35,7 +35,7 @@ export interface SaveResultVariables {
   wodId: string;
   memberId: string;
   sessionId: string;
-  score: ScoreValues;
+  score: ScoreSubmission;
   /** El resultado vigente que se corrige; sin él es un resultado nuevo. */
   supersedesId?: string | undefined;
 }

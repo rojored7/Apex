@@ -10,7 +10,7 @@ import { zodResolver } from "../lib/zodResolver";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Segmented } from "../ui/Segmented";
-import { LEVEL_FULL, RESULT_LEVELS, SCORING_TYPES, scoreFormFrom, scoreFormSchema, toScoreValues, type ResultLevel, type ScoreFormValues, type ScoreFormWod, type ScoreSource, type ScoreValues, type ScoringType } from "./score";
+import { LEVEL_FULL, RESULT_LEVELS, SCORING_TYPES, scoreFormFrom, scoreFormSchema, toScoreValues, type ResultLevel, type ScoreFormValues, type ScoreFormWod, type ScoreSource, type ScoreSubmission, type ScoringType } from "./score";
 import { ScaledChips } from "./ScaledChips";
 import styles from "./ScoreForm.module.css";
 
@@ -25,7 +25,7 @@ export interface ScoreFormProps {
   pending: boolean;
   /** Error del servidor al guardar, ya en palabras de la pantalla. */
   error: string | null;
-  onSubmit: (values: ScoreValues) => void;
+  onSubmit: (values: ScoreSubmission) => void;
   /** Sin esto no hay botón «Omitir» (el portal no tiene siguiente). */
   onSkip?: (() => void) | undefined;
   submitLabel?: string;

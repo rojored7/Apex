@@ -12,7 +12,7 @@ import { pageSchema, type Page } from "../../core/api/page";
 import { listParams } from "../../core/api/query";
 import { parseResponse } from "../../core/api/response";
 import { useSensitiveMutation } from "../../core/api/useSensitiveMutation";
-import type { ScoreValues } from "../results/score";
+import type { ScoreSubmission } from "../results/score";
 import { isApiError } from "../../core/api/errors";
 import { HTTP_CONFLICT, HTTP_NOT_FOUND } from "../../core/api/status";
 import { invalidateAthleteViews } from "./athletes";
@@ -242,7 +242,7 @@ export interface CorrectResultVariables {
   memberId: string;
   /** La clase del envío, si la trae (un envío del portal no tiene). */
   sessionId: string | null;
-  score: ScoreValues;
+  score: ScoreSubmission;
   /** El envío pendiente que se reemplaza. */
   supersedesId: string;
 }

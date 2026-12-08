@@ -265,7 +265,10 @@ async function requestBlob(path: string, options: BlobOptions): Promise<BlobResu
   const response = await send("GET", path, rest, { timeoutMs, binary: true });
   if (response.blob === null) throw new ApiError({ status: response.status, code: "network_error", message: GENERIC_MESSAGES.network_error });
   const type = (response.contentType ?? "").trim().toLowerCase();
-  const isAllowed = allow.length > 0 ? allow.some((allowed) => type.split(";")[0]?.trim() === allowed.toLowerCase()) : BLOB_CONTENT_TYPES.some((allowed) => type.startsWith(allowed));
+  // SEC-L5: el tipo se compara exacto, sin parámetros (charset), con la lista por llamada o con la de por defecto.
+  const mediaType = type.split(";")[0]?.trim() ?? "";
+  const accepted: readonly string[] = allow.length > 0 ? allow : BLOB_CONTENT_TYPES;
+  const isAllowed = accepted.some((allowed) => mediaType === allowed.toLowerCase());
   if (!isAllowed) {
     throw new ApiError({ status: response.status, code: CLIENT_ERROR_CODES.unexpectedContentType, message: UNEXPECTED_CONTENT_MESSAGE });
   }

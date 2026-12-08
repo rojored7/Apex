@@ -177,6 +177,21 @@ describe("ExportCbomButton", () => {
     expect(second).toHaveFocus();
   });
 
+  it.each([
+    ["ArrowDown", 0],
+    ["ArrowUp", 1],
+  ])("TS-L5: %s en el botón abre el menú y enfoca la primera o la última opción", async (key, index) => {
+    const { user } = renderButton();
+    const button = screen.getByRole("button", { name: "Exportar CBOM" });
+    button.focus();
+
+    await user.keyboard(`{${key}}`);
+
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("menuitem")[index]).toHaveFocus();
+  });
+
   it("Tab y el clic fuera cierran el menú", async () => {
     const { user } = renderButton();
     await user.click(screen.getByRole("button", { name: "Exportar CBOM" }));

@@ -5,7 +5,7 @@
 // - La descarga ocurre dentro de una mutación (useBlobDownload): el archivo no pasa por la caché de TanStack Query ni
 //   por ningún almacenamiento y el ObjectURL se revoca al terminar.
 // - El CBOM no trae material ni referencias de llaves `sign` (L-5); aun así no se guarda ni se muestra aquí.
-// - Menú accesible: botón con aria-haspopup y aria-expanded, flechas y Home/End entre opciones; Escape lo cierra y devuelve
+// - Menú accesible: botón con aria-haspopup y aria-expanded, ArrowDown/ArrowUp en el botón lo abren (primera/última opción), flechas y Home/End entre opciones; Escape lo cierra y devuelve
 //   el foco al botón, Tab y el clic fuera lo cierran, y al terminar la descarga el foco vuelve al botón.
 // - Errores junto al botón (role="alert"): 403, 429 con la espera, 503 busy (bloquea el botón) y crypto_unavailable.
 // DESIGN-GAP: Llaves.html dibuja «Exportar CBOM» como un solo botón; el menú con dos formatos no está dibujado
@@ -47,6 +47,8 @@ export function ExportCbomButton() {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
+  // Con el clic o ArrowDown el foco va a la primera opción; con ArrowUp, a la última (patrón ARIA del botón de menú).
+  const focusLast = useRef(false);
 
   const close = (restoreFocus: boolean): void => {
     setOpen(false);
@@ -55,7 +57,7 @@ export function ExportCbomButton() {
 
   useEffect(() => {
     if (!open) return;
-    items.current[0]?.focus();
+    items.current[focusLast.current ? CBOM_FORMATS.length - 1 : 0]?.focus();
     const onPointer = (event: PointerEvent): void => {
       if (root.current && event.target instanceof Node && !root.current.contains(event.target)) setOpen(false);
     };
@@ -116,7 +118,15 @@ export function ExportCbomButton() {
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           onClick={() => {
+            focusLast.current = false;
             setOpen((value) => !value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            focusLast.current = event.key === "ArrowUp";
+            if (open) items.current[focusLast.current ? CBOM_FORMATS.length - 1 : 0]?.focus();
+            else setOpen(true);
           }}
         >
           {CBOM_LABEL}

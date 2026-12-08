@@ -610,6 +610,14 @@ describe("api.blob: descargas de archivos (S5-F4, L-8)", () => {
     expect(await pending).toMatchObject({ status: 0, code: "timeout" });
   });
 
+  it("SEC-L5: el tipo por defecto se compara exacto, sin parámetros: application/pdf-x se rechaza y application/pdf; charset=binary se acepta", async () => {
+    fetchMock.mockResolvedValueOnce(file({ "Content-Type": "application/pdf-x" }));
+    await expect(api.blob("/x")).rejects.toMatchObject({ code: "unexpected_content_type" });
+
+    fetchMock.mockResolvedValueOnce(file({ "Content-Type": "application/pdf; charset=binary" }));
+    await expect(api.blob("/x")).resolves.toMatchObject({ contentType: "application/pdf; charset=binary" });
+  });
+
   it("acepta un timeoutMs propio por llamada", async () => {
     vi.useFakeTimers();
     hang();

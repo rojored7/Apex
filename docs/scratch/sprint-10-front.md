@@ -238,3 +238,6 @@ LOW dejados con motivo:
 - Capturas 390 x 844, claro y oscuro, de las seis pantallas del portal (`/mi`, `/mi/pagos`, `/mi/wods`, `/mi/progreso`, `/mi/datos`, `/mi/avisos`) y de la bandeja «Por validar» de WOD_Detalle en 1024: sin desborde horizontal y sin errores de consola. El «Bloqueadas por el navegador» de `/mi/avisos` es de Chromium sin ventana (permiso «denied»).
 - La captura de la bandeja mostró «WOD de hoy» y «WODs» activos a la vez: corregido con TDD en `6aa6648` (S10-D105).
 - E2E de avisos contra el stack corregido en `2c334dd` (S10-D104).
+
+## V7 · correcciones del front
+TS-M1, SEC-M2, TS-L4 (PushToggle, session.ts, shared/push), TS-L1/L2 (sw.js), TS-L5 (CBOM), SEC-L5 (api.blob), CR-L2/TS-L6 (ScoreSubmission). TS-M2 pendiente del api (`scaled_movement_ids`).

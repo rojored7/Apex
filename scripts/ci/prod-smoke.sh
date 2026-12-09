@@ -491,7 +491,8 @@ if [ "$PROVIDER" = "openbao" ]; then
   # reiniciado (Nginx guarda la IP del api), respaldo nuevo y retire-local-kek. Solo en apex-smoke, sin down -v.
   paso "api, worker y tools en OpenBao: migrate-provider, overlay compose.openbao.yml y retire-local-kek"
   KEKOUT="$PROJECT-kek-out"
-  tools_cli() { "${DC[@]}" --profile tools run --rm -T "$@"; }
+  # tools_cli <comando del CLI...>: el servicio `tools` va aquí; quien llama pasa solo el comando (S10-D114).
+  tools_cli() { "${DC[@]}" --profile tools run --rm -T tools "$@"; }
   respaldo_nuevo() {
     local s
     s="$("${DC[@]}" run --rm -T backup /opt/backup/run.sh < /dev/null 2>&1 | tr -d '\r')" || { printf '%s\n' "$s" | tail -20 >&2; muere "run.sh falló antes de migrar a OpenBao"; }

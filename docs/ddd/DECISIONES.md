@@ -4347,3 +4347,9 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 - **Problema (defecto de producto, hallado en V3):** con una firma del bus real y válida, `rewrap-keys` salía con 1 sin abrir el job. `check_manifest` verifica por el bus y deja una fila `verify` en `crypto.crypto_ops`, que exige actor al confirmar. Las pruebas de custodia corrían fuera de `unit_of_work`, así que el commit lanzaba `MissingActorError`. Las pruebas unitarias no lo veían porque una fixture autouse reemplaza `check_manifest`, y la prueba con la comprobación real solo cubría el caso sin firma, que no escribe nada.
 - **Corrección:** `_exigir` corre dentro de `unit_of_work(actor)`, con el admin de `--as`, igual que `sign-backup`. `verify-backup` y el worker ya tenían actor. Prueba nueva: `test_la_firma_del_bus_se_comprueba_con_el_admin_como_actor`, roja con `[None]` y verde con el id del admin.
 - **Evidencia real:** la repetición manual sobre `apex_smoke` dio `MissingActorError` en `oplog._materialize`. Tras la corrección, se vuelve a correr `prod-smoke`.
+
+### S10-D114 `prod-smoke.sh --provider openbao`: `tools_cli` sin el nombre del servicio
+
+- **Problema:** en V3 la variante OpenBao llegó a 310 ok y se detuvo en el bloque X1 con `no such service: migrate-provider`. La función `tools_cli` del bloque corría `run --rm -T "$@"` y sus cuatro llamadas (`migrate-provider` tres veces y `retire-local-kek`) pasaban solo el comando. Desde que se escribió X1 (`1dec647`), ese bloque nunca se había corrido entero. `openbao-api-smoke.sh` no tiene el defecto.
+- **Corrección:** `tools_cli` pone el servicio `tools`; quien llama pasa solo el comando. `test_openbao_infra.sh`: 0 fallas.
+- **Lección (misma que S10-D112):** los guiones de humo de X1 y X2 se dieron por terminados sin una corrida entera. Desde ahora, un bloque nuevo de `prod-smoke` no se cierra sin la salida de una corrida completa en el auxiliar.

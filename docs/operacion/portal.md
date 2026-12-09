@@ -62,4 +62,3 @@ navegador rota el `endpoint` de la suscripción (por ejemplo, tras limpiar los d
 actualizarse el navegador), los avisos dejan de llegar a ese dispositivo hasta que el socio **vuelva
 a activar las notificaciones** en el portal (Perfil, avisos del navegador). La suscripción vieja
 se da de baja sola al responder 404 o 410 el servicio push (`push.md`).
-

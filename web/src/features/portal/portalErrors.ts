@@ -330,4 +330,3 @@ export function passwordSaveError(error: unknown): PasswordSaveError {
     return { message: S.tooMany(waitText(error.retryAfterS)) };
   return { message: S.failed };
 }
-

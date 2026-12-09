@@ -107,7 +107,8 @@ http() {
   curl "${args[@]}" "$BASE_URL$2" 2> /dev/null | tr -d '\r' || true
 }
 cuerpo() { printf '%s' "$2" > "$T/$1.json"; printf '%s' "$T/$1.json"; }
-id_de() { sed -n 's/.*"id" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$T/resp" | head -1; }
+# id_de: el PRIMER "id" del JSON, el del recurso; un sed codicioso tomaba el último (p. ej. el de un movimiento del WOD; S10-D116).
+id_de() { grep -o '"id" *: *"[0-9a-f-]\{36\}"' "$T/resp" | head -1 | grep -o '[0-9a-f-]\{36\}'; }
 doc_aleatorio() { printf '9%09d' $(( (RANDOM * 32768 + RANDOM) % 1000000000 )); }
 # login <correo> <contraseña> <archivo-auth>: deja la cabecera Authorization en un archivo 600; imprime el código.
 login() {

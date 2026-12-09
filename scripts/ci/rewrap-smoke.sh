@@ -114,7 +114,8 @@ http() { # <MÉTODO> <ruta> [archivo-cuerpo]: imprime el código; el cuerpo qued
   curl "${args[@]}" "$BASE_URL$2" 2> /dev/null | tr -d '\r' || true
 }
 cuerpo() { printf '%s' "$2" > "$T/$1.json"; printf '%s' "$T/$1.json"; }
-id_de() { sed -n 's/.*"id" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$T/resp" | head -1; }
+# id_de: el PRIMER "id" del JSON, el del recurso; un sed codicioso tomaba el último (S10-D116).
+id_de() { grep -o '"id" *: *"[0-9a-f-]\{36\}"' "$T/resp" | head -1 | grep -o '[0-9a-f-]\{36\}'; }
 # login_admin deja el código en LOGIN_CODE y AUTH en el shell que llama: nunca dentro de $(...), que perdería AUTH (S10-D112).
 LOGIN_CODE=""
 login_admin() {
@@ -324,7 +325,8 @@ if [ "$PROVIDER" = "openbao" ]; then
   respaldo_firmado "antes de rotate-kek"
   if tools_cli tools rotate-kek --as "$EMAIL" > /dev/null 2>&1; then ok "rotate-kek (la kem y las DEK de OpenBao quedan en la versión vigente)"; else falla "rotate-kek no salió con 0"; fi
   respaldo_firmado "tras rotate-kek"
-  if tools_cli tools rotate-kek --trim --as "$EMAIL" > /dev/null 2>&1; then ok "rotate-kek --trim"; else falla "rotate-kek --trim no salió con 0"; fi
+  # `--trim` pide la palabra RECORTAR por la entrada estándar; no tiene --yes ni --confirm (S10-D117).
+  if printf 'RECORTAR\n' | tools_cli tools rotate-kek --trim --as "$EMAIL" > /dev/null 2>&1; then ok "rotate-kek --trim"; else falla "rotate-kek --trim no salió con 0"; fi
   if reiniciar; then lecturas "tras rotate-kek --trim"; fi
   if [ "$(hash_columnas)" = "$HASH0" ]; then ok "hash idéntico tras rotate-kek --trim"; else falla "el hash cambió tras rotate-kek --trim"; fi
 fi

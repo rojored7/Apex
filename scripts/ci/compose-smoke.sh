@@ -125,7 +125,8 @@ estado_job() {
   [ -n "$linea" ] || { echo "compose-smoke: --status expirations sin JSON" >&2; return 1; }
   printf '%s\n' "$linea"
 }
-id_de() { printf '%s\n' "$1" | sed -n 's/.*"id": "\([^"]*\)".*/\1/p'; }
+# id_de: el PRIMER "id" del JSON, el del recurso; un sed codicioso tomaba el último (S10-D116).
+id_de() { printf '%s\n' "$1" | grep -o '"id": "[^"]*"' | head -1 | sed 's/^"id": "//; s/"$//'; }
 resultado_de() { printf '%s\n' "$1" | sed -n 's/.*"result": "\([^"]*\)".*/\1/p'; }
 
 set +e; worker_cli --run-once expirations > /dev/null; codigo=$?; set -e

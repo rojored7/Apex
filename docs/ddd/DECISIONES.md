@@ -4358,3 +4358,13 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 
 - **Problema:** con S10-D114 corregido, la variante OpenBao pasó `migrate-provider` y `--verify` (312 ok) y se detuvo en `restart web`. `deploy_e2e.sh` deja el contenedor `web` creado desde su árbol temporal (`deploy-e2e.*/despliegue`), con `real-ip.conf` montado desde ahí, y borra ese árbol al salir. `restart` no puede volver a montar un archivo que ya no existe.
 - **Corrección:** `up -d --no-deps --force-recreate web`. Recrea `web` desde el árbol del humo, y Nginx toma la IP nueva del api, que era el propósito del `restart`. `api` y `worker` ya se recreaban en el mismo bloque y `openbao` no monta archivos de ese árbol temporal.
+
+### S10-D116 `id_de` de los guiones de humo toma el primer `"id"` del JSON
+
+- **Problema:** en la variante OpenBao, `openbao-api-smoke.sh` falló con 404 en `POST /me/results`, y con él el descarte, el segundo envío y la validación (5 fallas). `id_de` usaba un `sed` codicioso (`.*"id"`) que, sobre el JSON de una sola línea, se quedaba con el ÚLTIMO `"id"`. `WodOut` trae su `id` y después `movements`, cada uno con el suyo, así que el humo mandaba como `wod_id` el id de un movimiento del WOD. El api respondía bien: 404, porque ese WOD no existe.
+- **Corrección:** `id_de` toma la primera coincidencia (`grep -o … | head -1`) en `openbao-api-smoke.sh`, `athletes-smoke.sh`, `rewrap-smoke.sh` y `compose-smoke.sh`. En los tres últimos el defecto estaba latente: sus respuestas hoy traen un solo `id`. Comprobado con un JSON con la forma de `WodOut`: el `sed` viejo devuelve el id del movimiento y el nuevo, el del WOD.
+
+### S10-D117 `rewrap-smoke.sh` confirma `rotate-kek --trim` con `RECORTAR` por la entrada estándar
+
+- **Problema:** con OpenBao, `rotate-kek --trim` salía con 2 («la confirmación debe ser exactamente RECORTAR»). El comando pide la palabra por la entrada estándar y no tiene `--yes` ni `--confirm`; el humo lo llamaba sin entrada.
+- **Corrección:** `printf 'RECORTAR\n' |` delante de la llamada. Repetido a mano sobre `apex-smoke`: salida 0 y `min_decryption_version=2`.

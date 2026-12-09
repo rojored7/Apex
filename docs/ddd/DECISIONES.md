@@ -4335,3 +4335,9 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 - **Problema:** la corrección SEC-L1 de V7 (S10-D106) declara `VAPID_PRIVATE_KEY: ""` en el `environment` del api, para tapar la que pueda traer `env_file: .env` en desarrollo. Las dos comprobaciones de S10-D38 seguían pidiendo que el nombre no apareciera y fallaban.
 - **Corrección:** las comprobaciones exigen ahora que el api la declare en blanco y que ningún servicio fuera de worker y tools reciba un valor de la privada, ni en `environment` ni en otra clave. Es más estricto que antes, porque también cubre el `env_file`.
 - **Control negativo:** con `${VAPID_PRIVATE_KEY:-x}` en el api, las dos comprobaciones fallan. El archivo se restauró sin diferencias.
+
+### S10-D112 `rewrap-smoke.sh` pierde el token del admin al hacer login en una subshell
+
+- **Problema:** en V3, `prod-smoke --no-build` (local) dio 288 ok y una sola falla: `rewrap-smoke.sh` respondió 401 a `POST /members`, justo después de un login con 200. La causa es `login_admin`, que se llamaba como `"$(login_admin)"`. Fijaba `AUTH` dentro de esa subshell, así que el shell principal seguía con `AUTH` vacío y la petición salía sin `Authorization`. El producto no tiene fallo.
+- **Corrección:** `login_admin` se llama directo y deja su código en `LOGIN_CODE`. Las dos llamadas se cambiaron, y un comentario prohíbe volver a usar `$(...)`.
+- **Lección:** un guion de humo nuevo se corre entero al menos una vez en local antes de darlo por bueno. Este solo se había comprobado por partes en X2.

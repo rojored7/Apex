@@ -115,6 +115,8 @@ http() { # <MÉTODO> <ruta> [archivo-cuerpo]: imprime el código; el cuerpo qued
 }
 cuerpo() { printf '%s' "$2" > "$T/$1.json"; printf '%s' "$T/$1.json"; }
 id_de() { sed -n 's/.*"id" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$T/resp" | head -1; }
+# login_admin deja el código en LOGIN_CODE y AUTH en el shell que llama: nunca dentro de $(...), que perdería AUTH (S10-D112).
+LOGIN_CODE=""
 login_admin() {
   local c t
   printf '{"email":"%s","password":"%s"}' "$EMAIL" "$REWRAP_SMOKE_ADMIN_PASSWORD" > "$T/login.json"
@@ -123,7 +125,7 @@ login_admin() {
   t="$(sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p' "$T/resp" | head -1)"
   rm -f "$T/login.json"
   if [ "$c" = "200" ] && [ -n "$t" ]; then printf 'Authorization: Bearer %s\n' "$t" > "$T/auth_admin"; AUTH="$T/auth_admin"; fi
-  printf '%s' "$c"
+  LOGIN_CODE="$c"
 }
 
 worker_cli() { $DC run --rm -T worker python -m app.worker.main "$@"; }
@@ -158,7 +160,8 @@ crypto_ok() {
 echo "rewrap-smoke: base $BASE, proveedor $PROVIDER"
 
 # --- 1. socio con autorización, medida, lecturas y hash ----------------------------------------------------------------
-if [ "$(login_admin)" != "200" ]; then falla "login del admin"; echo "rewrap-smoke: $fallas fallas"; exit 1; fi
+login_admin
+if [ "$LOGIN_CODE" != "200" ]; then falla "login del admin"; echo "rewrap-smoke: $fallas fallas"; exit 1; fi
 SUFIJO="$(date +%s)"
 DOC="9$(printf '%09d' $(( (RANDOM * 32768 + RANDOM) % 1000000000 )))"
 codigo="$(http POST /api/v1/members "$(cuerpo m1 "{\"first_name\":\"Rewrap\",\"last_name\":\"Humo$SUFIJO\",\"document_type\":\"CC\",\"document\":\"$DOC\",\"email\":\"rewrap.$SUFIJO@smoke.apex.local\",\"data_consent\":true}")")"
@@ -172,7 +175,8 @@ if [ "$codigo" = "201" ] && [ -n "$METRIC" ]; then ok "medida creada"; else fall
 # lecturas <etiqueta>: sesión nueva, `reveal` del documento del socio y del peso de la medida, y `--run-once notify`.
 lecturas() {
   local c
-  if [ "$(login_admin)" != "200" ]; then falla "$1: login del admin"; return 1; fi
+  login_admin
+  if [ "$LOGIN_CODE" != "200" ]; then falla "$1: login del admin"; return 1; fi
   c="$(http POST "/api/v1/members/$MID/reveal" "$(cuerpo rev1 '{"field":"document"}')")"
   if [ "$c" = "200" ] && grep -Eq "\"value\" *: *\"$DOC\"" "$T/resp"; then ok "$1: reveal del socio coincide"; else falla "$1: reveal del socio ($c)"; fi
   c="$(http POST "/api/v1/athletes/$MID/metrics/$METRIC/reveal" "$(cuerpo rev2 '{"field":"weight_g"}')")"

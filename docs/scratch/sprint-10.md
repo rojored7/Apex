@@ -911,3 +911,19 @@ Spec: S10-D106 (parte api). Rojos guardados en `scratchpad/red-v7-api-<item>.txt
 - `configured_wrap_alg` (PY-L4): `tests/conftest.py` fija «desarrollo» en las pruebas salvo que la prueba ponga `ENV`.
 - Orden de pruebas en Windows: `tests/cli/test_init_keys_data_class.py` deja un estado que rompe `tests/crypto/test_sign_algorithm.py` si corren seguidos (6 saltadas por NTFS); preexistente y ajeno a V7, en CI/Linux no ocurre.
 - Migraciones 0058 y 0059 aplicadas en dev (dump previo `docs/scratch/sprint-10-antes-0058.dump`, sin versionar); `apex_worker` con `rolconnlimit = 8` tras `dbsetup`.
+
+## V3 · prod-smoke en Linux, ensayo N/N+1 y vuelta a v0.6.0 (2026-12-08 y 2026-12-09)
+
+Auxiliar `docker:cli` (volumen `apex-s10-work`, `git clone /src`). Logs y rojos en el scratchpad (`v3-prodsmoke-*.txt`, `v3-nn1.txt`, `v3-rollback.txt`, `red-v3-*.txt`).
+
+- Variante local (`prod-smoke.sh --no-build`): EXIT 0, 337 ok, «todo en verde».
+- Variante OpenBao (`--provider openbao`): la primera corrida entera del bloque X1 sacó cinco defectos de los guiones de humo; ninguno del producto. Cinco corridas:
+  1. `no such service: migrate-provider` (S10-D114).
+  2. `restart web` sobre un montaje que `deploy_e2e.sh` ya había borrado (S10-D115).
+  3. `id_de` tomaba el último `"id"` del JSON y el portal recibía el id de un movimiento: 404 (S10-D116). `rotate-kek --trim` sin `RECORTAR`: salida 2 (S10-D117).
+  4. Fecha de Bogotá calculada en UTC (Alpine sin tzdata): 422 entre las 19:00 y las 24:00 (S10-D118).
+  5. `62b1db1`: EXIT 0, 415 ok, 0 FALLA, «todo en verde». Notas: verify-kek-backup no aplica tras `retire-local-kek`; la muerte del proceso a mitad de la re-envoltura no se logró en tres intentos (el comando terminó antes del corte); la cubre R2 (`test_rewrap_process_death`).
+- Defecto del producto hallado antes en V3: `rewrap-keys` comprobaba la firma del bus sin actor (`MissingActorError`), corregido con TDD (S10-D113). El 401 de `rewrap-smoke` era del guion (S10-D112).
+- Ensayo N/N+1 (`v3-nn1.sh`, con OpenBao): respaldos N y N+1 con `backup_sign`. En la base viva `verify-backup` da 0 en los dos. Tras `restore.sh` de N+1 en `apex_nn1_smoke`: N da 0 (su firma viajó dentro de N+1) y N+1 da 3 (sin su firma dentro, lo esperado). 0 fallas.
+- Vuelta a v0.6.0 (`v3-rollback.sh`, base aparte `apex_rb_smoke`, OpenBao). En `apex_smoke` no se puede: `rewrap-smoke` dejó filas `kem` y `0054`/`0056`/`0057` se niegan a bajar por diseño. Camino de producción: v0.6.0 instalado, `seed`, `seed --demo`, `/health` ok (versión `9cafa2b84cb7`), cambio de contraseña del primer inicio, `reveal` 200. Deploy de v1.0: `migrate` hasta `0059`, `dbsetup`, `/health` ok (`62b1db19d011`), mismo `reveal` (sha256 igual), `init-keys --data-class backup.signature`. Llaves: encrypt 8, index 4, sign 1; 0 reglas push o de récord. `downgrade` a `0044` con salida 0. Árbol de v0.6.0 con `apex-api:v060`: `dbsetup`, api, worker y web sanos, `/health` ok, login, mismo `reveal`, `GET /crypto/keys` y `GET /crypto/cbom` 200 con la fila `backup.signature`, 0 `Traceback`. 0 fallas. Documentado en `docs/operacion/actualizar.md` («Volver de v1.0 a v0.6»), con la lista de datos que impiden el camino alterno.
+- No probado en vivo: `--reissue-tokens` (necesita TTY y llaves de desello que no se guardan); documentado y revisado de forma estática.

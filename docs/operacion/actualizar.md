@@ -165,3 +165,55 @@ Primero intenta lo de la sección «Si salió 1 después de levantar». Si hay q
 Probado el 2026-11-18 en el stack desechable `apex-smoke`: el `downgrade` bajó de `0044` a `0041`,
 `api` y `worker` de v0.5.0 quedaron sanos, `/health` respondió 200 con `crypto ok` y `migrations ok`, y
 el login y el `reveal` del documento de un socio funcionaron.
+
+## Volver de v1.0 a v0.6
+
+Primero intenta lo de la sección «Si salió 1 después de levantar». Si hay que volver a v0.6:
+
+1. **Camino seguro, siempre válido:** saca un volcado de la base tal como está y restaura el respaldo
+   pre-deploy (`respaldo-y-restauracion.md`). Todo lo creado en v1.0 se pierde: cuentas del portal,
+   marcas enviadas por los socios y sus descartes, suscripciones push, avisos de récord y firmas del bus de
+   los respaldos. Es una decisión irreversible y la toma una persona.
+2. **Camino alterno, solo si la base no tiene nada propio de v1.0.** El `downgrade` se niega a seguir, y
+   no cambia nada, si encuentra alguna de estas cosas:
+   - una cuenta de socio del portal (`0046`);
+   - una marca enviada por el portal (`0047`) o una marca descartada (`0048`);
+   - una regla o un aviso de canal push o de récord (`0051` y `0052`). Aparecen si en v1.0 se corrió
+     `seed-notifications` o se creó una regla push;
+   - una llave `kem`, una DEK envuelta con ML-KEM-768 o un trabajo `rewrap_dek` (`0054`, `0056` y
+     `0057`). En producción no existen: `rewrap-keys` y `CRYPTO_WRAP_ALG=ML-KEM-768` solo se usan en bases
+     de prueba.
+
+   Todas las migraciones bajan en una sola transacción. Si una de ellas se niega, la base queda entera
+   en `0059`.
+
+   Con la imagen de v1.0 todavía puesta, para el api y el worker, baja el esquema y despliega la etiqueta
+   anterior:
+
+   ```
+   DC="docker compose --env-file .env --env-file .env.ops -f infra/compose.yml"
+   $DC stop api worker
+   $DC run --rm migrate alembic downgrade 0044_body_metrics_time_checks
+   bash infra/deploy.sh --ref v0.6.0 --expect-sha <sha de v0.6.0> --kek-file /ruta/kek.age --i-know-unsigned-ref
+   ```
+
+   Si el servidor usa OpenBao, suma `-f infra/compose.openbao.yml` a `DC`.
+
+   El `downgrade` borra las suscripciones push y las preferencias de canal push sin preguntar: un socio
+   tendría que volver a activar los avisos si se sube otra vez a v1.0. También borra la tabla de firmas del
+   bus de los respaldos. Los manifiestos siguen firmados con minisign y v0.6 los verifica igual. La fila
+   `backup.signature` de `crypto_keys` se queda, porque una llave nunca se borra. v0.6 no conoce esa clase,
+   pero arranca con ella, y `GET /crypto/keys` y `GET /crypto/cbom` responden 200. El `.env` de v1.0 sirve
+   sin cambios: v0.6 ignora `VAPID_*`, `CRYPTO_WRAP_ALG` y las cuotas del portal. Compose y `dbsetup`
+   deben correr desde el árbol de v0.6.0, que es lo que hace `deploy.sh --ref v0.6.0`.
+
+Probado el 2026-12-09 en el stack desechable `apex-smoke`, con OpenBao como proveedor y una base aparte:
+
+1. Se instaló v0.6.0 (`migrate`, `dbsetup`, `seed` y `seed --demo`).
+2. Se desplegó v1.0: `migrate` hasta `0059`, `dbsetup` e `init-keys --data-class backup.signature`.
+3. El `downgrade` bajó de `0059` a `0044` con salida 0.
+4. Con el árbol de v0.6.0 y su imagen, `api`, `worker` y `web` quedaron sanos. `/health` respondió con
+   `migrations ok` y `crypto ok` y la versión de v0.6.0.
+5. El login del admin funcionó, y el `reveal` del documento de un socio devolvió el mismo valor en las tres
+   etapas (se comparó su sha256, nunca el valor).
+6. Hubo 0 `Traceback` en el api y en el worker.

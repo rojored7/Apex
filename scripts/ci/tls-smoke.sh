@@ -4,7 +4,7 @@
 # Humo del perfil `tls` (S6-D63, D64, D82, D83; P-TLS del plan del Sprint 6). Con el stack ya levantado
 # (`-f infra/compose.tls.yml --profile tls` en el ensayo y en prod-smoke --tls; el perfil `tls` de
 # desarrollo en la CI) y SIN credenciales, desde contenedores `alpine:3.22` desechables fijados por digest
-# (con `openssl=3.5.9-r0` y `curl`) en la red del stack comprueba: intercambio X25519MLKEM768 y caída a
+# (con `openssl=3.5.10-r0` y `curl`) en la red del stack comprueba: intercambio X25519MLKEM768 y caída a
 # X25519, TLS 1.1 rechazado y 1.2 aceptado, 308 de /login, /_caddy_health 200 por HTTP, el desafío ACME
 # sin 308, HSTS escalonado solo en HTTPS, /api/v1/health por Caddy y el limitador por IP real con dos
 # clientes. La CA interna de Caddy se confía solo para el host apex.localhost (se copia del volumen de
@@ -24,7 +24,7 @@ usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
 # alpine:3.22 por digest (2026-11-11, W0-1.1); renovar (docs/RUNBOOK.md §7):
 #   docker buildx imagetools inspect alpine:3.22 --format '{{json .Manifest.Digest}}'
 ALPINE_IMAGE="alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
-OPENSSL_PKG="openssl=3.5.9-r0"
+OPENSSL_PKG="openssl=3.5.10-r0"  # S10-D124: 3.5.9-r0 salió del repositorio de alpine 3.22
 export MSYS_NO_PATHCONV=1
 
 DRY_RUN=0

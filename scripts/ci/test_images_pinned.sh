@@ -208,7 +208,7 @@ if existe "$rel"; then
     done < <(printf '%s\n' "$resto" | grep -oE 'alpine:[A-Za-z0-9._-]+(@sha256:[0-9a-f]+)?' || true)
   done < <(grep -nE 'alpine:[A-Za-z0-9._-]+' "$ROOT/$rel" || true)
   [ "$menciones" -gt 0 ] || falla "$rel" "$rel sin imagen alpine:3.22 por digest (S6-D63)"
-  if grep -Eq 'openssl=3\.5\.9-r0' "$ROOT/$rel"; then ok "$rel fija openssl=3.5.9-r0 (S6-D83)"; else falla "$rel" "$rel sin apk add openssl=3.5.9-r0 (S6-D83)"; fi
+  if grep -Eq 'openssl=3\.5\.10-r0' "$ROOT/$rel"; then ok "$rel fija openssl=3.5.10-r0 (S6-D83, S10-D124)"; else falla "$rel" "$rel sin apk add openssl=3.5.10-r0 (S6-D83, S10-D124)"; fi
 fi
 rel=.github/workflows/ci.yml
 for par in "caddy:$CADDY_REF" "alpine:$ALPINE_REF"; do

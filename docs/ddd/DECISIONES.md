@@ -4410,3 +4410,14 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 
 - **Problema:** el pilar 1 de V8 encontró S10-D19 a medias. `--reissue-tokens` estaba en `openbao.md`, pero no en la guía de actualización, que era donde la decisión lo ponía. Esa guía tampoco tenía los pasos de v1.0 de la sección 4 del plan.
 - **Corrección:** `docs/operacion/actualizar.md` suma «Pasos de despliegue de v1.0»: respaldo; VAPID (pública en `.env`, privada en `.env.ops`); `--reissue-tokens` antes del despliegue si se usa OpenBao; `deploy.sh`; `init-keys --data-class backup.signature`; `seed-notifications`; canal push e intervalo; cuentas del portal; y lo que NO es del despliegue (re-envoltura). El orquestador no ejecuta `--reissue-tokens` en vivo: necesita las llaves de desello reales, que solo tienen los custodios (S10-D19). Queda como no probado en vivo.
+
+### S10-D124 `tls-smoke.sh` con `openssl=3.5.10-r0`, y lo que V8 no probó en vivo
+
+- **Problema 1 (pilar 2 de V8):** `tls-smoke.sh` fijaba `openssl=3.5.9-r0` (S6-D83), y esa versión ya no está en el repositorio de alpine 3.22, que publica 3.5.10-r0. El `apk add` fallaba y, con él, el humo de TLS de la CI. El digest de la imagen fija la base, no el índice de paquetes.
+- **Corrección:** se mantiene la regla de S6-D83 (versión exacta) con la versión vigente, `3.5.10-r0`. Comprobado: `apk add openssl=3.5.10-r0` en `alpine:3.22` da OpenSSL 3.5.10. `test_images_pinned.sh` exige la nueva: rojo guardado con 1 falla y verde con 0. La misma corrida de V8 con el pin nuevo dio exit 0 y «todo en verde» (X25519MLKEM768, TLS 1.1 rechazado, 308, HSTS, CSP y limitador). Cuando alpine retire 3.5.10-r0, el humo volverá a fallar: es el aviso que S6-D83 quería, y se renueva igual que el digest (`docs/RUNBOOK.md` §7).
+- **Problema 2, aceptado (LOW de observabilidad):** con el canal push apagado, el tic del worker (cada 30 s) no deja línea en el log; solo escribe «push pass» cuando procesa algo. En V8 no se pudo ver en vivo que el intervalo de consola se respeta, porque en desarrollo no hay VAPID. Se queda así: una línea cada 30 s con el canal apagado es ruido. El estado se ve con `push-interval` («300 s (push apagado)») y lo cubren `tests/worker/test_push_tick.py` y `test_should_send_push_pure.py`.
+- **No probado en vivo en V8, con su motivo:**
+  - el registro del service worker y la entrega push: headless deja las notificaciones bloqueadas y el botón no aparece;
+  - un respaldo fresco con `verify-backup` en 0: el respaldo de desarrollo no tiene `BACKUP_AGE_RECIPIENT` ni `BACKUP_SIGN_PUBKEY`; esa cadena la probó V3 en `apex-smoke`;
+  - `--reissue-tokens`: S10-D19 y S10-D123.
+- **Entorno:** el certificado interno de Caddy en el volumen de desarrollo había vencido hace 27 días y Caddy no lo reemitía hasta reiniciarlo. Queda anotado en `docs/operacion/tls.md`, «Si algo falla».

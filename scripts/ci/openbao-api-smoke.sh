@@ -178,7 +178,9 @@ if printf '%s' "$estado_bc" | grep -Eq '"firma_bus": ?1'; then ok "backup_check 
 codigo="$(http POST /api/v1/movements "$(cuerpo mov "{\"name\":\"Humo openbao $SUFIJO\",\"category\":\"other\",\"unit\":\"reps\"}")")"
 MOV="$(id_de)"
 if [ "$codigo" = "201" ] && [ -n "$MOV" ]; then ok "movimiento de prueba creado"; else falla "POST /movements respondió '$codigo'"; fi
-BOG_HOY="$(TZ=America/Bogota date +%F)"
+# Fecha de Bogotá con su desfase fijo (UTC-5, sin horario de verano): `TZ=America/Bogota` cae en UTC donde no hay
+# tzdata (Alpine del auxiliar) y entre las 19:00 y las 24:00 de Bogotá el WOD nacía mañana (422; S10-D118).
+BOG_HOY="$(date -u -d "@$(( $(date +%s) - 5 * 3600 ))" +%F)"
 WOD=""
 for k in 0 1 2 3 4 5 6; do
   dia="$(date -u -d "$BOG_HOY -$k day" +%F)"

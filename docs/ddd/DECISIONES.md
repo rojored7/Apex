@@ -4368,3 +4368,8 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 
 - **Problema:** con OpenBao, `rotate-kek --trim` salía con 2 («la confirmación debe ser exactamente RECORTAR»). El comando pide la palabra por la entrada estándar y no tiene `--yes` ni `--confirm`; el humo lo llamaba sin entrada.
 - **Corrección:** `printf 'RECORTAR\n' |` delante de la llamada. Repetido a mano sobre `apex-smoke`: salida 0 y `min_decryption_version=2`.
+
+### S10-D118 `openbao-api-smoke.sh` calcula la fecha de Bogotá con su desfase fijo
+
+- **Problema:** con S10-D116 corregido, `POST /me/results` pasó de 404 a 422 en la corrida de las 23:54 de Bogotá (04:54 UTC). `BOG_HOY` salía de `TZ=America/Bogota date`, y el auxiliar (Alpine) no tiene tzdata: `date` cae en UTC sin avisar. Entre las 19:00 y las 24:00 de Bogotá, el WOD de prueba nacía con la fecha de mañana (`2026-12-09` contra `2026-12-08`). El api respondía bien: 422, «El WOD todavía no ocurre». En CI (Ubuntu, con tzdata) el defecto no se ve.
+- **Corrección:** `date -u -d "@$(( $(date +%s) - 5 * 3600 ))"`, porque Colombia no tiene horario de verano. Comprobado en `alpine:3.22`: el comando viejo da `2026-12-09` y el nuevo `2026-12-08`. Los demás guiones ya usaban «ayer en UTC», que nunca pasa del hoy de Bogotá.

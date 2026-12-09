@@ -217,9 +217,13 @@ async def wod_results(
     return to_page(items, total, page)
 
 
-def _visible_rejected() -> Any:
+def _visible_rejected(member_id: UUID) -> Any:
     """El último descarte de un WOD sin resultado vigente del mismo socio (S10-C2, M-5): lo que el
-    socio ve como `rejected`. Con un vigente nuevo, el descarte anterior ya no se muestra."""
+    socio ve como `rejected`. Con un vigente nuevo, el descarte anterior ya no se muestra.
+
+    Las subconsultas repiten `member_id` como constante (V6, S10-D119): dentro del `OR` el
+    planificador las vuelve un «hashed SubPlan» y, sin la constante, recorría todos los resultados
+    vigentes del gimnasio; con ella lee solo los del socio."""
     otro_vigente = aliased(WodResult)
     otro_descarte = aliased(WodResult)
     return and_(
@@ -227,11 +231,13 @@ def _visible_rejected() -> Any:
         ~exists().where(
             otro_vigente.wod_id == WodResult.wod_id,
             otro_vigente.member_id == WodResult.member_id,
+            otro_vigente.member_id == member_id,
             otro_vigente.is_current,
         ),
         ~exists().where(
             otro_descarte.wod_id == WodResult.wod_id,
             otro_descarte.member_id == WodResult.member_id,
+            otro_descarte.member_id == member_id,
             tuple_(otro_descarte.rejected_at, otro_descarte.id)
             > tuple_(WodResult.rejected_at, WodResult.id),
         ),
@@ -249,7 +255,7 @@ async def member_results(
     """Los resultados vigentes del socio; con `include_rejected` (solo el portal) suma su último
     envío descartado por WOD, con el motivo y sin quién lo descartó."""
     await members_service.ensure_exists(session, member_id, include_deleted=True)
-    visibles = or_(WodResult.is_current, _visible_rejected()) if include_rejected else None
+    visibles = or_(WodResult.is_current, _visible_rejected(member_id)) if include_rejected else None
     consulta = select(WodResult).where(
         WodResult.member_id == member_id,
         WodResult.is_current if visibles is None else visibles,

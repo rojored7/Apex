@@ -4373,3 +4373,13 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 
 - **Problema:** con S10-D116 corregido, `POST /me/results` pasó de 404 a 422 en la corrida de las 23:54 de Bogotá (04:54 UTC). `BOG_HOY` salía de `TZ=America/Bogota date`, y el auxiliar (Alpine) no tiene tzdata: `date` cae en UTC sin avisar. Entre las 19:00 y las 24:00 de Bogotá, el WOD de prueba nacía con la fecha de mañana (`2026-12-09` contra `2026-12-08`). El api respondía bien: 422, «El WOD todavía no ocurre». En CI (Ubuntu, con tzdata) el defecto no se ve.
 - **Corrección:** `date -u -d "@$(( $(date +%s) - 5 * 3600 ))"`, porque Colombia no tiene horario de verano. Comprobado en `alpine:3.22`: el comando viejo da `2026-12-09` y el nuevo `2026-12-08`. Los demás guiones ya usaban «ayer en UTC», que nunca pasa del hoy de Bogotá.
+
+### S10-D119 «Mis resultados» con descartados: las subconsultas llevan el socio como constante (V6)
+
+- **Problema:** la prueba nueva `tests/results/test_portal_reads_perf.py` (marca `perf`) usa la siembra de V6 del Sprint 8 más 140 envíos del portal, 70 de ellos descartados. Encontró un `Seq Scan` sobre `wod_results` en `member_results(include_rejected=True)`. El primer `NOT EXISTS` de `_visible_rejected` (otro vigente del mismo WOD) va dentro de un `OR`, y PostgreSQL lo vuelve un «hashed SubPlan» que lee todos los resultados vigentes del gimnasio (2.980 filas) para una página de un socio. Hoy cuesta menos de 1 ms, pero crece con la historia del gimnasio y no con la del socio.
+- **Corrección:** las dos subconsultas repiten `member_id = :socio` como constante (`_visible_rejected(member_id)`), y el planificador lee solo las filas de ese socio. Sin `Seq Scan`, de 0,88 ms a 0,19 ms, y sigue usando `ix_wod_results_member_rejected` (`0058`). La bandeja del coach (`wod_results(status="pending")`) ya usaba `ix_wod_results_leaderboard` sin `Seq Scan`. Las 48 pruebas `perf` existentes pasan (14 min).
+
+### S10-D120 Pruebas del portal sin falsos positivos por UUID aleatorios (V6)
+
+- **Problema:** `test_la_serie_de_un_benchmark_de_b_pedida_por_a_no_trae_marcas_de_b` falló una vez en la corrida de V6. Comprobaba que «432», la marca de B, no apareciera en el texto de la respuesta de A, y el `benchmark_id` aleatorio contenía «9432». `test_router_results.py` tenía el mismo riesgo con «555». Un número de 3 cifras aparece en un UUID cerca de una vez cada 140.
+- **Corrección:** la comprobación sobre el texto excluye los UUID, el del benchmark en un caso y todos por expresión regular en el otro. Las aserciones con números de 5 cifras («62500», «99123») se quedan: la probabilidad de que un UUID contenga uno es de 1 en 37.000.

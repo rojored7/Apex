@@ -9,6 +9,7 @@ La lista trae solo los vigentes propios, sin quién registró ni ids ajenos. Cub
 
 from __future__ import annotations
 
+import re
 from uuid import uuid4
 
 import pytest
@@ -82,7 +83,8 @@ async def test_la_lista_trae_solo_los_resultados_vigentes_propios(
     assert cuerpo["total"] == 1 and (cuerpo["limit"], cuerpo["offset"]) == (25, 0)
     (fila,) = cuerpo["items"]
     assert set(fila) == CAMPOS and fila["status"] == "pending" and fila["seconds"] == 270
-    assert "555" not in r.text  # la marca de B no aparece
+    # la marca de B no aparece; sin los UUID, que pueden contener «555» (falla intermitente, V6)
+    assert "555" not in re.sub(r"[0-9a-f]{8}-[0-9a-f-]{27}", "", r.text)
     assert r.headers["cache-control"] == "no-store"
 
 

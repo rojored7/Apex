@@ -139,7 +139,8 @@ async def test_la_serie_de_un_benchmark_de_b_pedida_por_a_no_trae_marcas_de_b(
     assert [a["seconds"] for a in de_b.json()["attempts"]] == [432]
     de_a = await app_http.get(ruta, headers=cabeceras(dos_socios.a.usuario))
     assert de_a.status_code == 200 and de_a.json()["attempts"] == []
-    assert "432" not in de_a.text
+    # sin el `benchmark_id`: un UUID aleatorio puede contener «432» (falla intermitente de V6)
+    assert "432" not in de_a.text.replace(str(fran.id), "")
     lista = await app_http.get("/api/v1/me/benchmarks", headers=cabeceras(dos_socios.a.usuario))
     assert lista.json()["items"] == []
 

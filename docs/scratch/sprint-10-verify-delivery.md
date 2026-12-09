@@ -192,4 +192,39 @@ Cambiado respecto del plan:
 
 ## Pilar 2 · sistema real
 
-pendiente (lo completa el orquestador)
+Corrida del 2026-12-09 sobre `6f6ad49c93fc`, en el stack de desarrollo con Caddy (perfil `tls`, CA interna, `https://apex.localhost:8443`). El `.env` tuvo cambios temporales y se restauró: `cmp` en silencio. La evidencia está en `scratchpad/v8/`.
+
+1. **Artefactos actuales: PASS.** `org.opencontainers.image.revision` vale `6f6ad49c93fc` en api, worker y web; `APP_VERSION` en api y worker; `/health.version` igual.
+2. **TLS: PASS.**
+   - `tls-smoke.sh` con el pin `openssl=3.5.10-r0` dio exit 0 y «todo en verde»: X25519MLKEM768, TLS 1.1 rechazado, 308, HSTS, CSP y limitador por IP real. El pin viejo, 3.5.9-r0, ya no existía: S10-D124.
+   - La cookie `apex_refresh` sale `HttpOnly`, `Secure` y `SameSite=Strict`, vista en la interfaz.
+   - `isSecureContext = true`.
+3. **Cuenta del portal: PASS.** Tres socios ficticios «Prueba S10 V8 …», cada uno con su acceso creado desde la ficha, activado con el enlace en otro contexto y con login.
+4. **Las cinco pestañas: PASS.** Inicio, Pagos, WODs, Progreso y Yo, con 0 errores de consola.
+5. **Enviar, validar y descartar: PASS.**
+   - El socio envió 60 kg desde `/mi/wods` y vio «Por validar».
+   - El admin validó por la pestaña «Por validar» y el resultado quedó `validated`. La segunda validación por API dio 409, lo que prueba la idempotencia.
+   - Otro socio fue descartado con «Marca incorrecta» y vio «Descartado».
+6. **Aviso de récord: PASS, con límite.** Hay 1 récord y 1 aviso `push` en `skipped` con `canal_no_configurado`: no hay suscripción. En el stack de desarrollo no existe un emisor sustituido. Lo cubren `tests/worker/test_notify_push.py` (canal falso), `tests/notifications/test_sending_push.py` y `test_webpush_channel.py`.
+7. **Intervalo por consola: PASS la consola, NO PROBADO el efecto en vivo.**
+   - `push-interval` mostró «300 s (push apagado)». `--set 60 --as <admin>` y la vuelta con `--set 300` salieron con 0.
+   - El worker no se reinició, y el tic corrió cada 30 s (08:18:04, 08:18:34, 08:19:04, 08:19:34).
+   - Con el canal apagado, el tic no deja línea en el log: LOW aceptado en S10-D124.
+8. **Medidas: PASS.** Una lectura de `GET /me/metrics` dejó exactamente 1 `reveal` en `audit_log` y 1 `decrypt` de `athlete.metric` (`purpose reveal`) en `crypto_ops`.
+9. **Baja con sesión abierta: PASS.** `GET /me` daba 200. Tras la baja, `/me` y `/me/summary` dan 401 de inmediato, `POST /auth/refresh` da 401 y al recargar el socio cae en `/login`.
+10. **Al final:**
+    - `verify-audit`: PASS. Cadena íntegra hasta el seq 15.985 y 21 de 21 firmas.
+    - `verify-backup`: NO PROBADO en desarrollo. El respaldo de desarrollo no tiene `BACKUP_AGE_RECIPIENT` ni `BACKUP_SIGN_PUBKEY`, y `backup_check` sale `stale` con el manifiesto de hace 631 h. La cadena completa (respaldo, `backup_sign`, `backup_check` y `verify-backup` con 0) la probó V3 en `apex-smoke`, con 337 y 415 comprobaciones ok.
+
+Restauración: Caddy retirado, api, worker y web sin perfil, `/health` ok con la misma versión y `localhost:8180` sirviendo.
+
+Datos: seis socios «Prueba S10 V8 …» dados de baja, dos resultados en el WOD del 2026-12-09 (uno validado y otro descartado), 1 récord, 1 medida y 1 aviso push `skipped`. `push-interval` queda en 300 explícito.
+
+## Veredicto
+
+- Pilar 1: 75 de 78 entregados, 3 parciales y 0 no entregados.
+  - Demo 3: la entrega push real no se probó en vivo.
+  - Demo 6: la muerte del proceso a mitad no se logró en el smoke; la cubre R2.
+  - S10-D19: `--reissue-tokens` quedó documentado en S10-D123, pero no se corrió en vivo.
+- Pilar 2: los 10 pasos PASS, salvo tres que quedan NO PROBADOS: el efecto en vivo del intervalo y la entrega push (ambos sin VAPID en desarrollo y con headless) y `verify-backup` en desarrollo (probado en V3). 0 defectos de producto en V8.
+- Defectos encontrados y corregidos en la wave V: `/me/password` (S10-D121, V4), el `Seq Scan` de «mis resultados» (S10-D119, V6), las specs de preview (S10-D122, V5), el pin de openssl (S10-D124) y los cinco guiones de humo (S10-D114 a D118, V3).

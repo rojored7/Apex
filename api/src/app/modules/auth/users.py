@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import events, ratelimit
 from app.core.clock import current_clock
 from app.core.config import Settings
-from app.core.context import SYSTEM_USER_ID
+from app.core.context import SYSTEM_USER_ID, actor_scope
 from app.core.db import violated_constraint
 from app.core.errors import UnauthorizedError
 from app.core.mail import send_mail
@@ -88,6 +88,7 @@ from app.modules.auth.sessions import (
     ACCOUNT_BUCKET,
     ACCOUNT_GLOBAL_BUCKET,
     index_key,
+    open_refresh,
     verify_password_or_dummy,
 )
 
@@ -314,6 +315,34 @@ async def change_password(
     )
     acceso = create_access_token(usuario.id, usuario.role, usuario.member_id, current_clock())
     return AccessTokenOut(access_token=acceso, expires_in=policy.access_ttl_s)
+
+
+async def change_password_new_session(
+    session: AsyncSession,
+    user_id: UUID,
+    current_password: str,
+    new_password: str,
+    *,
+    user_agent: str | None,
+    policy: AuthPolicy,
+) -> tuple[AccessTokenOut, str]:
+    """`POST /me/password` (S10-D121): el navegador no manda `apex_refresh` fuera de
+    `/api/v1/auth`, así que el alias no sabe cuál es la sesión propia. Revoca TODAS y, en la misma
+    transacción, abre una familia nueva para quien probó la contraseña actual: el resultado es el
+    mismo que en `/auth/me/password` (la propia viva, las demás cortadas). Devuelve el access y
+    el refresh en claro para la cookie."""
+    acceso = await change_password(
+        session, user_id, current_password, new_password, current_refresh=None, policy=policy
+    )
+    with actor_scope(user_id):
+        refresh = await open_refresh(
+            session,
+            user_id,
+            now=current_clock().now_utc(),
+            user_agent=user_agent,
+            policy=policy,
+        )
+    return acceso, refresh
 
 
 async def _store_new_password(

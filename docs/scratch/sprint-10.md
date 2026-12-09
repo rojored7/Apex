@@ -927,3 +927,29 @@ Auxiliar `docker:cli` (volumen `apex-s10-work`, `git clone /src`). Logs y rojos 
 - Ensayo N/N+1 (`v3-nn1.sh`, con OpenBao): respaldos N y N+1 con `backup_sign`. En la base viva `verify-backup` da 0 en los dos. Tras `restore.sh` de N+1 en `apex_nn1_smoke`: N da 0 (su firma viajó dentro de N+1) y N+1 da 3 (sin su firma dentro, lo esperado). 0 fallas.
 - Vuelta a v0.6.0 (`v3-rollback.sh`, base aparte `apex_rb_smoke`, OpenBao). En `apex_smoke` no se puede: `rewrap-smoke` dejó filas `kem` y `0054`/`0056`/`0057` se niegan a bajar por diseño. Camino de producción: v0.6.0 instalado, `seed`, `seed --demo`, `/health` ok (versión `9cafa2b84cb7`), cambio de contraseña del primer inicio, `reveal` 200. Deploy de v1.0: `migrate` hasta `0059`, `dbsetup`, `/health` ok (`62b1db19d011`), mismo `reveal` (sha256 igual), `init-keys --data-class backup.signature`. Llaves: encrypt 8, index 4, sign 1; 0 reglas push o de récord. `downgrade` a `0044` con salida 0. Árbol de v0.6.0 con `apex-api:v060`: `dbsetup`, api, worker y web sanos, `/health` ok, login, mismo `reveal`, `GET /crypto/keys` y `GET /crypto/cbom` 200 con la fila `backup.signature`, 0 `Traceback`. 0 fallas. Documentado en `docs/operacion/actualizar.md` («Volver de v1.0 a v0.6»), con la lista de datos que impiden el camino alterno.
 - No probado en vivo: `--reissue-tokens` (necesita TTY y llaves de desello que no se guardan); documentado y revisado de forma estática.
+
+## V4 · demostraciones por la interfaz real (2026-12-09)
+
+Hechas con Playwright headless contra el stack de desarrollo (front 8180, api 8181), más SQL de solo lectura. Las capturas quedan fuera del repo; la del enlace de activación se borró.
+
+- **Demo 1 (cuenta del portal): ok.** «Crear acceso al portal» respondió `POST /members/{id}/portal-account` 201. En `auth.users` la cuenta queda así: `role = member`, `email` nulo, `email_cipher` con `apx1.` y `email_idx` lleno. La fila `crypto_ops` es `decrypt member.email` con `purpose = auth_link`. La activación en otro contexto respondió `POST /auth/reset` 204 y después el login funcionó.
+- **Demo 2 (acceso propio): ok.** El recibo de un pago de otro socio da 404, el propio da 200 `application/pdf` y el de un pago anulado da 404. `/mi/pagos` muestra «Anulado» sin botón de recibo, y `GET /me/payments` no trae `void_reason`.
+- **Demo 3 (resultados): ok.**
+  - Dos socios envían por `/mi/wods`: 201, `pending` y `source = portal`. El leaderboard queda vacío mientras están pendientes.
+  - En la bandeja del WOD, validar dio 200 y la marca entra al leaderboard. Descartar con el motivo «Marca incorrecta» dio 200: queda `pending` con `rejected_at` y el portal la muestra «Descartado».
+  - Al validar se crea 1 récord, y su aviso `push` queda `skipped` con `canal_no_configurado`: el navegador headless no concede el permiso de notificaciones.
+  - La bandeja se usó como admin. El rol coach en la bandeja ya lo cubren `tests/results` (validar y descartar con coach) y el E2E de V5.
+- **Demo 4 (mis datos): un defecto, corregido en S10-D121.**
+  - Lo que funcionó: `/mi/datos` ofrece solo teléfono, correo y contacto de emergencia, y el documento sale enmascarado. `PATCH /me` del teléfono dio 204 y cambia el cifrado y el índice. `PATCH /me` con `document`, `first_name`, `sex` o `birth_date` da 422.
+  - El defecto: `POST /me/password` cortaba también la sesión del socio que hacía el cambio, porque la cookie `apex_refresh` (Path=/api/v1/auth) no llega a esa ruta. Rojo en `red-v4-me-password.txt`: 2 fallan, sin cookie y otro origen aceptado. Verde: 10/10 en el archivo y 2.065 en `tests/architecture`, `tests/auth` y `tests/portal`. El front compila (`tsc`) y pasan sus 405 pruebas del portal.
+- **Demo 5 (CBOM): ok.** `GET /crypto/cbom?format=cyclonedx` da 200, `bomFormat = CycloneDX`, `specVersion = 1.6` y 40 componentes, sin claves de material privado. El JSON propio también da 200. `/sistema/llaves` ofrece las dos exportaciones. La cubeta `cbom-export` (2 por minuto) dio 429 en la tercera llamada seguida, como está previsto.
+- **Demos 5 y 6 del plan (N/N+1, re-envoltura):** su evidencia es V3 (`rewrap-smoke` 0 fallas y el ensayo N/N+1 con 0 fallas).
+- **Datos de demostración que quedan en la base de desarrollo** (no hay borrado físico): socios «Demo S10 Alfa» y «Demo S10 Beta» con cuenta de portal, el WOD «Demo S10 Sentadilla» del 2026-12-09, una membresía con un pago válido y otro anulado, un resultado validado, uno descartado y un récord.
+
+## V6 · rendimiento del portal (2026-12-09)
+
+- `-m perf` completo: 48 pasan (14 min).
+- Prueba nueva, `tests/results/test_portal_reads_perf.py`: 140 envíos del portal, 70 descartados.
+  - «Mis resultados» con descartados hacía un `Seq Scan` sobre `wod_results`: un hashed SubPlan recorría los 2.980 vigentes del gimnasio. Corregido en S10-D119: de 0,88 a 0,19 ms, sin `Seq Scan`, usando `ix_wod_results_member_rejected` (`0058`).
+  - La bandeja `pending` usa `ix_wod_results_leaderboard` (0,03 ms).
+- La falla intermitente de un UUID que contenía la marca se corrigió en S10-D120.

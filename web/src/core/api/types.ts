@@ -916,8 +916,10 @@ export interface paths {
         put?: never;
         /**
          * Change My Password
-         * @description Alias de `POST /auth/me/password` para el portal del socio (S10-D27): la misma función,
-         *     solo con rol `member` (`require_member`).
+         * @description Alias de `POST /auth/me/password` para el portal del socio (S10-D27), solo con rol `member`
+         *     (`require_member`). La cookie `apex_refresh` (Path=/api/v1/auth) no llega a esta ruta: el
+         *     service revoca todas las sesiones y abre una nueva para el socio, que va en la cookie
+         *     (S10-D121). Fija una cookie de sesión, por eso exige el mismo origen (S2-D38).
          */
         post: operations["change_my_password_api_v1_me_password_post"];
         delete?: never;

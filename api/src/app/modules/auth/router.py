@@ -254,16 +254,33 @@ async def change_password(
     responses=responses_for(401, 403, 422, 429),
     dependencies=[
         Depends(rate_limit("change-password", CHANGE_PASSWORD_IP_LIMIT)),
+        Depends(require_same_origin),
         Depends(no_store),
     ],
 )
 async def change_my_password(
-    body: ChangePasswordIn, request: Request, owner: OwnerDep, session: Session
+    body: ChangePasswordIn,
+    request: Request,
+    response: Response,
+    owner: OwnerDep,
+    session: Session,
 ) -> AccessTokenOut:
-    """Alias de `POST /auth/me/password` para el portal del socio (S10-D27): la misma función,
-    solo con rol `member` (`require_member`)."""
+    """Alias de `POST /auth/me/password` para el portal del socio (S10-D27), solo con rol `member`
+    (`require_member`). La cookie `apex_refresh` (Path=/api/v1/auth) no llega a esta ruta: el
+    service revoca todas las sesiones y abre una nueva para el socio, que va en la cookie
+    (S10-D121). Fija una cookie de sesión, por eso exige el mismo origen (S2-D38)."""
     await enforce_user_limit(request, "password-change", owner.user_id)  # M-10 (S10-A4)
-    return await _change_password(body, request, owner.user_id, session)
+    settings = _settings(request)
+    acceso, refresh = await service.change_password_new_session(
+        session,
+        owner.user_id,
+        body.current_password.get_secret_value(),
+        body.new_password.get_secret_value(),
+        user_agent=request.headers.get("user-agent"),
+        policy=policy_from(settings),
+    )
+    set_refresh_cookie(response, refresh, settings)
+    return acceso
 
 
 async def _change_password(

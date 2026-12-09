@@ -364,6 +364,32 @@ async def wait_floor(started: float, policy: AuthPolicy) -> None:
         await _sleeper(espera)
 
 
+async def open_refresh(
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    now: datetime,
+    user_agent: str | None,
+    policy: AuthPolicy,
+) -> str:
+    """Una familia de refresh nueva para `user_id`; devuelve el token en claro (solo su hash va a
+    la base). La usan el login y el cambio de contraseña del portal (S10-D121); `now` es el
+    instante de la transacción de quien llama."""
+    claro, token_hash = new_refresh_token()
+    session.add(
+        RefreshToken(
+            user_id=user_id,
+            token_hash=token_hash,
+            expires_at=now + policy.refresh_ttl,
+            user_agent=truncate(user_agent, USER_AGENT_ROW_MAX),
+            family_started_at=now,
+            created_by=user_id,
+        )
+    )
+    await session.flush()
+    return claro
+
+
 async def _issue_session(
     session: AsyncSession,
     user: User,
@@ -385,18 +411,7 @@ async def _issue_session(
         await tokens.purge_expired_for_user(
             session, user.id, now=now, older_than=PURGE_EXPIRED_AFTER
         )
-        claro, token_hash = new_refresh_token()
-        session.add(
-            RefreshToken(
-                user_id=user.id,
-                token_hash=token_hash,
-                expires_at=now + policy.refresh_ttl,
-                user_agent=truncate(user_agent, USER_AGENT_ROW_MAX),
-                family_started_at=now,
-                created_by=user.id,
-            )
-        )
-        await session.flush()
+        claro = await open_refresh(session, user.id, now=now, user_agent=user_agent, policy=policy)
         await events.emit(
             LoginAttempted(
                 user_id=user.id,

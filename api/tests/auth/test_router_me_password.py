@@ -10,8 +10,16 @@ from __future__ import annotations
 
 from httpx import AsyncClient, Response
 
-from tests.auth._cuentas import NUEVA
-from tests.auth._sesion import post_auth
+from app.core.clock import FrozenClock
+from tests.auth._cuentas import NUEVA, avanzar
+from tests.auth._sesion import (
+    LOGIN,
+    ORIGEN_AJENO,
+    REFRESH,
+    cookie_de,
+    post_auth,
+    set_cookie,
+)
 from tests.conftest import CLAVE_PRUEBA, ClienteDesde, CrearUsuario, UsuarioPrueba
 
 ME = "/api/v1/me/password"
@@ -99,3 +107,63 @@ async def test_la_cubeta_es_por_usuario(
     otro = await usuario_real("coach")
     r = await _cambiar(cliente_desde("198.51.100.60"), AUTH_ME, otro, CLAVE_PRUEBA)
     assert r.status_code == 200
+
+
+# V4 (S10-D121): el navegador no manda `apex_refresh` (Path=/api/v1/auth) a `/api/v1/me/password`.
+# Sin la cookie, el cambio revocaba TODAS las sesiones, también la del socio que lo hizo. El alias
+# abre una sesión nueva y fija su cookie: la propia sigue viva y las demás quedan revocadas.
+
+
+async def _entrar(cliente: AsyncClient, socio: UsuarioPrueba) -> tuple[str, str]:
+    r = await post_auth(cliente, LOGIN, json={"email": socio.email, "password": CLAVE_PRUEBA})
+    assert r.status_code == 200, r.text
+    refresh = cookie_de(r)
+    assert refresh
+    return r.json()["access_token"], refresh
+
+
+async def test_me_password_sin_cookie_deja_viva_la_sesion_propia_y_corta_las_demas(
+    app_http: AsyncClient, usuario_real: CrearUsuario, reloj: FrozenClock
+) -> None:
+    socio = await usuario_real("member")
+    access, _propia = await _entrar(app_http, socio)
+    _, otra = await _entrar(app_http, socio)
+    avanzar(reloj, 1)
+
+    r = await post_auth(
+        app_http,
+        ME,
+        json={"current_password": CLAVE_PRUEBA, "new_password": NUEVA},
+        headers={"Authorization": f"Bearer {access}"},
+    )
+
+    assert r.status_code == 200, r.text
+    nueva_sesion = cookie_de(r)
+    assert nueva_sesion, "el alias debe fijar la cookie de la sesión nueva"
+    crudo = set_cookie(r).lower()
+    assert "path=/api/v1/auth" in crudo and "httponly" in crudo
+    assert (await post_auth(app_http, REFRESH, cookie=nueva_sesion)).status_code == 200
+    assert (await post_auth(app_http, REFRESH, cookie=otra)).status_code == 401
+
+
+async def test_me_password_con_clave_errada_no_fija_cookie(
+    app_http: AsyncClient, usuario_real: CrearUsuario
+) -> None:
+    socio = await usuario_real("member")
+    r = await _cambiar(app_http, ME, socio, ERRADA)
+    assert r.status_code == 422 and set_cookie(r) == ""
+
+
+async def test_me_password_desde_otro_origen_da_403_sin_cambiar_nada(
+    app_http: AsyncClient, usuario_real: CrearUsuario
+) -> None:
+    """El alias ahora fija una cookie de sesión: exige el mismo origen, como login y refresh."""
+    socio = await usuario_real("member")
+    r = await post_auth(
+        app_http,
+        ME,
+        origin=ORIGEN_AJENO,
+        json={"current_password": CLAVE_PRUEBA, "new_password": NUEVA},
+        headers={"Authorization": f"Bearer {socio.token}"},
+    )
+    assert r.status_code == 403 and set_cookie(r) == ""

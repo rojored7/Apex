@@ -111,7 +111,8 @@ async def _flow(settings: Settings, opciones: RuntimeOptions, p: Pedido) -> None
         if p.dry_run:
             typer.echo(f"{COMMAND}: dry-run: no se escribió nada")
             return
-        await _exigir(session, settings, p)
+        with unit_of_work(actor):  # la firma del bus deja `verify` en crypto_ops (S10-D113)
+            await _exigir(session, settings, p)
         with custody_errors(COMMAND):
             async with rotation.kek_lock(fabrica):
                 resultado = await _escribir(session, fabrica, resolver, p, actor, nombre)

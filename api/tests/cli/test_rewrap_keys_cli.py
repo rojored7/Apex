@@ -881,6 +881,36 @@ async def test_con_la_comprobacion_real_un_manifiesto_sin_fila_de_firma_se_recha
     assert await instantanea(custodia.fabrica) == antes
 
 
+async def test_la_firma_del_bus_se_comprueba_con_el_admin_como_actor(
+    settings_custodia: Settings,
+    custodia: Entorno,
+    admin_custodia: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S10-D113: `check_manifest` verifica con el bus y deja una fila `verify` en `crypto_ops`, que
+    exige actor al confirmar. Sin el actor en el contexto, el commit fallaba con
+    `MissingActorError`, salida 1 y ningún job (V3, prod-smoke)."""
+    from app.core.context import current_actor
+
+    await _con_kem(custodia)
+    await con_verify(custodia, admin_custodia)
+    actores: list[UUID | None] = []
+
+    async def valida_con_actor(*_args: Any, **_kwargs: Any) -> str:
+        actores.append(current_actor.get())
+        return "valid"
+
+    monkeypatch.setattr(manifest_mod, "check_manifest", valida_con_actor)
+
+    resultado = _reenvolver(
+        settings_custodia, monkeypatch, admin_custodia, manifiesto_bueno(tmp_path)
+    )
+
+    assert resultado.exit_code == 0, resultado.output
+    assert actores == [admin_custodia.id]
+
+
 @pytest.mark.parametrize(
     ("codigo", "texto"),
     [

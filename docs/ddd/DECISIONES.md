@@ -4341,3 +4341,9 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 - **Problema:** en V3, `prod-smoke --no-build` (local) dio 288 ok y una sola falla: `rewrap-smoke.sh` respondió 401 a `POST /members`, justo después de un login con 200. La causa es `login_admin`, que se llamaba como `"$(login_admin)"`. Fijaba `AUTH` dentro de esa subshell, así que el shell principal seguía con `AUTH` vacío y la petición salía sin `Authorization`. El producto no tiene fallo.
 - **Corrección:** `login_admin` se llama directo y deja su código en `LOGIN_CODE`. Las dos llamadas se cambiaron, y un comentario prohíbe volver a usar `$(...)`.
 - **Lección:** un guion de humo nuevo se corre entero al menos una vez en local antes de darlo por bueno. Este solo se había comprobado por partes en X2.
+
+### S10-D113 `rewrap-keys` comprueba la firma del bus con el admin como actor
+
+- **Problema (defecto de producto, hallado en V3):** con una firma del bus real y válida, `rewrap-keys` salía con 1 sin abrir el job. `check_manifest` verifica por el bus y deja una fila `verify` en `crypto.crypto_ops`, que exige actor al confirmar. Las pruebas de custodia corrían fuera de `unit_of_work`, así que el commit lanzaba `MissingActorError`. Las pruebas unitarias no lo veían porque una fixture autouse reemplaza `check_manifest`, y la prueba con la comprobación real solo cubría el caso sin firma, que no escribe nada.
+- **Corrección:** `_exigir` corre dentro de `unit_of_work(actor)`, con el admin de `--as`, igual que `sign-backup`. `verify-backup` y el worker ya tenían actor. Prueba nueva: `test_la_firma_del_bus_se_comprueba_con_el_admin_como_actor`, roja con `[None]` y verde con el id del admin.
+- **Evidencia real:** la repetición manual sobre `apex_smoke` dio `MissingActorError` en `oplog._materialize`. Tras la corrección, se vuelve a correr `prod-smoke`.

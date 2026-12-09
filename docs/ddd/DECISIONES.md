@@ -4405,3 +4405,8 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
   En la suite `stack`, `wods.spec.ts` buscaba el WOD creado por el nombre «Fran»: con otro «Fran» de corridas anteriores en la misma semana, el selector daba violación de modo estricto (1 de 2 corridas).
 - **Corrección:** las simulaciones suman los campos obligatorios de v1.0. La guarda de rutas usa una ruta inexistente: v1.0 es la última versión del plan y ya no quedan rutas futuras. `wods.spec` ubica el enlace por `href="/wods/<id>"` del WOD recién creado y comprueba su nombre accesible. Resultado: `preview` 220 pasan; `stack` 78 pasan y 0 fallan; `wods.spec` 2 de 2.
 - **Lección:** un cambio de contrato del api (un campo obligatorio nuevo) rompe las simulaciones de `preview` aunque el producto esté bien. Cada wave de front corre también `npm run e2e`, no solo `vitest`.
+
+### S10-D123 Pasos de despliegue de v1.0 en `actualizar.md` (V8, pilar 1)
+
+- **Problema:** el pilar 1 de V8 encontró S10-D19 a medias. `--reissue-tokens` estaba en `openbao.md`, pero no en la guía de actualización, que era donde la decisión lo ponía. Esa guía tampoco tenía los pasos de v1.0 de la sección 4 del plan.
+- **Corrección:** `docs/operacion/actualizar.md` suma «Pasos de despliegue de v1.0»: respaldo; VAPID (pública en `.env`, privada en `.env.ops`); `--reissue-tokens` antes del despliegue si se usa OpenBao; `deploy.sh`; `init-keys --data-class backup.signature`; `seed-notifications`; canal push e intervalo; cuentas del portal; y lo que NO es del despliegue (re-envoltura). El orquestador no ejecuta `--reissue-tokens` en vivo: necesita las llaves de desello reales, que solo tienen los custodios (S10-D19). Queda como no probado en vivo.

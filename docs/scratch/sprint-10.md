@@ -972,3 +972,16 @@ Hechas con Playwright headless contra el stack de desarrollo (front 8180, api 81
 - **axe en el portal (390 × 844):** 0 violaciones en `/mi`, `/mi/pagos`, `/mi/wods`, `/mi/progreso`, `/mi/datos`, `/mi/avisos` y `/login`. Una parte la cubren las specs y otra un guion desechable.
 - **Push real (un intento):** Chromium headless, aun con `grantPermissions(['notifications'])`, deja el permiso en «Bloqueadas por el navegador». No se crea ninguna suscripción (0 filas en `members.push_subscriptions`). La entrega real queda sin probar en vivo; la cubren `test_webpush_channel.py` y el emisor con el servicio de push simulado.
 - **Datos:** socios `portal-*@apex.test` dados de baja por las specs y por el guion, WODs «Fran» en 2031, un coach de `users-activation` y el token de la TV regenerado.
+
+## V1 · gates completos (2026-12-09, sobre `b09eef9` a `6f6ad49`)
+
+- api:
+  - ruff, formato (1.365 archivos) y mypy (334) limpios.
+  - pytest en 13 tandas en primer plano: 14.290 pasan, 117 omitidas y 1 falla.
+  - La falla era `test_cada_archivo_de_cli_ops_tiene_menos_de_150_lineas`: `rewrap_keys.py` llegó a 150 líneas con S10-D113. El texto de la interrupción pasó a una constante (`6f6ad49`); la prueba y `test_rewrap_keys_cli.py` pasan (82).
+  - Cobertura combinada de `app`: 96 % (26.950 sentencias, 871 sin cubrir).
+- web: lint (eslint y stylelint) y `tsc` limpios; 307 archivos y 5.667 pruebas pasan; cobertura de líneas 97,81 %; build correcto.
+- infra:
+  - con 0 fallas: `test_check_key_files`, `test_images_pinned`, `test_nightly_workflow`, `test_nginx_conf`, `test_compose_config`, `test_openbao_infra`, `test_deploy_script` y `test_caddyfile`;
+  - `test_infra_scripts`: 894 ok y 0 fallas.
+- Imágenes reconstruidas en `6f6ad49c93fc`; api, worker y web recreados; `/health` ok.

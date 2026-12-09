@@ -141,6 +141,50 @@ El primero solo cuenta lo que crearía y no escribe nada. El segundo lo hace. Re
 la segunda corrida debe decir `creados 0` y salir con 0. Si sale con 1, el resumen dice cuántos
 socios quedaron `ocupados` o `fallidos`: repite el comando (guía en `atleta.md`).
 
+## Pasos de despliegue de v1.0: portal del socio, push y firma de respaldos
+
+El api y el web de v1.0 van juntos, igual que en v0.6: los avisos traen `record_id` y las
+preferencias del socio traen `has_push`, y el front los exige. Tras el `up`, quien tenga el panel
+abierto recarga la página.
+
+1. **Antes del despliegue**, el respaldo y la copia de la KEK de siempre (sección «Antes de empezar»).
+2. **`.env` y `.env.ops`:**
+   - Genera el par VAPID una sola vez:
+     `$DC --profile tools run --rm -v "$PWD/salida:/salida" tools vapid-keys --out /salida/vapid.env`.
+     La llave privada va solo al archivo, que queda con modo 600, nunca a la pantalla.
+   - Copia `VAPID_PUBLIC_KEY` y `VAPID_SUBJECT` (un `mailto:` del gimnasio) a `.env`.
+   - Copia `VAPID_PRIVATE_KEY` a `.env.ops`: la reciben solo el worker y `tools`, y el api la tiene vacía.
+   - Borra el archivo.
+   - `CRYPTO_WRAP_ALG` se queda en `classic`. Las cuotas nuevas del portal (`USER_*`) son opcionales.
+3. **Si usas OpenBao, reemite los tokens ANTES de desplegar.** v1.0 suma la llave de firma de
+   respaldos, y sus políticas solo se aplican al reemitir:
+   - Con OpenBao desellado y dos custodios con tres llaves de desello, corre
+     `$DC --profile bootstrap run --rm openbao-bootstrap --reissue-tokens`. El detalle está en
+     `openbao.md`, sección 6.
+   - Esto cambia TODOS los tokens (api, worker, tools y respaldo) y revoca los viejos en el acto.
+     Recrea api, worker y tools con `$DC up -d --force-recreate api worker tools`, sumando
+     `-f infra/compose.openbao.yml`.
+4. **Despliega** con `bash infra/deploy.sh --ref v1.0.0 --expect-sha <SHA> --kek-file <copia> --i-know-unsigned-ref`.
+   `migrate` aplica `0045` a `0059` y `dbsetup` clasifica las tablas nuevas. El primer arranque del api
+   crea las llaves del correo de acceso del socio (`auth.login_email`). Comprueba `/health` con
+   `migrations: ok` y `crypto: ok`.
+5. **La llave de firma de respaldos:**
+   `$DC --profile tools run --rm tools init-keys --data-class backup.signature --as <correo de un admin>`.
+   Desde la mañana siguiente el worker firma el manifiesto. Para firmar el último a mano:
+   `$DC --profile tools run --rm tools sign-backup --as <correo>`. `verify-backup` debe salir con 0
+   (`respaldo-y-restauracion.md`, «Firma del bus sobre el manifiesto»).
+6. **Plantilla y regla de récord:**
+   `$DC --profile tools run --rm tools seed-notifications --as <correo de un admin>`.
+   Es idempotente: crea la regla «Récord nuevo» del canal push si falta.
+7. **El canal push** se enciende en Configuración, pestaña Canales. Para ver o cambiar el intervalo
+   del envío: `$DC --profile tools run --rm tools push-interval [--set <60 a 3600>] --as <correo>`.
+   El worker lo aplica en menos de un minuto, sin reiniciar.
+8. **Las cuentas del portal** se crean desde la ficha de cada socio con «Crear acceso al portal». Un
+   socio sin autorización de datos entra al portal, pero no activa canales ni registra medidas.
+9. **Lo que NO es parte del despliegue:** `rewrap-keys`, `init-keys --data-class key.wrap` y
+   `CRYPTO_WRAP_ALG=ML-KEM-768`. Los decide quien opera, con `re-envoltura.md`, y solo sobre bases de
+   prueba.
+
 ## Volver de v0.6 a v0.5
 
 Primero intenta lo de la sección «Si salió 1 después de levantar». Si hay que volver a v0.5:

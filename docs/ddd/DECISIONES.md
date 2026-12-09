@@ -4329,3 +4329,9 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 - **Problema:** con `tests/core` y `tests/crypto` en la misma tanda, tres pruebas de `test_rewrap_keys.py` fallaban con `relation "worker.notas_cifradas_auditadas" does not exist`. La huella recorría todo `Base.metadata`, y `test_audit_hook_encrypted.py` registra sobre `Base` un modelo de prueba cuya tabla solo existe dentro de su propia transacción.
 - **Corrección:** la huella recorre solo las tablas de los modelos cuyo módulo empieza por `app.` (`Base.registry.mappers`). El producto no cambia, y la promesa de la prueba sigue completa: ningún blob de una columna cifrada de la app ni de `audit.audit_log` cambia al re-envolver.
 - **Alternativa descartada:** sacar el modelo de prueba de `Base`. Lo impide su propósito, que es probar los escuchas de auditoría y cifrado que se instalan sobre `Base`.
+
+### S10-D111 `test_compose_config.sh` exige que el api no reciba el valor de la privada VAPID
+
+- **Problema:** la corrección SEC-L1 de V7 (S10-D106) declara `VAPID_PRIVATE_KEY: ""` en el `environment` del api, para tapar la que pueda traer `env_file: .env` en desarrollo. Las dos comprobaciones de S10-D38 seguían pidiendo que el nombre no apareciera y fallaban.
+- **Corrección:** las comprobaciones exigen ahora que el api la declare en blanco y que ningún servicio fuera de worker y tools reciba un valor de la privada, ni en `environment` ni en otra clave. Es más estricto que antes, porque también cubre el `env_file`.
+- **Control negativo:** con `${VAPID_PRIVATE_KEY:-x}` en el api, las dos comprobaciones fallan. El archivo se restauró sin diferencias.

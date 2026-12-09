@@ -820,10 +820,18 @@ check("--workers" not in cmd_api and "UVICORN_WORKERS" not in texto and "UVICORN
 check(not any(t == "2019" for _, _, t in publicados(tls_ovl.get("caddy", {}))), "S6-D64: nunca se publica el 2019 de caddy")
 
 # S10-D38 (M-7): la llave privada VAPID solo la reciben worker y tools; el api solo la publica.
-check("VAPID_PRIVATE_KEY" not in ent("api") and "VAPID_PRIVATE_KEY" not in json.dumps(todos.get("api", {})), "S10-D38/M-7: VAPID_PRIVATE_KEY no esta en api")
+# SEC-L1 (S10-D106, S10-D111): el api la declara EN BLANCO para tapar la que traiga `env_file: .env`;
+# lo que se exige es que ningun servicio fuera de worker y tools reciba un VALOR de la privada.
+def sin_valor_vapid_privada(d):
+    entorno = d.get("environment") or {}
+    resto = {k: v for k, v in d.items() if k != "environment"}
+    return entorno.get("VAPID_PRIVATE_KEY") in (None, "") and "VAPID_PRIVATE_KEY" not in json.dumps(resto)
+
+
+check(ent("api").get("VAPID_PRIVATE_KEY") == "" and sin_valor_vapid_privada(todos.get("api", {})), "S10-D38/M-7: el api declara VAPID_PRIVATE_KEY en blanco y no recibe su valor")
 check("VAPID_PUBLIC_KEY" in ent("api"), "S10-D38: api recibe VAPID_PUBLIC_KEY")
 check(all(n in ent(s) for s in ("worker", "tools") for n in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT")), "S10-D38: worker y tools reciben las tres VAPID_*")
-check(not [s for s, d in todos.items() if s not in ("worker", "tools") and "VAPID_PRIVATE_KEY" in json.dumps(d)], "S10-D38/M-7: VAPID_PRIVATE_KEY solo en worker y tools")
+check(not [s for s, d in todos.items() if s not in ("worker", "tools") and not sin_valor_vapid_privada(d)], "S10-D38/M-7: el valor de VAPID_PRIVATE_KEY solo llega a worker y tools")
 
 # S10-K3 (S10-D51, S10-D18): CRYPTO_WRAP_ALG la reciben api y tools (crean DEK), no el worker, y por
 # omision vale classic (apagada).

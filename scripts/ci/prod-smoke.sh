@@ -527,7 +527,9 @@ if [ "$PROVIDER" = "openbao" ]; then
   DC+=(-f infra/compose.openbao.yml)
   DC_STR="$DC_STR -f infra/compose.openbao.yml"
   "${DC[@]}" up -d api worker || muere "up -d api worker con compose.openbao.yml falló"
-  "${DC[@]}" restart web > /dev/null || muere "restart web falló"
+  # Recrear, no reiniciar (S10-D115): deploy_e2e.sh deja `web` montando real-ip.conf desde su árbol temporal, que borra
+  # al salir; un `restart` no puede volver a montarlo. Recreado desde este árbol, Nginx toma además la IP nueva del api.
+  "${DC[@]}" up -d --no-deps --force-recreate web > /dev/null || muere "recrear web falló"
   for svc in api worker web; do
     if esperar_servicio "$svc" healthy 240; then ok "$svc healthy con el api en OpenBao"; else muere "$svc no llegó a healthy con el api en OpenBao"; fi
   done

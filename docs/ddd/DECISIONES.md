@@ -4353,3 +4353,8 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
 - **Problema:** en V3 la variante OpenBao llegó a 310 ok y se detuvo en el bloque X1 con `no such service: migrate-provider`. La función `tools_cli` del bloque corría `run --rm -T "$@"` y sus cuatro llamadas (`migrate-provider` tres veces y `retire-local-kek`) pasaban solo el comando. Desde que se escribió X1 (`1dec647`), ese bloque nunca se había corrido entero. `openbao-api-smoke.sh` no tiene el defecto.
 - **Corrección:** `tools_cli` pone el servicio `tools`; quien llama pasa solo el comando. `test_openbao_infra.sh`: 0 fallas.
 - **Lección (misma que S10-D112):** los guiones de humo de X1 y X2 se dieron por terminados sin una corrida entera. Desde ahora, un bloque nuevo de `prod-smoke` no se cierra sin la salida de una corrida completa en el auxiliar.
+
+### S10-D115 `prod-smoke.sh --provider openbao` recrea `web` en vez de reiniciarlo
+
+- **Problema:** con S10-D114 corregido, la variante OpenBao pasó `migrate-provider` y `--verify` (312 ok) y se detuvo en `restart web`. `deploy_e2e.sh` deja el contenedor `web` creado desde su árbol temporal (`deploy-e2e.*/despliegue`), con `real-ip.conf` montado desde ahí, y borra ese árbol al salir. `restart` no puede volver a montar un archivo que ya no existe.
+- **Corrección:** `up -d --no-deps --force-recreate web`. Recrea `web` desde el árbol del humo, y Nginx toma la IP nueva del api, que era el propósito del `restart`. `api` y `worker` ya se recreaban en el mismo bloque y `openbao` no monta archivos de ese árbol temporal.

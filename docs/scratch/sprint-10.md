@@ -953,3 +953,22 @@ Hechas con Playwright headless contra el stack de desarrollo (front 8180, api 81
   - «Mis resultados» con descartados hacía un `Seq Scan` sobre `wod_results`: un hashed SubPlan recorría los 2.980 vigentes del gimnasio. Corregido en S10-D119: de 0,88 a 0,19 ms, sin `Seq Scan`, usando `ix_wod_results_member_rejected` (`0058`).
   - La bandeja `pending` usa `ix_wod_results_leaderboard` (0,03 ms).
 - La falla intermitente de un UUID que contenía la marca se corrigió en S10-D120.
+
+## V5 · E2E y preview (2026-12-09, HEAD `b09eef9`, luego `8cb9130`)
+
+- Entorno:
+  - imágenes `apex-api:local` y `apex-web:local` reconstruidas con `GIT_SHA=b09eef9501b1`; api, worker y web recreados; `/health` ok;
+  - perfil E2E de topes (el `sed` de `ci.yml` más las variables que faltaban), overlay `compose.e2e.yml` y `seed-benchmarks`;
+  - `.env` restaurado: `cmp` en silencio, `rate=60r/m` en `auth-zone.conf` y `/health` ok con la misma versión.
+- **Stack** (`--project=stack --workers=1`, dos corridas seguidas):
+  - Corrida 1: 77 pasan, 1 falla y 5 omitidas. La falla es `wods.spec.ts:33`, por un selector ambiguo; se corrigió en S10-D122.
+  - Corrida 2: 78 pasan, 0 fallan y 5 omitidas.
+  - `portal-data.spec.ts` pasó en las dos. Ahora recarga tras cambiar la contraseña y sigue en `/mi/datos`, lo que prueba S10-D121 en un navegador real.
+  - Las omitidas: `portal-push` (sin VAPID en desarrollo), `portal-results` y `results-validate` (el WOD de hoy no es de tiempo con límite) y dos de `home`, como en S7 a S9.
+  - Tras el arreglo, `wods.spec` dio 2 de 2.
+- **Preview** (`npm run e2e`):
+  - Primero 204 pasan y 16 fallan, todas por simulaciones desactualizadas (S10-D122).
+  - Tras el arreglo, 220 pasan y 0 fallan.
+- **axe en el portal (390 × 844):** 0 violaciones en `/mi`, `/mi/pagos`, `/mi/wods`, `/mi/progreso`, `/mi/datos`, `/mi/avisos` y `/login`. Una parte la cubren las specs y otra un guion desechable.
+- **Push real (un intento):** Chromium headless, aun con `grantPermissions(['notifications'])`, deja el permiso en «Bloqueadas por el navegador». No se crea ninguna suscripción (0 filas en `members.push_subscriptions`). La entrega real queda sin probar en vivo; la cubren `test_webpush_channel.py` y el emisor con el servicio de push simulado.
+- **Datos:** socios `portal-*@apex.test` dados de baja por las specs y por el guion, WODs «Fran» en 2031, un coach de `users-activation` y el token de la TV regenerado.

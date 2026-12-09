@@ -40,6 +40,7 @@ from app.core.crypto.migration import MigrationResult, SessionFactory
 from app.core.crypto.provider import ProviderResolver
 
 COMMAND: Final = "rewrap-keys"
+INTERRUPTED_TEXT: Final = "interrumpido (--max-keys o saltadas); repita el comando"
 
 
 @dataclass(frozen=True)
@@ -120,9 +121,7 @@ async def _flow(settings: Settings, opciones: RuntimeOptions, p: Pedido) -> None
         if resultado.failed_key_id is not None:
             exit_after_failure(COMMAND, resultado)
         if resultado.error == rewrap.INTERRUPTED or resultado.skipped:
-            typer.echo(
-                f"{COMMAND}: interrumpido (--max-keys o saltadas); repita el comando", err=True
-            )
+            typer.echo(f"{COMMAND}: {INTERRUPTED_TEXT}", err=True)
             raise typer.Exit(code=1)
         typer.echo(f"{COMMAND}: re-envoltura completa")
 

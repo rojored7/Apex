@@ -42,12 +42,21 @@ pytestmark = pytest.mark.usefixtures("reloj")
 KEM = "ML-KEM-768"
 
 
+def _tablas_de_la_app() -> set[Any]:
+    """Tablas de los modelos de `app.*`: otras pruebas declaran modelos sobre `Base` que solo
+    existen dentro de su transacción (S10-D110) y no forman parte de la huella."""
+    return {m.local_table for m in Base.registry.mappers if m.class_.__module__.startswith("app.")}
+
+
 async def _huella(e: Entorno) -> str:
-    """Hash de TODAS las columnas `Encrypted` de `Base.metadata` y de los blobs de `audit_log`,
-    leídos como texto crudo (sin descifrar)."""
+    """Hash de TODAS las columnas `Encrypted` de los modelos de la app y de los blobs de
+    `audit_log`, leídos como texto crudo (sin descifrar)."""
     partes: list[str] = []
+    propias = _tablas_de_la_app()
     async with e.fabrica() as sesion:
         for tabla in Base.metadata.sorted_tables:
+            if tabla not in propias:
+                continue
             columnas = [c for c in tabla.c if isinstance(c.type, Encrypted)]
             if not columnas:
                 continue

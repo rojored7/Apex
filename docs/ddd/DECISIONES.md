@@ -4308,3 +4308,24 @@ Desviaciones:
 **S10-D108 · Una prueba del CLI borraba la semilla ML-DSA compartida (V1, 2026-12-08).** El fixture `raiz_de_llaves` de `tests/cli/test_init_keys_data_class.py` apuntaba la raíz del volumen `keys` a `claves_prueba`, que se comparte en toda la sesión. La prueba `..._sin_el_archivo_mldsa_se_rechaza_sin_crear_la_fila` borraba ahí la semilla ML-DSA-65. Desde ese momento, cualquier prueba posterior que la necesitara fallaba con `key_missing`: 13 fallos y 21 errores en `tests/crypto` cuando corría después de `tests/cli`, que es el orden alfabético de la CI. El defecto venía del slice G1, no de V7.
 
 La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz a esa copia. Rojo guardado: 8 fallos y 5 errores en la corrida de tres archivos. Con el arreglo, la misma corrida da 104 pruebas pasadas. Ninguna otra prueba que borra archivos de llaves toca `claves_prueba`: todas trabajan sobre `tmp_path` o sobre la copia de `settings_custodia`.
+
+**S10-D109 · Auditorías de dependencias y de secretos en V1 (2026-12-08).**
+
+- **`npm audit --omit=dev`:** falla en alto por `react-router` 7.18.4: GHSA-2rq8-3rm6-2w8f (denegación de servicio en el render SSR) y GHSA-qhgm-jj2j-75wj (contaminación de prototipo en el deserializador turbo-stream). El front es una SPA estática sin SSR ni modo de datos, pero la CI bloquea en alto. Sube a `^7.18.7`, un parche de la misma línea, y la auditoría de producción queda en 0.
+- **Auditoría con desarrollo (informativa en la CI, S3-D63):** `npm audit fix` sin `--force` actualiza `cross-spawn` (crítico, inyección de comandos en Windows, que es la máquina de desarrollo), `minimatch` y `typescript-eslint` 8.75.0, solo en el lockfile. Se acepta lo que queda: cuatro moderados de la cadena `license-checker → read-installed → read-package-json → glob`. No tienen arreglo publicado, solo corren en la verificación de licencias de la CI y el aviso de `glob` (un `ignore` absoluto con llaves en la ruta) no aplica a ese uso.
+- **pip-audit:** el binario lo bloquea el Control de aplicaciones de Windows, y la política de seguridad de la máquina no se toca. Corre en `python:3.12-alpine` con el mismo `uv export` de la CI: sin vulnerabilidades conocidas.
+- **gitleaks sobre todo el historial:** 8 hallazgos de `generic-api-key`, todos valores ficticios de pruebas del Sprint 10:
+  - la llave VAPID pública inventada del portal;
+  - el vector fijo de ML-KEM;
+  - la referencia `transit:` de `test_custody_kem.py`;
+  - el nombre de la restricción de 0054;
+  - nombres de archivo de `test_exposure.py`.
+
+  Entran a la lista permitida de `.gitleaks.toml` por valor exacto, nunca por ruta, como dispone la regla del Sprint 2. Después, gitleaks no encuentra nada.
+- **Regla nueva de typescript-eslint 8.75:** `no-unsafe-class-instance-assignment` marca un `as ApiError` en `RequireRole.test.tsx`. Ese molde sobraba, porque `query.error` ya es `Error` y tiene `message`. Se quita el molde, no se apaga la regla.
+
+### S10-D110 La huella de `test_rewrap_keys.py` solo cubre las tablas de la app
+
+- **Problema:** con `tests/core` y `tests/crypto` en la misma tanda, tres pruebas de `test_rewrap_keys.py` fallaban con `relation "worker.notas_cifradas_auditadas" does not exist`. La huella recorría todo `Base.metadata`, y `test_audit_hook_encrypted.py` registra sobre `Base` un modelo de prueba cuya tabla solo existe dentro de su propia transacción.
+- **Corrección:** la huella recorre solo las tablas de los modelos cuyo módulo empieza por `app.` (`Base.registry.mappers`). El producto no cambia, y la promesa de la prueba sigue completa: ningún blob de una columna cifrada de la app ni de `audit.audit_log` cambia al re-envolver.
+- **Alternativa descartada:** sacar el modelo de prueba de `Base`. Lo impide su propósito, que es probar los escuchas de auditoría y cifrado que se instalan sobre `Base`.

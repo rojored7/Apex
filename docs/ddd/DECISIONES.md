@@ -4421,3 +4421,17 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
   - un respaldo fresco con `verify-backup` en 0: el respaldo de desarrollo no tiene `BACKUP_AGE_RECIPIENT` ni `BACKUP_SIGN_PUBKEY`; esa cadena la probó V3 en `apex-smoke`;
   - `--reissue-tokens`: S10-D19 y S10-D123.
 - **Entorno:** el certificado interno de Caddy en el volumen de desarrollo había vencido hace 27 días y Caddy no lo reemitía hasta reiniciarlo. Queda anotado en `docs/operacion/tls.md`, «Si algo falla».
+
+**S10-D125 · Cierre del Sprint 10 y release v1.0.0 (V9).**
+- **Versiones.** Van en `1.0.0`: `api/pyproject.toml`, `api/uv.lock`, `web/package.json`, `web/package-lock.json` y `docs/openapi.json` (`info.version`). `CHANGELOG.md` suma la sección `[1.0.0]`. `check-release-version.sh --check v1.0.0` y `test_check_release_version.sh` salen en verde. Las pruebas de arquitectura (1.055) y las del contrato (41) pasan después del cambio de versión.
+- **Gates (V1).** api: 14.290 pruebas pasan, 117 omitidas y cobertura de 96 %. web: 5.667 pruebas y 97,81 % de líneas. infra: 9 guiones con 0 fallas.
+- **Validación.** V2 a V8 están en `docs/scratch/sprint-10.md` y `docs/scratch/sprint-10-verify-delivery.md`. Pilar 1: 75 de 78 entregados y 3 parciales. Pilar 2: sin defectos de producto.
+- **Desviaciones.**
+  - V7 sumó las migraciones `0058` y `0059`, que no estaban en el plan.
+  - L-7 también bloquea al admin.
+  - Quedan fuera de v1.0: `hide_on_tv`, la rotación de la fila `kem` y la autorización de datos desde el portal.
+  - Lo que no se probó en vivo está en el CHANGELOG, «Lo que no se probó en vivo».
+  - La deuda S10-D10 está cerrada (S10-X1).
+  - Las contraseñas de desarrollo que se imprimieron en sesiones anteriores no se rotan, por orden del usuario.
+- **Versión en `/health`.** `deploy.sh` construye con `GIT_SHA=<etiqueta>`. Para que el stack de desarrollo quede igual que un despliegue, se reconstruye con `GIT_SHA=v1.0.0`.
+- **Datos de prueba en la base de desarrollo.** Quedan los socios «Demo S10», «Vista Previa», `portal-*@apex.test` y seis «Prueba S10 V8» dados de baja. También quedan WODs «Fran» en 2031, resultados del WOD del 2026-12-09, la llave ML-DSA-65 y la fila `backup.signature`. La API no tiene borrado físico de esos datos.

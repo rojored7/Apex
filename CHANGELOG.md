@@ -5,6 +5,76 @@ compara la etiqueta con el encabezado de la primera sección, con `api/pyproject
 `web/package.json`. El SHA de cierre vive en el cuerpo de la sección (no lo exige ningún script) y
 es el que se pasa a `infra/deploy.sh --expect-sha`.
 
+## [1.0.0]
+
+Fecha de cierre: 2026-12-09. SHA de cierre: el del commit etiquetado `v1.0.0` (`git rev-parse v1.0.0^{commit}`). Es el valor que se pasa a `infra/deploy.sh --expect-sha`. La etiqueta se publica en GitHub junto con `main`. El Release en borrador lo arma `release.yml`.
+
+Primera versión completa. Trae dos cosas:
+- **El portal del socio** (EP-25): cuenta propia, inicio, pagos y recibos, WOD del día y envío de su marca, progreso, mis datos, contraseña y avisos push.
+- **El cierre poscuántico de la criptografía** (EP-26): CBOM en CycloneDX 1.6, firma de respaldos por el bus con ML-DSA-65, envoltura de DEK con ML-KEM-768 en el formato `apxk1` y `rewrap-keys`. La envoltura ML-KEM viene apagada por defecto (`CRYPTO_WRAP_ALG=classic`) y la re-envoltura corre solo en bases de prueba.
+
+Migraciones `0045` a `0059`. Decisiones S10-D1 a S10-D124. Deuda de 0.6.0 cerrada: el prod-smoke con `--provider openbao` ya monta `compose.openbao.yml` para el api y prueba el alta y el `reveal` de medidas con OpenBao (S10-D10, S10-X1).
+
+### Sprint 10 · Cuenta y sesión del socio (US-185, US-186)
+- Una cuenta `member` por socio (`0045`). Su correo de acceso va cifrado (`auth.login_email`), con índice ciego (`0046`); el login lo busca por el índice.
+- El admin crea el acceso desde la ficha («Crear acceso al portal»). El socio lo activa con el enlace y elige su contraseña.
+- La sesión del socio exige que el socio esté vivo (`MemberPort.is_alive`). Dar de baja al socio revoca sus sesiones, y reactivarlo no revive las viejas.
+- `require_member` toma el `member_id` del principal releído, nunca del claim. Hay cinco cubetas nuevas del portal.
+- El bloqueo de un socio por intentos fallidos caduca a los `LOGIN_MEMBER_LOCK_MINUTES`.
+- `POST /me/password` revoca las demás sesiones y deja viva la del socio con una cookie nueva (S10-D121).
+
+### Sprint 10 · Portal (US-187 a US-192)
+- Módulo `portal`: rutas `/me/*` con proyección propia campo a campo y sin `models.py`.
+- Pantallas:
+  - **Inicio:** membresía, vencimiento y WOD del día.
+  - **Pagos:** lista con «Anulado» y sin motivo; recibo PDF solo de los propios y válidos.
+  - **WODs:** envío de la marca del día o de hasta 7 días atrás, que nace `pending` con `source = portal` (`0047`).
+  - **Progreso:** récords, RMs, benchmarks y medidas en claro del propio socio, con auditoría de `reveal`.
+  - **Yo:** teléfono, correo y contacto de emergencia; el documento enmascarado; cambio de contraseña.
+- Bandeja «Por validar» del WOD (`0048`): el coach o el admin validan o descartan con motivo. El socio ve «Validado» o «Descartado» con el texto del motivo y nunca quién descartó.
+- La tablet y el quiosco respetan un `pending` del portal (S10-D33).
+- Manifiesto web mínimo.
+
+### Sprint 10 · Avisos push y récords (US-193 a US-195)
+- Suscripciones push del socio (`0049`, `0059`: una suscripción dada de baja no revive) y canal `push` en las preferencias (`0050`).
+- Canal web push con `pywebpush` (MPL-2.0 sin modificar):
+  - sesión sin redirecciones ni proxys del entorno y lista fija de servicios;
+  - tope de 3.000 bytes;
+  - una 404 o 410 marca la suscripción `gone`.
+- `vapid-keys --out` genera el par VAPID; la llave privada nunca sale por la salida estándar.
+- El intervalo del envío push lo cambia la consola (`push-interval --set`, de 60 a 3.600 s, por defecto 300 s). El worker lo aplica sin reiniciar, con un tic de 30 s.
+- Aviso de récord nuevo, regla «Récord nuevo» (`0051`, `0052`).
+
+### Sprint 10 · Criptografía poscuántica (US-196 a US-199)
+- **CBOM:** `GET /crypto/cbom?format=cyclonedx` y `cbom --format cyclonedx`, sin material de llaves.
+- **Firma de respaldos por el bus:** clase `backup.signature` con ML-DSA-65 y tabla `crypto.backup_signatures` (`0053`, append-only). El job `backup_sign` firma, `backup_check` verifica y existen los comandos `sign-backup` y `verify-backup`. La firma convive con minisign; un respaldo sin la firma del bus solo levanta una alerta.
+- **Envoltura ML-KEM-768:**
+  - formato `apxk1` (ADR-009);
+  - columna `crypto_keys.wrap_algorithm` (`0054`, `0055`) y fila `kem` de `key.wrap` (`0056`);
+  - puerta única de envoltura (`envelope.py`);
+  - `CRYPTO_WRAP_ALG` en `classic` por defecto, y el worker siempre en `classic`.
+- **`rewrap-keys`:** `--to ML-KEM-768|classic`, `--dry-run`, `--status` y `--max-keys`. Es reanudable con el job `rewrap_dek` (`0057`) y SOLO corre sobre `apex_test`, `*_smoke` y `*_ensayo`.
+- **Los comandos de custodia** (`retire-key`, `migrate-provider`, `rotate-kek`, `retire-local-kek`) conocen las filas ML-KEM.
+
+### Sprint 10 · Validación (V1 a V9)
+- V1: gates completos. api: ruff, formato y mypy limpios; 14.290 pruebas pasan, 117 omitidas por entorno y cobertura de 96 %. web: lint, `tsc` y build limpios; 5.667 pruebas y 97,81 % de líneas. infra: 9 guiones con 0 fallas.
+- V2: datos de la base de desarrollo. `dbsetup` clasifica 34 tablas; los privilegios de las tablas nuevas coinciden con `grants.sql`; hay cero filas `kem` y cero envolturas ML-KEM-768. No hay un hash de las columnas cifradas anterior a `0054`, así que no se declara «idéntico»; queda el volcado previo.
+- V3: prod-smoke en Linux con proveedor local, 337 ok, y con OpenBao, 415 ok, 0 fallas. Ensayo N/N+1 con 0 fallas. **Vuelta a v0.6.0 probada:** `alembic downgrade 0044_body_metrics_time_checks` y la vuelta con la imagen de v1.0. El valor revelado da el mismo sha256 antes y después (guía en `docs/operacion/actualizar.md`). Cinco defectos de los guiones de humo corregidos (S10-D114 a S10-D118).
+- V4: demostraciones por la interfaz real. Encontró un defecto: `/me/password` cerraba también la sesión propia, corregido en S10-D121.
+- V5: E2E contra el stack, 78 pasan y 0 fallan. Preview: 220 pasan, tras poner al día 16 specs con el contrato de v1.0 (S10-D122). axe sin violaciones en las 7 pantallas del portal.
+- V6: rendimiento.
+  - `-m perf` con 48 pasan.
+  - «Mis resultados» con descartados hacía un `Seq Scan`; ya no lo hace y usa `0058` (S10-D119).
+- V7: revisión de Fase 4, con 0 CRITICAL y 0 HIGH abiertos.
+- V8: `verify-delivery` con el perfil `tls` (CA interna, `apex.localhost`). Pilar 1: 75 de 78 ítems entregados, 3 parciales y 0 no entregados. Pilar 2: 7 pasos PASS por la interfaz real y 3 no probados en vivo, sin defectos de producto. `tls-smoke.sh` en verde tras mover el pin a `openssl=3.5.10-r0` (S10-D124). Faltaba en la guía de actualización el paso de `--reissue-tokens`, que ya está (S10-D123).
+
+### Lo que no se probó en vivo
+- **La entrega real de un push al navegador:** Chromium headless bloquea las notificaciones. La cubren las pruebas con un canal falso.
+- **El intervalo push aplicado por el tic con el canal encendido:** el entorno de desarrollo no tiene VAPID. La consola sí cambia y restaura el valor, y el tic corre cada 30 s sin reiniciar.
+- **`bootstrap.sh --reissue-tokens`:** necesita las llaves de desello reales, que solo tienen los custodios.
+- **La muerte del proceso a mitad de `rewrap-keys` en el smoke:** la cubre R2 sobre `apex_test`.
+- **`verify-backup` en desarrollo:** no hay destinatario `age` ni llave de minisign. La cadena completa se probó en `apex-smoke` (V3).
+
 ## [0.6.0]
 
 Fecha de cierre: 2026-11-19. SHA de cierre: el del commit etiquetado `v0.6.0` (`git rev-parse v0.6.0^{commit}`); es el valor que se pasa a `infra/deploy.sh --expect-sha`. La etiqueta se publica en GitHub junto con `main`; el Release en borrador lo arma la CI (`release.yml`).

@@ -18,6 +18,7 @@ const aviso = (n: number, extra: Record<string, unknown>) => ({
   member_id: `0000000${String(n)}-2222-4222-8222-222222222222`,
   member_name: "Socio",
   membership_id: `0000000${String(n)}-3333-4333-8333-333333333333`,
+  record_id: null, // S10-D6 (0052): obligatorio desde v1.0; solo los avisos de récord lo llenan
   target_date: "2026-10-20",
   channel: "whatsapp_link",
   status: "pending",

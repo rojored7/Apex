@@ -4394,3 +4394,14 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
   - LOW-1, corregido: `open_refresh` recibe el `now` de quien llama, un solo instante por transacción.
   - LOW-2, aceptado: carrera `iat` frente a `tokens_valid_after` en el mismo segundo. No existe: `issued_before_cutoff` deja pasar un `iat` igual al corte, y la regla es la misma de `/auth/me/password` desde S2.
   - LOW-3, aceptado: un socio con `must_change_password` no puede usar el alias (`require_member` no admite la contraseña pendiente) y usa `/auth/me/password`, que sí lo admite (S2-D37). Las cuentas de portal nacen por enlace de activación con contraseña elegida, así que `must_change_password` no aplica a ellas.
+
+### S10-D122 Specs de preview al día con el contrato de v1.0 y `wods.spec` sin ambigüedad (V5)
+
+- **Problema:** la suite `preview` (`npm run e2e`, con el api simulado) no se había corrido desde el Sprint 9. En V5 fallaron 16 casos, todos por defectos de las specs y ninguno del producto:
+  - las simulaciones de avisos (`avisos.spec.ts`, `member-tabs.spec.ts`) no traían `record_id` (S10-D6, `0052`);
+  - las de canales del socio no traían `has_push` (S10-D3), y el esquema estricto del front las rechazaba («La respuesta del servidor no es válida»);
+  - `settings-config.spec.ts` no esperaba el bloque `push` que el panel reenvía tal cual (S10-D5; el api ignora `send_interval_s`);
+  - `role-guards.spec.ts` usaba `/mi/progreso` como «ruta de una versión futura», y en v1.0 ya existe.
+  En la suite `stack`, `wods.spec.ts` buscaba el WOD creado por el nombre «Fran»: con otro «Fran» de corridas anteriores en la misma semana, el selector daba violación de modo estricto (1 de 2 corridas).
+- **Corrección:** las simulaciones suman los campos obligatorios de v1.0. La guarda de rutas usa una ruta inexistente: v1.0 es la última versión del plan y ya no quedan rutas futuras. `wods.spec` ubica el enlace por `href="/wods/<id>"` del WOD recién creado y comprueba su nombre accesible. Resultado: `preview` 220 pasan; `stack` 78 pasan y 0 fallan; `wods.spec` 2 de 2.
+- **Lección:** un cambio de contrato del api (un campo obligatorio nuevo) rompe las simulaciones de `preview` aunque el producto esté bien. Cada wave de front corre también `npm run e2e`, no solo `vitest`.

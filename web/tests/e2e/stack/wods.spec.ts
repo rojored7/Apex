@@ -52,7 +52,10 @@ test.describe("WODs contra el stack", () => {
     const id = page.url().split("/").pop() ?? "";
 
     await page.goto(`/wods?semana=${semanaIso(DATE)}`);
-    await expect(page.getByRole("link", { name: /^Fran, / })).toBeVisible();
+    // Por su enlace, no por el nombre: corridas anteriores dejan otros «Fran» en la misma semana (V5).
+    const enlace = page.locator(`a[href="/wods/${id}"]`);
+    await expect(enlace).toBeVisible();
+    await expect(enlace).toHaveAccessibleName(/^Fran, /);
 
     await page.goto(`/wods/${id}/editar`);
     await expect(page.getByRole("heading", { level: 1, name: "Editar WOD" })).toBeVisible();

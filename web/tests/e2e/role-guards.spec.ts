@@ -51,10 +51,10 @@ test("sin sesión /socios lleva a /login?next=/socios", async ({ page }) => {
   expect(url.searchParams.get("next")).toBe("/socios");
 });
 
-test("una ruta de una versión futura da No encontrada", async ({ page }) => {
+test("una ruta que no existe da No encontrada", async ({ page }) => {
   await sessionAs(page, "admin");
-  // S9: la pestaña Atleta ya existe (v0.6); la versión futura es el portal del socio (v1.0, fuera de ENABLED_FEATURES).
-  await page.goto("/mi/progreso");
+  // v1.0 es la última versión del plan: ya no hay rutas futuras; la guarda es la de una ruta desconocida.
+  await page.goto("/ruta-que-no-existe");
 
   await expect(page.getByRole("heading", { level: 1, name: "No encontrada" })).toBeVisible();
 });

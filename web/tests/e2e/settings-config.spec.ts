@@ -194,7 +194,7 @@ test("S5-F2: la pestaña Canales muestra las credenciales, guarda sin pedir secr
       key: "channels",
       body: {
         version: 0,
-        value: { email: { enabled: true, sender_name: "Box Norte", reply_to: null }, whatsapp: { enabled: false, country_code: "57" }, telegram: { enabled: false } },
+        value: { email: { enabled: true, sender_name: "Box Norte", reply_to: null }, whatsapp: { enabled: false, country_code: "57" }, telegram: { enabled: false }, push: { enabled: false, send_interval_s: 300 } },
       },
     },
   ]);

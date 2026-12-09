@@ -109,6 +109,7 @@ const notification = (n: number, overrides: Record<string, unknown>) => ({
   member_id: MEMBER_ID,
   member_name: "Laura Gómez",
   membership_id: CURRENT_ID,
+  record_id: null, // S10-D6 (0052): obligatorio desde v1.0
   target_date: "2026-10-20",
   channel: "email",
   status: "sent",
@@ -173,6 +174,7 @@ async function fakeApi(page: Page): Promise<FakeApi> {
       channels: emailOn ? [{ channel: "email", active: true }] : [],
       effective: emailOn ? ["email", "whatsapp_link"] : ["whatsapp_link"],
       has_consent: true,
+      has_push: false, // S10-D3: obligatorio desde v1.0
     });
   });
   await page.route(new RegExp(`/api/v1/members/${MEMBER_ID}/notifications(\\?.*)?$`), (route) => json(route, 200, page25(NOTIFICATIONS)));

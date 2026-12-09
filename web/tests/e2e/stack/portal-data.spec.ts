@@ -2,7 +2,7 @@
 // - El admin crea un socio ficticio con correo y autorización de datos y le abre la cuenta de portal; el socio la activa con el enlace y entra.
 // - En /mi/datos ve el documento enmascarado y «Para corregirlos, acércate a recepción», cambia su teléfono, ve «Guardamos tus datos.» y, al recargar,
 //   el teléfono nuevo sigue ahí. La autorización de datos se ve, sin interruptor.
-// - Cambia su contraseña (la actual, la nueva y su repetición), cierra sesión y entra con la contraseña nueva.
+// - Cambia su contraseña (la actual, la nueva y su repetición), cierra sesión y entra con la contraseña nueva. Tras el cambio, recargar no saca al socio (S10-D121).
 // - axe en 390 × 844 en la pantalla de datos, con «Cambiar contraseña» abierto.
 // Si el correo del ensayo está configurado, el api envía el enlace y no lo devuelve (email_sent): la spec se omite (test.skip) y la CI la corre completa.
 // Sin E2E_BASE_URL se omite. Idempotente: correo, documento, teléfono y contraseñas únicos por corrida; el socio se da de baja al terminar.
@@ -69,6 +69,13 @@ test.describe("Portal del socio, mis datos y contraseña, contra el stack", () =
       expect(await axeViolations(member)).toEqual([]);
       await form.getByRole("button", { name: "Cambiar contraseña" }).click();
       await expect(member.getByRole("status").filter({ hasText: "Cambiaste tu contraseña" })).toBeVisible();
+
+      // 3 bis (S10-D121): la sesión propia sigue viva. Recargar obliga a un refresh con la cookie
+      // nueva; antes del arreglo el alias la revocaba y el socio caía en /login.
+      const datos = new URL(member.url()).pathname;
+      await member.reload();
+      await expect(member.getByLabel(/^Teléfono \(WhatsApp\)/)).toHaveValue(telefono);
+      expect(new URL(member.url()).pathname).toBe(datos);
 
       // 4. Cierra sesión y entra con la contraseña nueva.
       await member.getByRole("button", { name: /Cerrar sesión/ }).click();

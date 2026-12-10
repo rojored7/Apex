@@ -1,11 +1,13 @@
 // S8-F2 · US-167 (front): movimientos de un WOD (WOD_Form.html). Elegir de la lista de activos, ordenar, quitar y, por fila:
 // repeticiones, cargas RX de hombres y mujeres en kg (solo si el movimiento se mide en kg o ya traía carga), nota y «Principal».
 // Solo un movimiento es principal. Las cargas se escriben en kg con hasta dos decimales; el contrato las lleva en gramos (S8-D41).
-import { useState } from "react";
+// «Crear movimiento nuevo» guarda un movimiento en el catálogo y lo agrega de una vez al WOD.
+import { useMemo, useState } from "react";
 import { useFieldArray, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { Button } from "../../../shared/ui/Button";
 import type { MovementView } from "../api";
 import { newMovementRow, type MovementRowValues, type WodFormValues } from "../wodSchemas";
+import { CreateMovementButton } from "./CreateMovementButton";
 import styles from "./MovementPicker.module.css";
 
 export interface MovementPickerProps {
@@ -26,8 +28,15 @@ export function MovementPicker({ control, register, setValue, errors, catalog, d
   const { fields, append, remove, move } = useFieldArray({ control, name: "movements" });
   const rows = useWatch({ control, name: "movements" });
   const [choice, setChoice] = useState("");
-  const addable = catalog.filter((movement) => movement.is_active);
+  const [created, setCreated] = useState<readonly MovementView[]>([]);
+  const known = useMemo(() => [...catalog, ...created.filter((item) => !catalog.some((movement) => movement.id === item.id))], [catalog, created]);
+  const addable = known.filter((movement) => movement.is_active);
   const rowErrors = errors.movements;
+
+  const onCreated = (movement: MovementView): void => {
+    setCreated((previous) => [...previous, movement]);
+    append(newMovementRow(movement.id, movement.name));
+  };
 
   const add = (): void => {
     const movement = addable.find((item) => item.id === choice);
@@ -65,6 +74,7 @@ export function MovementPicker({ control, register, setValue, errors, catalog, d
         <Button type="button" variant="secondary" disabled={disabled || choice === ""} onClick={add}>
           Agregar
         </Button>
+        <CreateMovementButton disabled={disabled} onCreated={onCreated} />
       </div>
       {typeof rowErrors?.message === "string" ? (
         <p className={styles.error} role="alert">
@@ -79,7 +89,7 @@ export function MovementPicker({ control, register, setValue, errors, catalog, d
       <ol className={styles.rows}>
         {fields.map((field, index) => {
           const name = field.movement_name;
-          const unit = catalog.find((movement) => movement.id === field.movement_id)?.unit;
+          const unit = known.find((movement) => movement.id === field.movement_id)?.unit;
           const row = rows[index];
           const showLoad = unit === "kg" || Boolean(row?.load_m) || Boolean(row?.load_f);
           const rowError = rowErrors?.[index];

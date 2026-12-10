@@ -2,6 +2,7 @@
 // Zod, cargas en kg con hasta dos decimales enviadas en gramos enteros (S8-D41), el benchmark fija el tipo,
 // un solo movimiento principal, 409 `wod_date_taken` bajo «Fecha», 422 `locked_by_results` bajo su campo y aviso con resultados.
 import { QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -10,20 +11,27 @@ import { SessionRoleProvider } from "../../../core/auth";
 import { apiError } from "../../../test/classes";
 import { mockApi, testQueryClient, type MockHandler } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
-import { benchmarksPage, BENCHMARKS, movementsPage, MOVEMENTS, wodFull, WODS } from "../../../test/wods";
+import { benchmarksPage, BENCHMARKS, movement, movementsPage, MOVEMENTS, wodFull, WODS } from "../../../test/wods";
 import WodFormPage from "./WodFormPage";
 
-function renderPage(handlers: Record<string, MockHandler> = {}, entry = "/wods/nuevo?date=2026-10-24") {
+/** PanelLayout monta la página dentro de <main id="contenido">; la prueba de axe sobre el documento lo replica. */
+function Wrapper({ inMain, children }: { inMain: boolean; children: ReactNode }) {
+  return inMain ? <main id="contenido">{children}</main> : <>{children}</>;
+}
+
+function renderPage(handlers: Record<string, MockHandler> = {}, entry = "/wods/nuevo?date=2026-10-24", inMain = false) {
   const mock = mockApi({ "GET /movements": movementsPage(), "GET /benchmarks": benchmarksPage(), ...handlers });
   const view = render(
     <QueryClientProvider client={testQueryClient()}>
       <SessionRoleProvider>
         <MemoryRouter initialEntries={[entry]}>
-          <Routes>
-            <Route path="/wods/nuevo" element={<WodFormPage />} />
-            <Route path="/wods/:id/editar" element={<WodFormPage />} />
-            <Route path="/wods/:id" element={<p>Detalle</p>} />
-          </Routes>
+          <Wrapper inMain={inMain}>
+            <Routes>
+              <Route path="/wods/nuevo" element={<WodFormPage />} />
+              <Route path="/wods/:id/editar" element={<WodFormPage />} />
+              <Route path="/wods/:id" element={<p>Detalle</p>} />
+            </Routes>
+          </Wrapper>
         </MemoryRouter>
       </SessionRoleProvider>
     </QueryClientProvider>,
@@ -173,5 +181,184 @@ describe("WodFormPage · editar", () => {
   it("404 explica que el WOD ya no existe", async () => {
     renderPage({ [getKey]: apiError(404, "wod_not_found") }, entry);
     expect(await screen.findByText(/Este WOD ya no existe/)).toBeInTheDocument();
+  });
+});
+
+describe("WodFormPage · crear movimiento al vuelo", () => {
+  const NEW_ID = "d1d1d1d1-0000-4000-8000-000000000009";
+  const CREATE = "Crear movimiento nuevo";
+  const NAME_REQUIRED = "Escribe el nombre del movimiento (hasta 60 caracteres).";
+  const dialog = () => screen.getByRole("dialog", { name: "Nuevo movimiento" });
+
+  async function fillValidWod(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByLabelText(/Título/), "Fuerza");
+    await addMovement(user, "Back Squat");
+    await user.type(screen.getByLabelText("Repeticiones de Back Squat"), "5x5");
+  }
+
+  async function openPanel(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: CREATE }));
+    return screen.findByRole("dialog", { name: "Nuevo movimiento" });
+  }
+
+  it("en /wods/nuevo abre el panel en modo crear y valida el nombre sin enviar", async () => {
+    const { user, mock } = renderPage();
+
+    const panel = await openPanel(user);
+
+    expect(within(panel).getByLabelText(/^Nombre/)).toBeInTheDocument();
+    expect(within(panel).getByLabelText(/^Categoría/)).toBeInTheDocument();
+    expect(within(panel).getByLabelText(/^Unidad/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("checkbox", { name: "Activo" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
+    expect(await screen.findByText(NAME_REQUIRED)).toBeInTheDocument();
+    expect(mock.callsTo("POST /movements")).toHaveLength(0);
+  });
+
+  it("en /wods/:id/editar el botón existe y abre el mismo panel", async () => {
+    const { user } = renderPage({ [`GET /wods/${WODS.fran.id}`]: { status: 200, body: wodFull(WODS.fran) } }, `/wods/${WODS.fran.id}/editar`);
+    await screen.findByRole("heading", { level: 1, name: "Editar WOD" });
+
+    await openPanel(user);
+
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it("cancelar con cambios descarta solo el panel y conserva el WOD y el foco", async () => {
+    const { user, mock } = renderPage();
+    await user.type(await screen.findByLabelText(/Título/), "Fuerza");
+    await addMovement(user, "Back Squat");
+    await user.type(screen.getByLabelText("Repeticiones de Back Squat"), "5x5");
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByLabelText(/^Nombre/), "x");
+
+    await user.click(within(panel).getByRole("button", { name: "Cancelar" }));
+    await user.click(await screen.findByRole("button", { name: "Descartar cambios" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByLabelText(/Título/)).toHaveValue("Fuerza");
+    expect(screen.getByLabelText(/Fecha/)).toHaveValue("2026-10-24");
+    expect(screen.getByLabelText("Repeticiones de Back Squat")).toHaveValue("5x5");
+    expect(screen.getByRole("button", { name: CREATE })).toHaveFocus();
+    expect(mock.callsTo("POST /movements")).toHaveLength(0);
+  });
+
+  it("Escape sin cambios cierra el panel y devuelve el foco al botón", async () => {
+    const { user } = renderPage();
+    await openPanel(user);
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: CREATE })).toHaveFocus();
+  });
+
+  it("un movimiento en kg creado entra como fila con carga, enfocada, y viaja en el WOD", async () => {
+    const created = movement(NEW_ID, { name: "Deadlift", wod_count: 0 });
+    const { user, mock } = renderPage({
+      "POST /movements": { status: 201, body: created },
+      "POST /wods": { status: 201, body: wodFull(WODS.fran) },
+    });
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByLabelText(/^Nombre/), "Deadlift");
+
+    await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Nuevo movimiento" })).not.toBeInTheDocument();
+    });
+    const reps = await screen.findByLabelText("Repeticiones de Deadlift");
+    expect(reps).toHaveFocus();
+    expect(screen.getByLabelText("Carga RX hombres (kg) de Deadlift")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Deadlift" })).toBeInTheDocument();
+    expect(mock.callsTo("GET /movements").length).toBeGreaterThanOrEqual(2);
+    await user.type(screen.getByLabelText(/Título/), "Fuerza");
+    await user.type(reps, "5");
+    await user.click(screen.getByRole("button", { name: "Crear WOD" }));
+    await waitFor(() => {
+      expect(mock.callsTo("POST /wods")).toHaveLength(1);
+    });
+    const body = mock.callsTo("POST /wods")[0]?.body as { movements: { movement_id: string }[] };
+    expect(body.movements[0]?.movement_id).toBe(NEW_ID);
+  });
+
+  it("un movimiento en reps creado entra como fila sin campo de carga", async () => {
+    const { user } = renderPage({
+      "POST /movements": { status: 201, body: movement(NEW_ID, { name: "Toes to Bar", category: "gymnastics", unit: "reps", wod_count: 0 }) },
+    });
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByLabelText(/^Nombre/), "Toes to Bar");
+    await user.selectOptions(within(panel).getByLabelText(/^Unidad/), "reps");
+
+    await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
+
+    expect(await screen.findByLabelText("Repeticiones de Toes to Bar")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Carga RX hombres (kg) de Toes to Bar")).not.toBeInTheDocument();
+  });
+
+  it("Enter en el nombre guarda solo el movimiento y no envía el WOD", async () => {
+    const { user, mock } = renderPage({
+      "POST /movements": { status: 201, body: movement(NEW_ID, { name: "Deadlift", wod_count: 0 }) },
+      "POST /wods": { status: 201, body: wodFull(WODS.fran) },
+    });
+    await fillValidWod(user);
+    await openPanel(user);
+
+    await user.type(screen.getByLabelText(/^Nombre/), "Deadlift{Enter}");
+
+    await waitFor(() => {
+      expect(mock.callsTo("POST /movements")).toHaveLength(1);
+    });
+    expect(await screen.findByLabelText("Repeticiones de Deadlift")).toBeInTheDocument();
+    expect(mock.callsTo("POST /wods")).toHaveLength(0);
+    expect(screen.queryByText("Detalle")).not.toBeInTheDocument();
+  });
+
+  it("409 movement_exists queda bajo Nombre, sin fila y sin enviar el WOD", async () => {
+    const { user, mock } = renderPage({
+      "POST /movements": apiError(409, "movement_exists", { field: "name" }),
+      "POST /wods": { status: 201, body: wodFull(WODS.fran) },
+    });
+    await fillValidWod(user);
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByLabelText(/^Nombre/), "Deadlift");
+
+    await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
+
+    expect(await screen.findByText(/Ya existe un movimiento con ese nombre/)).toBeInTheDocument();
+    expect(within(dialog()).getByLabelText(/^Nombre/)).toHaveAccessibleDescription(expect.stringContaining("Ya existe un movimiento") as string);
+    expect(dialog()).toBeInTheDocument();
+    expect(screen.queryByLabelText("Repeticiones de Deadlift")).not.toBeInTheDocument();
+    expect(mock.callsTo("POST /wods")).toHaveLength(0);
+  });
+
+  it("422 sobre la unidad queda bajo Unidad, sin fila y sin enviar el WOD", async () => {
+    const { user, mock } = renderPage({
+      "POST /movements": apiError(422, "validation_error", { field: "unit" }),
+      "POST /wods": { status: 201, body: wodFull(WODS.fran) },
+    });
+    await fillValidWod(user);
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByLabelText(/^Nombre/), "Deadlift");
+
+    await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
+
+    await waitFor(() => {
+      expect(within(dialog()).getByLabelText(/^Unidad/)).toHaveAccessibleDescription(expect.stringContaining("Elige una unidad.") as string);
+    });
+    expect(dialog()).toBeInTheDocument();
+    expect(screen.queryByLabelText("Repeticiones de Deadlift")).not.toBeInTheDocument();
+    expect(mock.callsTo("POST /wods")).toHaveLength(0);
+  });
+
+  it("no tiene violaciones de axe con el panel abierto", async () => {
+    const { user } = renderPage({}, undefined, true);
+    await openPanel(user);
+
+    expect(await axe(document.body)).toHaveNoViolations();
   });
 });

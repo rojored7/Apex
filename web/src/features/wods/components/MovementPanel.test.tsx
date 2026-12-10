@@ -5,6 +5,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { SyntheticEvent } from "react";
 import { MemoryRouter } from "react-router";
 import { axe } from "vitest-axe";
 import { SessionRoleProvider } from "../../../core/auth";
@@ -121,6 +122,37 @@ describe("MovementPanel · crear", () => {
     await user.click(save());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("enviar el panel no envía un formulario que lo contenga en el árbol de React", async () => {
+    const mock = mockApi({
+      "POST /movements": { status: 201, body: movement("d1d1d1d1-0000-4000-8000-000000000009", { name: "Deadlift", wod_count: 0 }) },
+    });
+    const outer = vi.fn((event: SyntheticEvent) => {
+      event.preventDefault();
+    });
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={testQueryClient()}>
+        <SessionRoleProvider>
+          <MemoryRouter>
+            <form aria-label="Formulario externo" onSubmit={outer}>
+              <MovementPanel open movement={null} onClose={vi.fn()} onSaved={onSaved} />
+            </form>
+          </MemoryRouter>
+        </SessionRoleProvider>
+      </QueryClientProvider>,
+    );
+    await user.type(screen.getByLabelText(/^Nombre/), "Deadlift");
+
+    await user.click(screen.getByRole("button", { name: "Crear movimiento" }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+    expect(mock.callsTo("POST /movements")).toHaveLength(1);
+    expect(outer).not.toHaveBeenCalled();
   });
 
   it("no tiene violaciones de axe", async () => {

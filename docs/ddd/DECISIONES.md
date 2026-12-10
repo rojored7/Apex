@@ -4435,3 +4435,16 @@ La corrección es que el fixture copia las llaves a `tmp_path` y apunta la raíz
   - Las contraseñas de desarrollo que se imprimieron en sesiones anteriores no se rotan, por orden del usuario.
 - **Versión en `/health`.** `deploy.sh` construye con `GIT_SHA=<etiqueta>`. Para que el stack de desarrollo quede igual que un despliegue, se reconstruye con `GIT_SHA=v1.0.0`.
 - **Datos de prueba en la base de desarrollo.** Quedan los socios «Demo S10», «Vista Previa», `portal-*@apex.test` y seis «Prueba S10 V8» dados de baja. También quedan WODs «Fran» en 2031, resultados del WOD del 2026-12-09, la llave ML-DSA-65 y la fila `backup.signature`. La API no tiene borrado físico de esos datos.
+
+## Después de v1.0.0 (mantenimiento sobre main)
+
+**PV1-D1 · Crear un movimiento desde el formulario del WOD.**
+- **Botón.** `MovementPicker` suma «Crear movimiento nuevo» (`Button` secondary) junto a «Agregar», por el nuevo `CreateMovementButton.tsx`. Lleva un `DESIGN-GAP` porque `docs/design/screens/WOD_Form.html` no lo tiene. Reutiliza `MovementPanel` sin cambiar sus props ni sus textos.
+- **Submit del panel.** `MovementPanel` llama `stopPropagation` en su `onSubmit`: `SidePanel` usa un portal y, en React, el submit sintético subía al form del WOD (`WodFormPage`) y lo enviaba. Se arregla en la capa dueña, el panel. Se descartó montar el panel fuera del form porque obligaba a subir `useFieldArray` y dejaba una regla oculta.
+- **Movimientos conocidos.** `known` es el catálogo más los creados en la sesión: la unidad de cada fila y el selector no esperan la recarga de `["movements"]`, y cubre catálogos de más de 200. Esa invalidación también refresca las opciones en kg de los récords (`RecordPanel`, clave `["movements", "options-kg"]`).
+- **Foco.** Tras crear, el foco va a «Repeticiones de <nombre>» (el `append` de React Hook Form). Al cancelar vuelve al botón (`useFocusTrap`).
+- **Contrato sin cambios.** Sin cambios en `api/` ni en `docs/openapi.json`. `POST /movements` ya era de `StaffDep` y de la cubeta `wods-write`.
+- **Prueba de axe con el panel abierto.** La prueba monta la página dentro de `<main>`, como `PanelLayout`, porque axe sobre `document.body` marcaba `region` solo por el montaje de prueba; no se cambió el producto.
+- **Pendiente, fuera de alcance.** La misma fuga de submit existe en `BenchmarkPanel.tsx` y en otros paneles con form dentro de `SidePanel`. Hoy ninguno está dentro de otro form.
+- **E2E y datos.** `web/tests/e2e/stack/wods.spec.ts` crea un movimiento llamado «E2E movimiento <ms>». Cada corrida deja un movimiento y un WOD en la base de desarrollo; la API no borra.
+- **Máquina de desarrollo.** `docker compose up --build` falla con `build.network host` (RUNBOOK §7). La imagen web se construyó con `docker buildx build --load --network host --allow network.host --build-arg GIT_SHA=v1.0.0` y se levantó con `up -d --no-build --no-deps --force-recreate web`, sin recrear el api (`/health` en v1.0.0).

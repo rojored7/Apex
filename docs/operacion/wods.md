@@ -3,6 +3,10 @@
 Guía para quien opera el box. Cubre solo lo que cambia el procedimiento; el detalle del contrato
 está en `docs/openapi.json`.
 
+## Armar un WOD con un movimiento que no está en la lista
+
+En el formulario del WOD (nuevo o editar), «Crear movimiento nuevo», junto a «Agregar», abre el mismo panel de Movimientos (nombre, categoría, unidad); al crearlo queda en el catálogo aunque luego no guardes el WOD y se agrega solo como fila (si es en kg, aparecen las cargas RX). Lo hacen admin y coach.
+
 ## Quién registra y quién corrige
 
 - El coach registra el resultado de cada atleta desde la tablet (modo quiosco) o desde el panel.

@@ -6,7 +6,7 @@
 // - Su submit no se propaga: el panel se monta en un portal y puede estar dentro de otro form (el de un WOD).
 // DESIGN-GAP: alias, «lb», «Peso corporal» y «Tipos de récord» no existen en el contrato (S8-D5); la unidad es qué se mide.
 // DESIGN-GAP: el 409 no enlaza al movimiento existente: no hay ficha de movimiento; se busca en la lista.
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type SyntheticEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "../../../shared/lib/zodResolver";
 import { Button } from "../../../shared/ui/Button";
@@ -115,6 +115,12 @@ export function MovementPanel({ open, movement, onClose, onSaved }: MovementPane
     }
   };
 
+  /** El panel va en un portal: en React su submit sintético subiría a los forms ancestros del árbol de componentes; ningún ancestro lo verá. */
+  const submitOwnForm = (event: SyntheticEvent<HTMLFormElement>): void => {
+    event.stopPropagation();
+    void form.handleSubmit(save)(event);
+  };
+
   return (
     <SidePanel
       open={open}
@@ -127,11 +133,7 @@ export function MovementPanel({ open, movement, onClose, onSaved }: MovementPane
         </Button>
       }
     >
-      <form id={formId} className={styles.form} noValidate aria-label={title} onSubmit={(event) => {
-          // El panel va en un portal: en React su submit sintético subiría a los forms ancestros del árbol de componentes.
-          event.stopPropagation();
-          void form.handleSubmit(save)(event);
-        }}>
+      <form id={formId} className={styles.form} noValidate aria-label={title} onSubmit={submitOwnForm}>
         {generalError ? (
           <p className={styles.error} role="alert">
             {generalError}

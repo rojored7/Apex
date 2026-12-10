@@ -90,6 +90,7 @@ test.describe("WODs contra el stack", () => {
     await expect(page.getByRole("combobox", { name: "Agregar movimiento" }).getByRole("option", { name: nombre, exact: true })).toHaveCount(1);
 
     await reps.fill("5x5");
+    await page.getByLabel(`Carga RX hombres (kg) de ${nombre}`, { exact: true }).fill("100");
     await page.getByRole("button", { name: "Crear WOD", exact: true }).click();
     await expect(page).toHaveURL(/\/wods\/[0-9a-f-]{36}$/);
     const id = page.url().split("/").pop() ?? "";
@@ -97,5 +98,6 @@ test.describe("WODs contra el stack", () => {
     await page.goto(`/wods/${id}/editar`);
     await expect(page.getByRole("heading", { level: 1, name: "Editar WOD" })).toBeVisible();
     await expect(page.getByLabel(`Repeticiones de ${nombre}`, { exact: true })).toHaveValue("5x5");
+    await expect(page.getByLabel(`Carga RX hombres (kg) de ${nombre}`, { exact: true })).toHaveValue("100");
   });
 });

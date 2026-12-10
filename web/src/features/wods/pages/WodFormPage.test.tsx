@@ -11,7 +11,7 @@ import { SessionRoleProvider } from "../../../core/auth";
 import { apiError } from "../../../test/classes";
 import { mockApi, testQueryClient, type MockHandler } from "../../../test/server";
 import { signInAs, signOutForTests } from "../../../test/session";
-import { benchmarksPage, BENCHMARKS, movement, movementsPage, MOVEMENTS, wodFull, WODS } from "../../../test/wods";
+import { benchmarksPage, BENCHMARKS, movement, movementsPage, MOVEMENTS, MOVEMENT_ROWS, wodFull, WODS } from "../../../test/wods";
 import WodFormPage from "./WodFormPage";
 
 /** PanelLayout monta la página dentro de <main id="contenido">; la prueba de axe sobre el documento lo replica. */
@@ -259,8 +259,13 @@ describe("WodFormPage · crear movimiento al vuelo", () => {
 
   it("un movimiento en kg creado entra como fila con carga, enfocada, y viaja en el WOD", async () => {
     const created = movement(NEW_ID, { name: "Deadlift", wod_count: 0 });
+    let saved = false;
     const { user, mock } = renderPage({
-      "POST /movements": { status: 201, body: created },
+      "GET /movements": () => (saved ? movementsPage([...MOVEMENT_ROWS, created]) : movementsPage()),
+      "POST /movements": () => {
+        saved = true;
+        return { status: 201, body: created };
+      },
       "POST /wods": { status: 201, body: wodFull(WODS.fran) },
     });
     const panel = await openPanel(user);
@@ -274,8 +279,12 @@ describe("WodFormPage · crear movimiento al vuelo", () => {
     const reps = await screen.findByLabelText("Repeticiones de Deadlift");
     expect(reps).toHaveFocus();
     expect(screen.getByLabelText("Carga RX hombres (kg) de Deadlift")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Deadlift" })).toBeInTheDocument();
-    expect(mock.callsTo("GET /movements").length).toBeGreaterThanOrEqual(2);
+    await waitFor(() => {
+      expect(mock.callsTo("GET /movements").length).toBeGreaterThanOrEqual(2);
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole("option", { name: "Deadlift" })).toHaveLength(1);
+    });
     await user.type(screen.getByLabelText(/Título/), "Fuerza");
     await user.type(reps, "5");
     await user.click(screen.getByRole("button", { name: "Crear WOD" }));
@@ -330,7 +339,7 @@ describe("WodFormPage · crear movimiento al vuelo", () => {
     await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
 
     expect(await screen.findByText(/Ya existe un movimiento con ese nombre/)).toBeInTheDocument();
-    expect(within(dialog()).getByLabelText(/^Nombre/)).toHaveAccessibleDescription(expect.stringContaining("Ya existe un movimiento") as string);
+    expect(within(dialog()).getByLabelText(/^Nombre/)).toHaveAccessibleDescription(expect.stringContaining("Ya existe un movimiento"));
     expect(dialog()).toBeInTheDocument();
     expect(screen.queryByLabelText("Repeticiones de Deadlift")).not.toBeInTheDocument();
     expect(mock.callsTo("POST /wods")).toHaveLength(0);
@@ -348,7 +357,7 @@ describe("WodFormPage · crear movimiento al vuelo", () => {
     await user.click(within(panel).getByRole("button", { name: "Crear movimiento" }));
 
     await waitFor(() => {
-      expect(within(dialog()).getByLabelText(/^Unidad/)).toHaveAccessibleDescription(expect.stringContaining("Elige una unidad.") as string);
+      expect(within(dialog()).getByLabelText(/^Unidad/)).toHaveAccessibleDescription(expect.stringContaining("Elige una unidad."));
     });
     expect(dialog()).toBeInTheDocument();
     expect(screen.queryByLabelText("Repeticiones de Deadlift")).not.toBeInTheDocument();

@@ -2,6 +2,8 @@
 // S7-D43), /wods/nuevo crea «Fran» con benchmark en una fecha única por corrida y lo ve en el calendario, y /wods/:id/editar
 // abre con los datos guardados. Sin E2E_BASE_URL se omite. Necesita `seed-benchmarks` (Fran) y al menos un movimiento activo.
 // Idempotente: la fecha sale de la marca de la corrida (un día de 2031); el api no tiene DELETE de WODs (S8-D7).
+// La prueba de «Crear movimiento nuevo» deja por corrida un movimiento y un WOD: el api no borra ninguno de los dos (decisión del
+// gate). Por eso el nombre del movimiento lleva la marca de la corrida (Date.now()): un nombre repetido daría 409 `movement_exists`.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { diaLibreDeWod, esperarTransiciones, loginComo, semanaIso } from "../helpers/stack";
@@ -61,5 +63,39 @@ test.describe("WODs contra el stack", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Editar WOD" })).toBeVisible();
     await expect(page.getByLabel(/Título/)).toHaveValue("Fran");
     await expect(page.getByLabel(/^Repeticiones de /)).toHaveValue("21-15-9");
+  });
+
+  test("/wods/nuevo crea un movimiento al vuelo y lo deja como fila del WOD", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginComo(page);
+    const DATE = await diaLibreDeWod(page, FIRST_DAY);
+    const nombre = `E2E movimiento ${String(Date.now())}`;
+    await page.goto(`/wods/nuevo?date=${DATE}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Nuevo WOD" })).toBeVisible();
+    await page.getByLabel(/Título/).fill("Movimiento al vuelo");
+
+    await page.getByRole("button", { name: "Crear movimiento nuevo", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Nuevo movimiento" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel(/^Nombre/).fill(nombre);
+    await expect(dialog.getByLabel(/^Unidad/)).toHaveValue("kg");
+    expect(await axeViolations(page)).toEqual([]);
+
+    await dialog.getByRole("button", { name: "Crear movimiento", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const reps = page.getByLabel(`Repeticiones de ${nombre}`, { exact: true });
+    await expect(reps).toBeVisible();
+    await expect(reps).toBeFocused();
+    await expect(page.getByLabel(`Carga RX hombres (kg) de ${nombre}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Agregar movimiento" }).getByRole("option", { name: nombre, exact: true })).toHaveCount(1);
+
+    await reps.fill("5x5");
+    await page.getByRole("button", { name: "Crear WOD", exact: true }).click();
+    await expect(page).toHaveURL(/\/wods\/[0-9a-f-]{36}$/);
+    const id = page.url().split("/").pop() ?? "";
+
+    await page.goto(`/wods/${id}/editar`);
+    await expect(page.getByRole("heading", { level: 1, name: "Editar WOD" })).toBeVisible();
+    await expect(page.getByLabel(`Repeticiones de ${nombre}`, { exact: true })).toHaveValue("5x5");
   });
 });
